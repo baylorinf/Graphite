@@ -1919,6 +1919,11 @@ document.addEventListener('keydown', e => {
   if (!mod || e.altKey) return;
   if (!$('#modal').classList.contains('hidden') || document.querySelector('.plugin-modal, #cv-submit-dialog[open]') || settingsOpen()) return;
   const k = e.key.toLowerCase();
+  if (document.body.classList.contains('mode-code') && e.ctrlKey &&
+      (k === 'tab' || (!e.shiftKey && ['w','f4','pagedown','pageup'].includes(k)))) {
+    codeWorkbench.sourceTabKey(e);
+    return;
+  }
   let done = true;
   if (e.key === 'Tab') cycleTab(e.shiftKey ? -1 : 1);
   else if (e.key === 'PageDown') cycleTab(1);

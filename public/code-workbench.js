@@ -55,6 +55,10 @@ export function createCodeWorkbench(root, { toast, askText, vaultRoot, vaultFold
   let selectedDir = '';
   const buffers = new Map();       // path → {path, doc, disk, revision, eol, bom, editable, reason, conflict, problem}
   let order = [], active = null;
+  let recentFiles = [];            // open files, most recently shown first (Ctrl+Tab)
+  let cycle = null;
+  window.addEventListener('keyup', e => { if (!e.ctrlKey) cycle = null; });
+  window.addEventListener('blur', () => { cycle = null; });
   let breakpoints = new Map();     // path → Set(line numbers, 1-based)
   let tools = null;
   let run = null;                  // {id, mode, phase, status, message}
@@ -195,7 +199,7 @@ export function createCodeWorkbench(root, { toast, askText, vaultRoot, vaultFold
       for (const timer of draftTimers.values()) clearTimeout(timer); // already written by persistOpen above
       draftTimers.clear();
       for (const b of buffers.values()) b.doc = null;
-      buffers.clear(); order = []; active = null; wanted = null; openListBad = false; checkPersist(); dirs.clear(); expanded.clear(); expanded.add(''); selectedDir = '';
+      buffers.clear(); order = []; recentFiles = []; cycle = null; active = null; wanted = null; openListBad = false; checkPersist(); dirs.clear(); expanded.clear(); expanded.add(''); selectedDir = '';
       breakpoints = new Map(Object.entries(proj ? store.get('wb:bp:' + ws(), {}) : {}).map(([k, v]) => [k, new Set(v)]));
       const stdin = root.querySelector('#wb-stdin'); if (stdin) stdin.value = proj ? store.get('wb:stdin:' + ws(), '') : '';
       if (cm) cm.swapDoc(CM.Doc('', 'text/plain'));
@@ -309,10 +313,10 @@ export function createCodeWorkbench(root, { toast, askText, vaultRoot, vaultFold
     window.addEventListener('graphite-appearance', () => cm?.refresh()); // code font or size changed
     const findMount=document.createElement('div');host.before(findMount);
     attachEditorFind(cm,{mount:findMount,prefix:'wb',lang:getLang});
-    intel = attachIntel(cm, { lang: () => langOrExt(active), t, gutter: 'ci-diag-gutter', editing:false,
+    intel = attachIntel(cm, { lang: () => langOrExt(active), t, gutter: 'ci-diag-gutter', editing:false, autoClose:p=>behavior.trackCloser(p),
       // Names from the other open files of the same language are offered too.
       extraText: () => { const l = langOrExt(active); let s = ''; for (const b of buffers.values()) if (b.path !== active && b.doc && langOrExt(b.path) === l && s.length < 400000) s += b.doc.getValue() + '\n'; return s; } });
-    attachEditorBehavior(cm,{lang:()=>langOrExt(active),defer:()=>intel.open});
+    const behavior=attachEditorBehavior(cm,{lang:()=>langOrExt(active),defer:()=>intel.open});
     cm.on('gutterClick', (c, line) => toggleBreakpoint(active, line + 1));
     cm.on('cursorActivity', () => { markCursorLine(); clearTimeout(assistTimer); assistTimer = setTimeout(() => assistant?.refresh(), 150); });
     cm.on('change', () => {
@@ -412,6 +416,7 @@ export function createCodeWorkbench(root, { toast, askText, vaultRoot, vaultFold
     const b = buffers.get(path);
     if (!b || !cm) return;
     active = path;
+    recentFiles = [path, ...recentFiles.filter(p => p !== path)];
     cm.swapDoc(b.doc);
     cm.setOption('readOnly', !b.editable);
     cursorLine = null; markCursorLine(); markBreakpoints(); markPaused(); markDiagnostics();
@@ -431,6 +436,8 @@ export function createCodeWorkbench(root, { toast, askText, vaultRoot, vaultFold
     clearTimeout(draftTimers.get(b)); draftTimers.delete(b);
     store.set(b.key, null);
     buffers.delete(path); order = order.filter(p => p !== path);
+    recentFiles = recentFiles.filter(p => p !== path);
+    cycle = null;
     if (active === path) { active = null; if (order.length) activate(order[order.length - 1]); else cm?.swapDoc(CM.Doc('', 'text/plain')); }
     persistOpen(); renderAll();
   }
@@ -810,6 +817,40 @@ export function createCodeWorkbench(root, { toast, askText, vaultRoot, vaultFold
     if (a === 'toggle-tree') { root.classList.toggle('show-tree'); return; }
   }
 
+  /* ---------- keyboard: project source tabs ---------- */
+  // Ctrl+W / Ctrl+F4 close the open file, Ctrl+PageUp/PageDown move through the tabs (wrapping), Ctrl+Tab and
+  // Ctrl+Shift+Tab cycle through recently used files until Ctrl is released. The host routes source tab shortcuts
+  // here while the workbench is visible.
+  function sourceTabKey(e) {
+    if (!visible || root.hidden || !e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return false;
+    const k = e.key, close = !e.shiftKey && (k === 'F4' || k === 'w' || k === 'W' || e.code === 'KeyW');
+    const step = !e.shiftKey ? (k === 'PageDown' ? 1 : k === 'PageUp' ? -1 : 0) : 0;
+    const recent = k === 'Tab';
+    if (!close && !step && !recent) return false;
+    if (e.isComposing || e.keyCode === 229) return false;                                  // an IME is composing
+    if (document.querySelector('dialog[open], [aria-modal="true"]:not([hidden]), .review-modal')) return false;
+    const el = e.target instanceof Element ? e.target : null;
+    if (el?.closest('input, textarea, select, [contenteditable]') && !el.closest('.CodeMirror')) return false; // assistant, input, find, …
+    e.preventDefault(); e.stopPropagation();
+    if (e.repeat || !proj) return true;                                                    // held keys don't close or spin through tabs
+    if (close) {
+      const path = active;
+      if (path) closeFile(path).then(() => { if (!buffers.has(path)) cm?.focus(); }).catch(err => toast(err.message)); // cancel keeps everything
+      return true;
+    }
+    let to = null;
+    if (recent) {
+      if (!cycle || !cycle.includes(active) || cycle.some(p => !buffers.has(p))) {
+        cycle = recentFiles.filter(p => buffers.has(p));
+      }
+      const i = cycle.indexOf(active);
+      if (i >= 0 && cycle.length > 1) to = cycle[(i + (e.shiftKey ? -1 : 1) + cycle.length) % cycle.length];
+    }
+    else if (order.length > 1 && active) to = order[(order.indexOf(active) + step + order.length) % order.length];
+    if (to) { activate(to); cm?.focus(); }
+    return true;
+  }
+
   /* ---------- the tab ---------- */
   async function init() {
     build();
@@ -824,7 +865,7 @@ export function createCodeWorkbench(root, { toast, askText, vaultRoot, vaultFold
     hide() { visible = false; root.hidden = true; persistOpen(); },
     close() { persistOpen(); },
     relabel,
-    quickOpen, askLine,
+    quickOpen, askLine, sourceTabKey,
     get shown() { return visible; },
     open: (key) => { /* one workbench tab */ },
     // From "Create a code file": put a new file in the vault (any folder) or in a project folder, then open it.

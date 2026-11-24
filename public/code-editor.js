@@ -209,7 +209,7 @@ export function createCodeEditor({vault, askName, openCreated, savedFile, copyLi
       const findMount=document.createElement('div');
       host.before(findMount);
       a.find=attachEditorFind(a.cm,{mount:findMount,button:find('#code-find'),prefix:'code',lang:getLang});
-      a.intel=attachIntel(a.cm,{lang:()=>langOrExt(path),t,gutter:'ci-diag-gutter',editing:false});
+      a.intel=attachIntel(a.cm,{lang:()=>langOrExt(path),t,gutter:'ci-diag-gutter',editing:false,autoClose:p=>a.behavior.trackCloser(p)});
       a.behavior=attachEditorBehavior(a.cm,{lang:()=>langOrExt(path),defer:()=>a.intel.open});
       const pos=positions.get(a.key);
       if (pos) {
