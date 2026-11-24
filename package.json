@@ -1,7 +1,7 @@
 {
   "name": "myobsidian",
   "productName": "Graphite",
-  "version": "1.1.64",
+  "version": "1.1.65",
   "description": "Graphite: a local-first notebook for studying",
   "main": "electron/main.js",
   "scripts": {
@@ -58,6 +58,8 @@
       "note-links.js",
       "errata.js",
       "errata-math.js",
+      "study-delivery.js",
+      "study-schedule.js",
       "canvas-*.js",
       "agent.js",
       "extensions/**",

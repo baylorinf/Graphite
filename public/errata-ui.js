@@ -894,7 +894,7 @@ export function createErrata(host) {
         m.body.replaceChildren(h('p', { class: 'errata-summary', text: L.applied(drafts.length) }),
           drafts.length ? h('section', {}, h('h3', { text: L.drafts }), h('ul', { class: 'errata-tracks' },
             drafts.map(d => h('li', {}, h('code', { text: d }), ' ', btn(L.openDraft, () => openReport(d), `${C.button} errata-small`, { 'aria-label': `${L.openDraft}: ${d}` }))))) : null);
-        m.foot.replaceChildren(done);
+        m.foot.replaceChildren(...drafts.map(draft=>btn((lang()==='zh'?'检查交付':'Check delivery')+(drafts.length>1?' · '+draft:''),()=>{ closeAll();host.prepareDelivery?.(draft); })),done);
         done.focus();
         host.onApplied?.(out);
         if (trackedDlg && !trackedDlg.closed) reloadTracked();

@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/canvas-view.css">
   <link rel="stylesheet" href="/study.css">
   <link rel="stylesheet" href="/errata-ui.css">
+  <link rel="stylesheet" href="/local-tools-ui.css">
   <link rel="stylesheet" href="/reference.css">
   <link rel="stylesheet" href="/vendor/codemirror-5.65.20/lib/codemirror.css">
   <link rel="stylesheet" href="/code-editor.css">
@@ -20,6 +21,7 @@
 <body>
 <div id="app">
   <nav id="ribbon">
+    <button data-cmd="delivery-check" data-icon="list" data-i18n-title="cmd.delivery-check"></button>
     <div id="app-mode" class="app-mode" role="group" hidden><button type="button" data-mode="study" aria-pressed="true" class="is-active"></button><button type="button" data-mode="code" aria-pressed="false"></button></div>
     <button data-cmd="toggle-left" data-icon="sidebarLeft" data-i18n-title="ribbon.toggleLeft"></button>
     <button data-cmd="quick-switcher" data-icon="switcher" data-i18n-title="ribbon.quickSwitcher" data-kbd="Ctrl+O"></button>

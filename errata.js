@@ -241,6 +241,10 @@ function createErrata({vault,atomicWrite,withFileLock}) {
   async function handle(action,b={}) {
     const d=await dirs();
     if(action==='state') return publicState(await stateOf(d));
+    if(action==='corrections') {
+      const state=await stateOf(d);
+      return Object.values(state.receipts).flatMap(r=>r.drafts.map(draft=>({draft,report:draft.split('/').slice(2).join('/')})));
+    }
     if(action==='changes') return changedDocuments(d,await stateOf(d));
     if(action==='document') return document(d,b.path);
     if(action==='pdf') return fs.readFile(await archivedFile(d,b.version));

@@ -1,0 +1,90 @@
+'use strict';
+require('./isolate.cjs');
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const os=require('node:os');
+const fs=require('node:fs/promises');
+const {pdf}=require('./paragraph-pdf-fixture.cjs');
+const reportPdf=t=>pdf([[{lines:[t]}]]);
+const base=Date.UTC(2035,1,1),m=60000;
+const {previewSchedule}=require('../study-schedule');
+const empty={revision:0,blocks:[]};
+const task=(id,minutes,due)=>({id,title:id,minutes,due:base+due*m});
+const span=(a,b)=>({start:base+a*m,end:base+b*m});
+test('100 minutes of work in 60 available minutes; preserve locks and overlapping windows',()=>{
+  const input={revision:0,tasks:[task('A',50,90),task('B',50,90)],windows:[span(0,80),span(30,90)],locks:[span(10,40)]};
+  const r=previewSchedule(input,empty,base);
+  assert.equal(r.shortfall,40);assert.equal(r.blocks.reduce((s,b)=>s+(b.end-b.start)/m,0),60);
+  assert(r.blocks.every(b=>b.end<=base+10*m||b.start>=base+40*m));
+  assert.deepEqual(r,previewSchedule(input,empty,base));
+  assert.throws(()=>previewSchedule({...input,revision:3},empty,base),{status:409});
+});
+test('deadline changes minimize displaced minutes and never use elapsed time',()=>{
+  const tasks=[task('A',20,60),task('B',20,60)];
+  const input={revision:0,tasks,windows:[span(0,60)],locks:[]};
+  const prev={revision:0,blocks:[{taskId:'A',...span(40,60)},{taskId:'B',...span(20,40)}]};
+  let r=previewSchedule(input,prev,base);assert.equal(r.movedMinutes,0);
+  assert.equal(previewSchedule({...input,tasks:[task('A',5,60),tasks[1]]},prev,base).movedMinutes,0);
+  r=previewSchedule({...input,tasks:[task('A',20,30),tasks[1]]},prev,base);
+  assert.equal(r.shortfall,0);assert.equal(r.movedMinutes,20);assert(r.blocks.some(b=>b.taskId==='B'&&b.start===base+20*m));
+  r=previewSchedule(input,prev,base+50*m+1);assert.equal(r.shortfall,31);
+  assert.throws(()=>previewSchedule({...input,windows:[span(4,3)]},prev,base),{status:422});
+});
+test('scheduling matches exhaustive maximum coverage and retained minutes on small calendars',()=>{
+  for(let a=1;a<=4;a++)for(let b=1;b<=4;b++) {
+    const old=['B','B','A','A'],prev={revision:0,blocks:[{taskId:'B',...span(0,2)},{taskId:'A',...span(2,4)}]};
+    const r=previewSchedule({revision:0,tasks:[task('A',2,a),task('B',2,b)],windows:[span(0,4)],locks:[]},prev,base);
+    let best=[0,0];
+    for(let code=0;code<81;code++){let n=code,x=0,y=0,kept=0;for(let i=0;i<4;i++){const v=n%3;n=Math.floor(n/3);if(v===1){if(i>=a){x=99;break;}x++;if(old[i]==='A')kept++;} if(v===2){if(i>=b){y=99;break;}y++;if(old[i]==='B')kept++;}}if(x<=2&&y<=2&&(x+y>best[0]||x+y===best[0]&&kept>best[1]))best=[x+y,kept];}
+    const realized=Array(4).fill('');for(const v of r.blocks)for(let j=(v.start-base)/m;j<(v.end-base)/m;j++)realized[j]=v.taskId;
+    assert.deepEqual([4-r.shortfall,realized.filter((v,i)=>v===old[i]).length],best);
+  }
+});
+test('delivery versions, correction adoption, package integrity and retries',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'graphite-delivery-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const at=p=>path.join(root,p);const {atomicWrite,withFileLock}=require('../server');
+  const changes=[];
+  const service=require('../study-delivery').createLocalTools({vault:()=>root,atomicWrite,withFileLock,corrections:async()=>changes,printPdf:async text=>reportPdf(text)});
+  const call=(action,body)=>service.handle(action,body);
+  await fs.writeFile(at('Report.md'),'A');await fs.writeFile(at('Final.pdf'),reportPdf('A'));await fs.writeFile(at('Data.csv'),'T\n2');
+  const slots=[{label:'Report',source:'Report.md',path:'Final.pdf',ext:'pdf',maxBytes:100000},{label:'Data',path:'Data.csv',ext:'csv',maxBytes:1000}];
+  const d=(await call('delivery-save',{revision:0,title:'Lab',assignmentKey:'example',slots})).deliveries[0], id=d.id;
+  let r=await call('delivery-check',{id});assert.equal(r.items[0].status,'unknown');
+  r=await call('delivery-confirm',{id,index:0,token:r.token});assert(r.ok);
+  const pack=await call('delivery-pack',{id,token:r.token});
+  assert.deepEqual(await call('delivery-pack',{id,token:r.token}),pack);
+  assert.equal((await call('verify-pack',{assignmentKey:'example',paths:pack.paths})).digests.length,2);
+  await fs.writeFile(at('Report.md'),'B');assert.equal((await call('delivery-check',{id})).items[0].status,'stale');
+  await assert.rejects(call('verify-pack',{assignmentKey:'example',paths:pack.paths}),{status:409});
+  await assert.rejects(call('delivery-pack',{id,token:r.token}),{status:409});
+  changes.push({report:'Report.md',draft:'Fix.md'});await fs.writeFile(at('Fix.md'),'Corrected');
+  r=await call('delivery-check',{id});assert.equal(r.items[0].status,'correction');
+  r=await call('delivery-review',{id,index:0,token:r.token,decision:'adopt'});assert.equal(r.items[0].status,'stale');
+  r=await call('delivery-export',{id,index:0,token:r.token});assert(r.ok);
+  assert.equal(await fs.readFile(at('Report.md'),'utf8'),'B');
+  const n=await call('delivery-pack',{id,token:r.token});
+  await fs.writeFile(at(n.paths[0]),'independent edit');await assert.rejects(call('delivery-pack',{id,token:r.token}),{status:409});
+  assert.equal(await fs.readFile(at(n.paths[0]),'utf8'),'independent edit');
+  await fs.unlink(at('Data.csv'));assert.equal((await call('delivery-check',{id})).items[1].status,'missing');
+  const state=await call('state');await assert.rejects(call('delivery-save',{revision:0,id,title:'Lab',slots}),{status:409});
+  await assert.rejects(call('delivery-save',{revision:state.revision,id,title:'Lab',slots:[{...slots[0],path:'../x.pdf'}]}),{status:422});
+});
+test('renamed identical PDF, duplicate attachment, invalid and oversize PDF, concurrent checklist edits',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'graphite-delivery-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const {atomicWrite,withFileLock}=require('../server');
+  const svc=require('../study-delivery').createLocalTools({vault:()=>root,atomicWrite,withFileLock,corrections:async()=>[]});
+  const req=(a,b)=>svc.handle(a,b);const at=n=>path.join(root,n),pdf=reportPdf('old');
+  await fs.writeFile(at('old.pdf'),pdf);await fs.writeFile(at('s.md'),'source');
+  const slot={label:'PDF',path:'old.pdf',ext:'pdf',maxBytes:5000,source:'s.md'};
+  const payload={revision:0,title:'X',slots:[slot]};
+  const concurrent=await Promise.allSettled([req('delivery-save',payload),req('delivery-save',payload)]);
+  assert.equal(concurrent.filter(x=>x.status==='fulfilled').length,1);
+  const id=(await req('state')).deliveries[0].id;let r=await req('delivery-check',{id});
+  await req('delivery-confirm',{id,index:0,token:r.token});
+  await fs.rename(at('old.pdf'),at('new.pdf'));await fs.copyFile(at('new.pdf'),at('duplicate.pdf'));
+  await req('delivery-save',{...payload,id,revision:(await req('state')).revision,slots:[{...slot,path:'new.pdf'},{...slot,label:'Copy',path:'duplicate.pdf',source:''}]});
+  r=await req('delivery-check',{id});assert.deepEqual(r.items.map(x=>x.status),['ready','duplicate']);
+  await fs.writeFile(at('new.pdf'),'%PDF-corrupt');assert.equal((await req('delivery-check',{id})).items[0].status,'invalid');
+  await fs.writeFile(at('new.pdf'),Buffer.alloc(5001));assert.equal((await req('delivery-check',{id})).items[0].status,'invalid');
+});

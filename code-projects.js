@@ -257,6 +257,7 @@ function createCodeProjects({ stateFile, pickDirectory, getVault, atomicWrite, w
   }
   return {
     status, list, findFiles, read, write, resolveRoot, resolveFile,
+    async coachFiles({projectId}) { return (await walkFiles(projectId)).filter(e=>/\.(?:cpp|cc|cxx|c\+\+)$/i.test(e.path)).map(e=>e.path); },
     async choose() { const p=await pickDirectory();return p ? {canceled:false,...await select(p)} : {canceled:true,...await status()}; },
     useVault:()=>select(getVault()),
     mkdir:input=>withFileLock(stateFile,()=>mkdir(input)),

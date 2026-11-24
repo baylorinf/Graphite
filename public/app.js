@@ -21,6 +21,7 @@ import { G, initGraph, buildGraph, drawGraph, readGraphColors, fitGraph, stopGra
 import { initSettings, openSettings, closeSettings, settingsOpen, refreshSettings } from '/settings.js';
 import { mountPdf, parseLocation, parseSourceId, locationHash } from '/pdfview.js';
 import { createErrata } from '/errata-ui.js';
+import { createLocalTools } from '/local-tools-ui.js';
 import { createReferencePane } from '/reference.js';
 import { createCanvasView } from '/canvas-view.js';
 import { canvasText } from '/canvas-strings.js';
@@ -100,7 +101,28 @@ const S = {
   selectedFolder: null,
 };
 let nameIdx = new Map(); // lowercased "name" / "name.md" / "file.png" -> [paths]
+const localLabel=(zh,en)=>String(getLang()).startsWith('zh')?zh:en;
+async function coach(action,body={}) {
+  const invoke=window.myobsidianDesktop?.studyCoach;
+  if(!invoke)throw Error(localLabel('请在 Graphite 桌面端打开代码模式并选择项目。','Open a project in the desktop code workbench.'));
+  if(action==='run'||action==='replay'){
+    if(!await codeWorkbench.prepareCoach(body.projectId))throw Error(localLabel('项目中有未保存的修改，请处理后再运行。','Resolve unsaved project edits before running.'));
+  }
+  const result=await invoke(action,body);if(!result.ok)throw Error(result.message);
+  return result;
+}
+const localTools=createLocalTools({api:async(method,route,params,body)=>{
+  if(method==='POST' && /^local-tools\/delivery-/.test(route) && S.dirty)await saveNow();
+  if(method==='POST' && /^local-tools\/delivery-/.test(route) && S.dirty)throw Error(localLabel('请先保存当前报告。','Save the current report first.'));
+  return api(method,route,params,body);
+},files:()=>[...S.files.keys()],lang:getLang,sync,openNote:async path=>{document.querySelector('dialog[open][data-testid="lt-dialog"]')?.close();await sync();await openNote(path);},coach,projects:()=>coach('files'),
+  assignments:async()=>{const v=await api('GET','canvas/status');return (v.snapshot?.courses||[]).flatMap(c=>(c.assignments||[]).filter(a=>v.accountKey).map(a=>({
+    key:JSON.stringify([v.accountKey,String(c.id),String(a.id)]),title:c.name+' · '+a.title,due:Number.isFinite(Date.parse(a.dueAt))?Math.floor(Date.parse(a.dueAt)/60000)*60000:null,syncedAt:typeof v.syncedAt==='number'?v.syncedAt:(Date.parse(v.syncedAt)||null)
+  })));},
+  submitPrepared:async(key,paths)=>{await openCustomTab(canvasWorkspace.id,'courses',{here:true});await canvasWorkspace.openPrepared(key,paths);}
+});
 const errata = createErrata({
+  prepareDelivery:draft=>localTools.open('delivery',{source:draft,report:draft.split('/').slice(2).join('/')}),
   api, S, sync, openNote, getLang, toast, mountPdf,
   openSource(path, id, fp) {
     const source = parseSourceId(id);
@@ -250,7 +272,7 @@ function indexFile(f) {
 
 async function loadAll() {
   const d = await api('GET', 'all');
-  if (S.vault && S.vault !== d.vault) errata.reset();
+  if (S.vault && S.vault !== d.vault) {errata.reset();localTools.reset();}
   S.vault = d.vault;
   S.version = d.version;
   S.files.clear();
@@ -389,6 +411,8 @@ async function sync() {
     if (type !== 'create' && p === codeEditor.activePath) void codeEditor.external(p);
   }
   errata.onFileEvents(events);
+  const changedStudyFiles=events.filter(([type,p])=>type!=='create'||!p.startsWith('Graphite Deliveries/Packages/')).map(([,p])=>p);
+  if(changedStudyFiles.length)localTools.onFilesChanged(changedStudyFiles);
   if (S.current && !S.files.has(S.current)) {
     // Deleted on another device. If you were editing it, keep your copy instead of losing the edits.
     if (S.dirty) {
@@ -1702,6 +1726,9 @@ async function newCodeFile() {
    Commands & shortcuts
    ===================================================================== */
 const COMMANDS = [
+  { id:'delivery-check',name:'Assignment delivery check',get label(){return localLabel('作业交付检查','Assignment delivery check');},run:()=>localTools.open('delivery') },
+  { id:'counterexample-coach',name:'Counterexample coach',get label(){return localLabel('反例教练','Counterexample coach');},run:()=>localTools.open('coach') },
+  { id:'schedule-conflicts',name:'Study time scheduling',get label(){return localLabel('时间冲突调度','Study time scheduling');},run:()=>localTools.open('schedule') },
   { id: 'errata-sources', name: 'Tracked lecture sources', get label() { return errata.labels().paletteTracked; }, run: () => errata.openTracked() },
   { id: 'errata-track', name: 'Track a lecture paragraph', get label() { return errata.labels().paletteTrack; }, run: () => errata.openTrack(errataContext()) },
   { id: 'sjtu-canvas', name: 'SJTU Canvas courses, files and deadlines', run: () => openCustomTab('sjtu-canvas', 'courses', {here:true}) },
@@ -2801,6 +2828,7 @@ const host = {
 const TABS = { list: [], active: null, closed: [], seq: 0, providers: new Map(), restoring: false };
 const canvasWorkspace = createCanvasView($('#canvas-view'), {
   api,
+  openDelivery:opts=>localTools.open('delivery',opts),
   openFile: async path => { await sync(); await openInTab(path, {where:'new', keep:true}); },
 });
 TABS.providers.set(canvasWorkspace.id, canvasWorkspace);

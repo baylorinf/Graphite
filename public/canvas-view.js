@@ -97,7 +97,7 @@ function upcoming(state) {
 }
 
 // Graphite's tabs keep the original note open while the student checks a deadline or downloads a file.
-export function createCanvasView(root, { api, openFile, onSeen }) {
+export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
   let state = null, message = '', failed = false, busy = '', readVersion = 0, poll = 0, authUntil = 0;
   let awaitWrite = false, pendingVerification = null, summaryReceipt = '', firstSyncUntil = 0;
   let selected = '', group = 'files', limit = STEP, dateLimit = STEP, confirmDisconnect = false;
@@ -108,6 +108,7 @@ export function createCanvasView(root, { api, openFile, onSeen }) {
   const findAssignment = (courseId, assignmentId) => state?.snapshot?.courses?.find(c => String(c.id) === String(courseId))?.assignments?.find(a => String(a.id) === String(assignmentId)) || null;
   const submission = createSubmissionDialog({
     esc, formatTime, getState: () => state, listFiles: () => api('GET', 'list'),
+    verifyPack:(assignmentKey,paths)=>api('POST','local-tools/verify-pack',{},{assignmentKey,paths}),
     authorize: async () => { const error = await perform('connect', {submit:true}); if (error) throw new Error(error); },
     openOfficial: async (courseId, assignmentId) => { const error = await perform('portal', {courseId, assignmentId}); if (error) throw new Error(error); },
     onAccepted(courseId, assignmentId, result, owner) {
@@ -278,6 +279,7 @@ export function createCanvasView(root, { api, openFile, onSeen }) {
     if (group === 'assignments') {
       const direct = !canOpenSubmission(item);
       action = button('submission', label(direct ? 'origTask' : item.submitted ? 'resubmit' : 'submitTask'), '', `data-assignment="${esc(item.id)}"`);
+      if(openDelivery && state.accountKey)action+=button('delivery-check',getLang().startsWith('zh')?'交付检查':'Check delivery','',`data-assignment="${esc(item.id)}"`);
     }
     if (group === 'assignments') {
       return `<li class="cv-row"><details class="cv-row-text" data-keep="a-${esc(selected)}-${esc(item.id)}"><summary><span class="cv-title">${esc(item.title)}</span><span class="cv-meta">${esc(meta)}</span></summary><div class="cv-details"><h3>${esc(label('assignmentDetails'))}</h3>${instructions(item.description, item.attachments)}</div></details>${action}</li>`;
@@ -498,6 +500,11 @@ export function createCanvasView(root, { api, openFile, onSeen }) {
     if (action === 'download-course') return void perform(action, {courseId:selected});
     if (action === 'verify-submission') return void perform('sync');
     if (action === 'login-portal') return void perform('portal');
+    if(action==='delivery-check'){
+      const item=findAssignment(selected,el.dataset.assignment);
+      if(item && state.accountKey)openDelivery?.({title:item.title,assignmentKey:JSON.stringify([state.accountKey,String(selected),String(item.id)])});
+      return;
+    }
     if (action === 'submission') {
       const course = state.snapshot?.courses?.find(c => String(c.id) === selected);
       const item = course?.assignments?.find(a => String(a.id) === el.dataset.assignment);
@@ -541,6 +548,15 @@ export function createCanvasView(root, { api, openFile, onSeen }) {
   document.addEventListener('visibilitychange', () => { if (visible && !document.hidden) void refresh(true); });
   return {
     id: 'sjtu-canvas', title: () => label('title'),
+    async openPrepared(key,paths){
+      const next=await call('GET','status');updateState(next);
+      const [owner,cid,aid]=JSON.parse(key);
+      const course=next.snapshot?.courses?.find(c=>String(c.id)===cid),item=findAssignment(cid,aid);
+      if(!owner||owner!==next.accountKey||!next.connected||!course||!item||!supportedTypes(item,next.authMode).includes('online_upload'))throw Error(getLang().startsWith('zh')?'请连接原作业的账户，并选择允许附件提交的作业。':'Reconnect the original account and choose an assignment that accepts files.');
+      await api('POST','local-tools/verify-pack',{},{assignmentKey:key,paths});
+      if(state?.accountKey!==owner)throw Error('Account changed.');
+      return submission.open(course,item,{pack:{key,paths}});
+    },
     show() { visible = true; root.hidden = false; render(); void refresh(); (onSeen || this.onSeen)?.(); },
     // For the ribbon badge: the latest status (it holds the last pull and its "new files" summary).
     status: () => call('GET', 'status'),

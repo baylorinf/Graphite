@@ -1,0 +1,38 @@
+'use strict';
+require('./isolate.cjs');
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const os=require('node:os');
+const {samples,sameOutput,createCoach}=require('../electron/counterexample');
+const opts={min:-4,max:5,length:4,cases:8,seed:0xffffffff,mode:'sort',candidate:'sort.cpp',reference:'',tolerance:0};
+test('educational examples honor the bounds, seed, comparison mode and absolute tolerance',()=>{
+  assert.deepEqual(samples(opts),samples(opts));assert.equal(samples(opts).length,8);
+  assert(samples(opts).every(s=>s.length>=1&&s.length<=4&&s.every(n=>n>=-4&&n<=5)));
+  assert(sameOutput('1   2','1\n2',0));assert(!sameOutput('1.00','1',0));
+  assert(sameOutput('1.001','1',0.01));assert(!sameOutput('1 2','2 1',0));assert(!sameOutput('nan','1',0.1));
+});
+test('native sort property, compilation error, runtime exit, time cap, and saved card ownership',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'graphite-coach-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const {atomicWrite,withFileLock,readSource}=require('../server');
+  const directory=path.join(root,'project');await fs.mkdir(directory);
+  const p=require('../code-projects').createCodeProjects({stateFile:path.join(root,'project.json'),pickDirectory:async()=>directory,getVault:()=>directory,atomicWrite,withFileLock,readSource});
+  const id=(await p.choose()).project.id;
+  const runner=require('../electron/code-runner').createCodeRunner({projects:p,onEvent(){}});
+  const coach=createCoach({projects:p,tools:runner.tools,atomicWrite,store:path.join(root,'cards')});
+  const run=()=>coach.run({...opts,projectId:id});
+  const file=path.join(directory,'sort.cpp');
+  await fs.writeFile(file,'#include <iostream>\n#include <vector>\n#include <algorithm>\nint main(){int n;std::cin>>n;std::vector<int>a(n);for(int&x:a)std::cin>>x;std::sort(a.begin(),a.end());for(int x:a)std::cout<<x<<" ";}');
+  assert.equal((await run()).status,'pass');
+  await fs.writeFile(file,'invalid c++');assert.equal((await run()).status,'compile_error');
+  await fs.writeFile(file,'int main(){return 3;}');assert.equal((await run()).status,'runtime_error');
+  await fs.writeFile(file,'int main(){for(;;){} }');assert.equal((await run()).status,'timeout');
+  assert.equal((await coach.state({projectId:id})).card,null);
+  await fs.writeFile(file,'#include <iostream>\nint main(){int n,x;std::cin>>n>>x;if(x!=-4)return 2;std::cout<<0;}');
+  const retained=await run();
+  assert.equal(retained.status,'difference');assert.deepEqual(retained.card.input,[-4]);
+  await assert.rejects(coach.run({...opts,projectId:'different'}));
+  await assert.rejects(coach.run({...opts,projectId:id,candidate:'../sort.cpp'}));
+  await coach.dispose();
+});
