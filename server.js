@@ -16,6 +16,7 @@ let VAULT = '', CONFIG_DIR = '', PLUGIN_DIR = '';
 let TOKEN = null; // desktop app: every request must carry this secret, so other programs can't use the server
 let canvas;
 let localTools;
+const practiceAgents = require('./practice-agents').createPracticeAgents({vault:()=>VAULT, atomicWrite, withFileLock});
 const errata = require('./errata').createErrata({vault:()=>VAULT, atomicWrite, withFileLock});
 let fetchGemini = fetch;
 const VERSION = require('./package.json').version;
@@ -786,6 +787,18 @@ async function savePluginRelease(dir, files) {
 
 async function api(req, res, u) {
   const route = u.pathname.slice('/api/'.length), m = req.method, q = u.searchParams;
+  if (route.startsWith('practice-agents/')) {
+    const action = route.slice('practice-agents/'.length);
+    const language = q.get('lang') || 'en';
+    if (action === 'state' && m === 'GET') return send(res,200,await practiceAgents(action,{},language));
+    if (!['begin','create','respond','rate','discard'].includes(action)) throw new HttpError(404,'Unknown practice action');
+    if (m !== 'POST') throw new HttpError(405,'Method not allowed');
+    const raw = await readBody(req,48*1024);
+    let body;
+    try { body=JSON.parse(raw); } catch { throw new HttpError(400,'Invalid practice request'); }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400,'Invalid practice request');
+    return send(res,200,await practiceAgents(action,body,language,q.get('scope') || ''));
+  }
   if (route.startsWith('local-tools/')) {
     const action=route.slice('local-tools/'.length);
     if(action==='state' && m==='GET')return send(res,200,await localTools.handle(action));

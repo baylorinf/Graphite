@@ -1,0 +1,95 @@
+/* Graphite practice UI. Everything is scoped under .gp-root. */
+.gp-root {
+  /* Host tokens (--bg, --text, --accent) win when defined; literals are fallbacks. */
+  --gp-bg: var(--bg, #fbfaf7); --gp-fg: var(--text, #26282b); --gp-muted: #666b72; --gp-line: #dcd9d2; --gp-card: #f3f1ec;
+  --gp-accent: var(--accent, #3a6ea5); --gp-accent-fg: #fff; --gp-ok: #2f7d4f; --gp-bad: #b3402f; --gp-focus: #1d5fd1;
+  color-scheme: light;
+  box-sizing: border-box; width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
+  padding: 0; margin: auto; border: 1px solid var(--gp-line); border-radius: 12px;
+  background: var(--gp-bg); color: var(--gp-fg); font: 14px/1.5 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  overflow: hidden;
+}
+/* Explicit app theme (html[data-theme]) takes precedence over the OS setting. */
+:root[data-theme="light"] .gp-root { color-scheme: light; }
+:root[data-theme="dark"] .gp-root {
+  --gp-bg: var(--bg, #1f2124); --gp-fg: var(--text, #e3e4e6); --gp-muted: #a0a5ac; --gp-line: #3a3d42; --gp-card: #282b2f;
+  --gp-accent: var(--accent, #7fb0e6); --gp-accent-fg: #14202c; --gp-ok: #6cc28c; --gp-bad: #f08b7a; --gp-focus: #8ab4ff;
+  color-scheme: dark;
+}
+/* OS dark mode applies only when the app has not set an explicit theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) .gp-root {
+    --gp-bg: var(--bg, #1f2124); --gp-fg: var(--text, #e3e4e6); --gp-muted: #a0a5ac; --gp-line: #3a3d42; --gp-card: #282b2f;
+    --gp-accent: var(--accent, #7fb0e6); --gp-accent-fg: #14202c; --gp-ok: #6cc28c; --gp-bad: #f08b7a; --gp-focus: #8ab4ff;
+    color-scheme: dark;
+  }
+}
+.gp-root select, .gp-root input, .gp-root textarea { accent-color: var(--gp-accent); }
+.gp-root select option { background: var(--gp-bg); color: var(--gp-fg); }
+.gp-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.gp-filter select.gp-input { width: auto; min-width: 180px; }
+.gp-root[open] { display: flex; flex-direction: column; }
+.gp-root::backdrop { background: rgba(0, 0, 0, .45); }
+.gp-root *, .gp-root *::before, .gp-root *::after { box-sizing: border-box; }
+.gp-root :focus-visible { outline: 2px solid var(--gp-focus); outline-offset: 2px; }
+.gp-root [hidden] { display: none !important; }
+
+.gp-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 4px; }
+.gp-h { margin: 0; font-size: 18px; font-weight: 600; }
+.gp-h3 { margin: 12px 0 6px; font-size: 15px; }
+.gp-h4 { margin: 12px 0 4px; font-size: 13px; color: var(--gp-muted); font-weight: 600; }
+.gp-tabs { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--gp-line); overflow-x: auto; }
+.gp-tab { border: 0; background: none; color: var(--gp-muted); padding: 8px 12px; cursor: pointer; font: inherit; border-bottom: 2px solid transparent; white-space: nowrap; }
+.gp-tab[aria-selected="true"] { color: var(--gp-fg); border-bottom-color: var(--gp-accent); font-weight: 600; }
+.gp-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px 16px 16px; }
+.gp-panel:focus-visible { outline-offset: -2px; }
+
+.gp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.gp-between { justify-content: space-between; }
+.gp-field { margin: 10px 0; display: grid; gap: 4px; }
+.gp-label { font-weight: 600; }
+.gp-input { width: 100%; padding: 6px 8px; border: 1px solid var(--gp-line); border-radius: 6px; background: var(--gp-bg); color: inherit; font: inherit; }
+.gp-row > select.gp-input { width: auto; min-width: 200px; flex: 1 1 200px; }
+.gp-mono { font-family: ui-monospace, Consolas, monospace; }
+.gp-btn { padding: 6px 12px; border: 1px solid var(--gp-line); border-radius: 6px; background: var(--gp-card); color: inherit; font: inherit; cursor: pointer; }
+.gp-btn:hover:not(:disabled) { border-color: var(--gp-accent); }
+.gp-btn:disabled { opacity: .55; cursor: not-allowed; }
+.gp-primary { background: var(--gp-accent); color: var(--gp-accent-fg); border-color: var(--gp-accent); }
+.gp-danger { border-color: var(--gp-bad); color: var(--gp-bad); }
+
+.gp-note { color: var(--gp-muted); margin: 4px 0; }
+.gp-ok { color: var(--gp-ok); }
+.gp-bad { color: var(--gp-bad); margin: 2px 0; }
+.gp-q { margin: 8px 0; }
+.gp-alert { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin: 8px 16px 0; padding: 8px 12px; border: 1px solid var(--gp-bad); border-radius: 8px; color: var(--gp-bad); }
+.gp-alert-slot .gp-note { margin: 4px 16px 0; }
+
+.gp-details, .gp-attempt, .gp-prompt, .gp-result { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--gp-line); border-radius: 8px; background: var(--gp-card); }
+.gp-details summary { cursor: pointer; font-weight: 600; }
+.gp-prompt { border-color: var(--gp-accent); }
+.gp-result.gp-yes { border-left: 4px solid var(--gp-ok); }
+.gp-result.gp-no { border-left: 4px solid var(--gp-bad); }
+.gp-steps { margin: 6px 0; padding-left: 22px; }
+
+.gp-conf { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--gp-line); border-radius: 8px; }
+.gp-conf legend { font-weight: 600; padding: 0 4px; }
+.gp-radios { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.gp-radio { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+
+.gp-table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.gp-table th, .gp-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--gp-line); vertical-align: middle; overflow-wrap: anywhere; }
+.gp-table thead th { color: var(--gp-muted); font-weight: 600; font-size: 12px; }
+.gp-track { position: relative; height: 10px; min-width: 80px; border-radius: 5px; background: var(--gp-line); }
+.gp-fill { height: 100%; border-radius: 5px; background: var(--gp-accent); }
+.gp-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--gp-fg); }
+
+.gp-focus { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gp-focus-item { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 12px; border: 1px solid var(--gp-line); border-radius: 8px; background: var(--gp-card); }
+
+@media (max-width: 520px), (max-height: 480px) {
+  .gp-root { width: calc(100vw - 8px); max-height: calc(100vh - 8px); border-radius: 8px; }
+  .gp-focus-item, .gp-alert { flex-direction: column; align-items: stretch; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gp-fill { transition: width .2s ease; }
+}
