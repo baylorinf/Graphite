@@ -2396,6 +2396,9 @@ for (const [key, labels] of Object.entries({
   // The feature manual (F1)
   'empty.help': ['Feature manual and guide', 'Manuel et guide', 'Manual y guía', '機能ガイドと使い方', '기능 안내서와 가이드', '功能手册与指南', '功能手冊與指南'],
   'cmd.feature-handbook': ['Search the feature manual', 'Rechercher dans le manuel', 'Buscar en el manual', '機能ガイドを検索', '기능 안내서 검색', '搜索功能手册', '搜尋功能手冊'],
+  'cmd.material-sources':['Material Lab · Assignment sources','Atelier des sources','Taller de fuentes','課題の出典検索','과제 출처 찾기','材料研习台 · 作业溯源','材料研習臺 · 作業溯源'],
+  'cmd.material-coverage':['Lecture and note coverage','Comparer cours et notes','Comparar apuntes','ノート照合','강의 노트 대조','笔记查漏','筆記查漏'],
+  'cmd.material-oral':['Oral rehearsal','Entraînement oral','Ensayo oral','口頭練習','구술 연습','答辩抽练','答辯抽練'],
   'cmd.worked-practice':['Worked-example fading','Exemples à compléter','Ejemplos guiados','例題の段階練習','단계별 예제','例题渐隐','例題漸隱'],
   'cmd.confidence-review':['Confidence calibration','Bilan de confiance','Revisión de confianza','自信度の振り返り','확신도 복습','把握度复盘','把握度複盤'],
   'cmd.delivery-check':['Assignment delivery check','Vérifier le devoir','Comprobar la entrega','提出物の確認','과제 제출물 확인','作业交付检查','作業交付檢查'],

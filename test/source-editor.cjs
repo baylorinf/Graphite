@@ -195,6 +195,26 @@ async function main() {
     await diskEquals(slow,'# base\n');
     pass('Undo during a pending save survives switching to another source tab and back');
 
+    await open(sameName,secondText+'# 第二周');
+    await source().evaluate(el=>el.CodeMirror.focus());
+    await page.keyboard.press('Control+End'); await page.keyboard.insertText('!');
+    const directed=await source().evaluate(el=>{
+      const cm=el.CodeMirror;cm.setSelections([{anchor:{line:0,ch:3},head:{line:0,ch:0}},{anchor:{line:1,ch:2},head:{line:1,ch:4}}],0);
+      return cm.listSelections().map(s=>[s.anchor.line,s.anchor.ch,s.head.line,s.head.ch]);
+    });
+    await open(python,pyChanged); await open(sameName,secondText+'# 第二周!');
+    assert.deepEqual(await source().evaluate(el=>el.CodeMirror.listSelections().map(s=>[s.anchor.line,s.anchor.ch,s.head.line,s.head.ch])),directed);
+    await source().evaluate(el=>el.CodeMirror.focus()); await page.keyboard.press('Control+z');
+    assert.equal(await content(),secondText+'# 第二周');
+    await open(python,pyChanged); await open(sameName,secondText+'# 第二周');
+    await source().evaluate(el=>el.CodeMirror.focus()); await page.keyboard.press('Control+y');
+    assert.equal(await content(),secondText+'# 第二周!');
+    await page.keyboard.press('Control+s'); await diskEquals(sameName,secondText+'# 第二周!');
+    await open(python,pyChanged);await fs.writeFile(file(sameName),'# external revision\n');
+    await open(sameName,'# external revision\n');await source().evaluate(el=>el.CodeMirror.focus());
+    await page.keyboard.press('Control+z');assert.equal(await content(),'# external revision\n');
+    pass('Source switches restore undo, redo and directed multiple selections, and discard history for changed disk content');
+
     assert.equal(await fs.access(file('Week 1/exercise.ran')).then(()=>true,()=>false),false);
     pass('Opening, editing, switching and saving never executes the Python source');
     console.log(JSON.stringify({vault,passed:passed.length}));

@@ -828,7 +828,8 @@ async function main() {
     assert.match(await cmVal(p), /if \(x\)\n/, 'the ( got its )');
     await p.keyboard.type(') {');
     await p.keyboard.press('Enter');
-    assert.match(await cmVal(p), /if \(x\) \{\n {8}\n {4}\}/, 'block opened on its own line: ' + JSON.stringify(await cmVal(p)));
+    // This project uses two-space indentation, including its existing main() body.
+    assert.match(await cmVal(p), /if \(x\) \{\n {4}\n {2}\}/, 'nested block follows the file indentation: ' + JSON.stringify(await cmVal(p)));
     await p.keyboard.press('Backspace'); await p.keyboard.press('Backspace'); await p.keyboard.press('Backspace'); await p.keyboard.press('Backspace');
     await p.keyboard.press('Backspace'); await p.keyboard.press('Backspace'); await p.keyboard.press('Backspace');
     await p.evaluate(() => { const cm = document.querySelector('#code-workbench .CodeMirror').CodeMirror; cm.replaceRange('  int bad = (1 + 2;\n', { line: 5, ch: 0 }); });

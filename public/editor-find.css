@@ -1,0 +1,76 @@
+/* Editor find/replace bar. Themed via host CSS variables; override --ef-* to customise.
+   Fallback chain: --ef-* -> common host vars -> light defaults; dark via prefers-color-scheme
+   or host [data-theme="dark"] / .dark ancestors. */
+.ef-find {
+  --ef-bg: var(--panel, var(--surface, #f3f3f3));
+  --ef-fg: var(--text, var(--fg, #1f1f1f));
+  --ef-muted: var(--muted, #6b6b6b);
+  --ef-border: var(--border, #cfcfcf);
+  --ef-input-bg: var(--input-bg, #ffffff);
+  --ef-accent: var(--accent, #0b6bcb);
+  --ef-accent-bg: var(--accent-soft, rgba(11, 107, 203, .16));
+  --ef-hover: var(--hover, rgba(0, 0, 0, .08));
+  --ef-danger: var(--danger, #c62828);
+  display: flex; align-items: flex-start; gap: 2px;
+  box-sizing: border-box; width: 100%; padding: 4px 6px;
+  background: var(--ef-bg); color: var(--ef-fg);
+  border-bottom: 1px solid var(--ef-border);
+  font: 12px/1.4 system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .ef-find {
+    --ef-bg: var(--panel, var(--surface, #252526)); --ef-fg: var(--text, var(--fg, #e0e0e0));
+    --ef-muted: var(--muted, #9a9a9a); --ef-border: var(--border, #444);
+    --ef-input-bg: var(--input-bg, #1e1e1e); --ef-accent: var(--accent, #4aa3ff);
+    --ef-accent-bg: var(--accent-soft, rgba(74, 163, 255, .22));
+    --ef-hover: var(--hover, rgba(255, 255, 255, .1)); --ef-danger: var(--danger, #ff6b6b);
+  }
+}
+[data-theme="dark"] .ef-find, .dark .ef-find {
+  --ef-bg: var(--panel, var(--surface, #252526)); --ef-fg: var(--text, var(--fg, #e0e0e0));
+  --ef-muted: var(--muted, #9a9a9a); --ef-border: var(--border, #444);
+  --ef-input-bg: var(--input-bg, #1e1e1e); --ef-accent: var(--accent, #4aa3ff);
+  --ef-accent-bg: var(--accent-soft, rgba(74, 163, 255, .22));
+  --ef-hover: var(--hover, rgba(255, 255, 255, .1)); --ef-danger: var(--danger, #ff6b6b);
+}
+[data-theme="light"] .ef-find { color-scheme: light; }
+.ef-find[hidden], .ef-find [hidden] { display: none !important; }
+.ef-rows { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.ef-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.ef-field {
+  display: flex; align-items: center; flex: 1 1 140px; min-width: 0; max-width: 420px;
+  background: var(--ef-input-bg); border: 1px solid var(--ef-border); border-radius: 4px;
+}
+.ef-field:focus-within { border-color: var(--ef-accent); outline: 1px solid var(--ef-accent); outline-offset: -1px; }
+.ef-input {
+  flex: 1; min-width: 0; height: 24px; padding: 0 6px; border: 0; outline: 0;
+  background: transparent; color: inherit; font: inherit; -webkit-appearance: none; appearance: none;
+}
+.ef-input::-webkit-search-cancel-button { display: none; }
+.ef-input.ef-invalid { color: var(--ef-danger); }
+.ef-field:has(.ef-invalid) { border-color: var(--ef-danger); }
+.ef-btn {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  min-width: 24px; height: 24px; padding: 0 4px; margin: 0; border: 1px solid transparent;
+  border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.ef-btn:hover { background: var(--ef-hover); }
+.ef-btn:focus-visible { outline: 1px solid var(--ef-accent); outline-offset: -1px; }
+.ef-btn[aria-pressed="true"] { background: var(--ef-accent-bg); border-color: var(--ef-accent); }
+.ef-field .ef-btn { min-width: 22px; height: 20px; margin-right: 1px; font-size: 11px; }
+.ef-chevron { width: 18px; min-width: 18px; padding: 0; height: 24px; transition: transform .1s; }
+.ef-chevron[aria-expanded="true"] { transform: rotate(90deg); }
+.ef-text-btn { padding: 0 8px; border-color: var(--ef-border); white-space: nowrap; }
+.ef-result { flex: none; min-width: 64px; padding: 0 6px; color: var(--ef-muted); white-space: nowrap; text-align: center; }
+.ef-result.ef-none { color: var(--ef-danger); }
+.ef-readonly .ef-chevron { display: none; }
+
+/* Narrow hosts: let the find row wrap, result goes under the field. */
+@media (max-width: 520px) {
+  .ef-row-find { flex-wrap: wrap; }
+  .ef-field { flex-basis: 100%; max-width: none; order: -1; }
+  .ef-result { text-align: left; min-width: 0; flex: 1; }
+  .ef-row-replace .ef-field { flex-basis: 100%; }
+  .ef-row-replace { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .ef-chevron { transition: none; } }

@@ -18,6 +18,11 @@ export function langOf(path) {
   const ext = (/\.([^./\\]+)$/.exec(path || '')?.[1] || '').toLowerCase();
   return EXT[ext] || null;
 }
+// Like langOf, but a file type without built-in help is named by its extension (css, sql, json …) instead of null,
+// so the editing behaviour still knows how to comment and indent it.
+export function langOrExt(path) {
+  return langOf(path) || (/\.([^./\\]+)$/.exec(path || '')?.[1] || '').toLowerCase() || null;
+}
 const words = s => s.trim().split(/\s+/);
 const C_KW = words(`auto break case char const continue default do double else enum extern float for goto if inline int long
   register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while bool true false NULL`);
@@ -362,14 +367,18 @@ SNIP.ts = { ...SNIP.js, interface: 'interface ${1:Name} {\n\t$0\n}', type: 'type
 
 /* ---------- reading code: strings and comments ---------- */
 const SLASH = new Set(['c', 'cpp', 'java', 'js', 'ts', 'go', 'rust']);
+// Ids that are not in EXT arrive as the bare file extension; these have comments too (JSON files allow them in VS Code).
+const LINE_SLASH = new Set([...SLASH, 'scss', 'less', 'json']);
+const BLOCK_SLASH = new Set([...SLASH, 'css', 'scss', 'less', 'sql', 'json']);
 // Returns the text with every string and comment blanked (same length, newlines kept), and their ranges.
 export function scan(text, lang) {
   const n = text.length, out = text.split(''), ranges = [];
   const blank = (a, b, type) => { for (let k = a; k < b; k++) if (out[k] !== '\n') out[k] = ' '; ranges.push([a, b, type]); };
   for (let i = 0; i < n;) {
     const c = text[i], d = text[i + 1];
-    if (SLASH.has(lang) && c === '/' && d === '/') { let j = text.indexOf('\n', i); if (j < 0) j = n; blank(i, j, 'comment'); i = j; continue; }
-    if (SLASH.has(lang) && c === '/' && d === '*') { let j = text.indexOf('*/', i + 2); j = j < 0 ? n : j + 2; blank(i, j, 'comment'); i = j; continue; }
+    if (LINE_SLASH.has(lang) && c === '/' && d === '/') { let j = text.indexOf('\n', i); if (j < 0) j = n; blank(i, j, 'comment'); i = j; continue; }
+    if (lang === 'sql' && c === '-' && d === '-') { let j = text.indexOf('\n', i); if (j < 0) j = n; blank(i, j, 'comment'); i = j; continue; }
+    if (BLOCK_SLASH.has(lang) && c === '/' && d === '*') { let j = text.indexOf('*/', i + 2); j = j < 0 ? n : j + 2; blank(i, j, 'comment'); i = j; continue; }
     if (lang === 'python' && c === '#') { let j = text.indexOf('\n', i); if (j < 0) j = n; blank(i, j, 'comment'); i = j; continue; }
     if (lang === 'python' && (c === '"' || c === "'") && text.startsWith(c.repeat(3), i)) { let j = text.indexOf(c.repeat(3), i + 3); j = j < 0 ? n : j + 3; blank(i, j, 'string'); i = j; continue; }
     if (c === '`' && (lang === 'js' || lang === 'ts' || lang === 'go')) { let j = i + 1; while (j < n && text[j] !== '`') j += text[j] === '\\' && lang !== 'go' ? 2 : 1; j = Math.min(n, j + 1); blank(i, j, 'string'); i = j; continue; }
@@ -649,7 +658,9 @@ const KIND_ICON = { keyword: 'K', function: 'ƒ', method: 'm', field: '·', vari
 const escHtml = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // opts: lang() → language id, extraText() → other open files' text, t(key, vars) → translated text,
 //       gutter: the gutter id for problem marks (it must be in the editor's gutters), or null.
-export function attachIntel(cm, { lang, extraText = () => '', t = k => k, gutter = null } = {}) {
+//       editing: true (default) keeps the built-in bracket pairing and Enter handling below. Pass false when
+//       editor-behavior.js is attached, which replaces them (see HOOKS.md).
+export function attachIntel(cm, { lang, extraText = () => '', t = k => k, gutter = null, editing = true } = {}) {
   const CM = cm.constructor.Pass ? cm.constructor : window.CodeMirror;
   const doc = () => cm.getDoc();
   const L = () => lang() || null;
@@ -738,8 +749,9 @@ export function attachIntel(cm, { lang, extraText = () => '', t = k => k, gutter
   /* snippets */
   function insertSnippet(body, from, to) {
     const indent = /^\s*/.exec(cm.getLine(from.line))[0];
-    const unit = ' '.repeat(cm.getOption('indentUnit') || 4);
-    const ex = expandSnippet(body.replace(/\t/g, unit).replace(/\n/g, '\n' + indent));
+    // One snippet tab is one indent level of this document: a tab, or indentUnit spaces. Blank lines get no indent.
+    const unit = cm.getOption('indentWithTabs') ? '\t' : ' '.repeat(cm.getOption('indentUnit') || 4);
+    const ex = expandSnippet(body.replace(/\t/g, unit).replace(/\n(?!\n|$)/g, '\n' + indent));
     // Offsets shift by the indentation that was added, so expand after re-indenting the body.
     cm.operation(() => {
       cm.replaceRange(ex.text, from, to, '+complete');
@@ -855,6 +867,7 @@ export function attachIntel(cm, { lang, extraText = () => '', t = k => k, gutter
     'Ctrl-Shift-Space': () => updateSignature(),
     Esc: () => { if (sigEl) { sigEl.remove(); sigEl = null; return; } if (snippet) { endSnippet(); return; } hideHover(); return CM.Pass; },
   };
+  if (!editing) for (const k of ["'('", "'['", "'{'", "'\"'", "'''", "'`'", "')'", "']'", "'}'", 'Backspace', 'Enter']) delete bracketKeys[k];
   cm.addKeyMap(bracketKeys);
 
   /* matching bracket */

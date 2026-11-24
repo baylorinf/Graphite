@@ -1,6 +1,8 @@
-import { t } from '/i18n.js';
+import { t,getLang } from '/i18n.js';
+import { attachEditorFind } from '/editor-find.js';
+import { attachEditorBehavior } from '/editor-behavior.js';
 import formats from '/source-formats.json' with { type: 'json' };
-import { attachIntel, langOf } from '/code-intel.js';
+import { attachIntel, langOrExt } from '/code-intel.js';
 
 export function sourceFormat(path) {
   const ext=(/\.([^./]+)$/.exec(path || '')?.[1] || '').toLowerCase();
@@ -25,56 +27,6 @@ export async function editorFor(format) {
   return window.CodeMirror;
 }
 
-function attachFind(body, cm) {
-  const button=body.querySelector('#code-find');
-  const bar=document.createElement('div');
-  bar.className='code-search'; bar.hidden=true;
-  bar.innerHTML='<input id="code-find-text" type="search" spellcheck="false"><button id="code-find-prev" type="button"></button><button id="code-find-next" type="button"></button><button id="code-find-close" type="button"></button><span id="code-find-result" role="status"></span>';
-  body.querySelector('#code-editor').before(bar);
-  const input=bar.querySelector('input'), result=bar.querySelector('[role=status]');
-  const prev=bar.querySelector('#code-find-prev'), next=bar.querySelector('#code-find-next'), exit=bar.querySelector('#code-find-close');
-  button.hidden=false; button.textContent=t('code.find');
-  input.placeholder=t('code.find'); input.setAttribute('aria-label',t('code.find'));
-  prev.textContent=t('code.findPrev'); next.textContent=t('code.findNext'); exit.textContent=t('review.close');
-  let origin=null;
-  function search(reverse=false, fresh=false) {
-    if (bar.hidden) { show(); return; }
-    const query=input.value;
-    if (!query) { result.textContent=''; return; }
-    const start=fresh?origin:cm.getCursor(reverse?'from':'to');
-    let cursor=cm.getSearchCursor(query,start,{caseFold:true});
-    let found=cursor.find(reverse);
-    if (!found) {
-      const line=cm.lastLine(), edge=reverse?{line,ch:cm.getLine(line).length}:{line:cm.firstLine(),ch:0};
-      cursor=cm.getSearchCursor(query,edge,{caseFold:true});
-      found=cursor.find(reverse);
-    }
-    if (!found) { result.textContent=t('code.noMatch'); return; }
-    cm.setSelection(cursor.from(),cursor.to());
-    cm.scrollIntoView({from:cursor.from(),to:cursor.to()},35);
-    result.textContent=t('code.lineN',{n:cursor.from().line+1});
-  }
-  function show() {
-    origin=cm.getCursor('from');
-    const selected=cm.getSelection();
-    if (selected && !selected.includes('\n')) input.value=selected;
-    bar.hidden=false; input.focus(); input.select();
-    search(false,true);
-  }
-  function hide() { bar.hidden=true; cm.focus(); }
-  button.onclick=show; exit.onclick=hide;
-  prev.onclick=()=>search(true); next.onclick=()=>search();
-  input.oninput=()=>search(false,true);
-  bar.onkeydown=e=>{
-    if (e.key==='Escape') hide();
-    else if (e.key==='Enter' || e.key==='F3') search(e.shiftKey);
-    else if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='f') { input.focus(); input.select(); }
-    else return;
-    e.preventDefault(); e.stopPropagation();
-  };
-  cm.addKeyMap({'Ctrl-F':show,'Cmd-F':show,F3:()=>search(),'Shift-F3':()=>search(true),
-    Esc:()=>{ if (!bar.hidden) hide(); else return window.CodeMirror.Pass; }});
-}
 async function source(method, path, text, revision, format) {
   const headers = { 'X-Vault': '1' };
   if (method !== 'GET') headers['Content-Type'] = 'text/plain; charset=utf-8';
@@ -126,8 +78,20 @@ export function createCodeEditor({vault, askName, openCreated, savedFile, copyLi
   function currentDraft(k) { return unsynced.has(k) ? drafts.get(k) : draft(k); }
   function close() {
     if (active?.cm) {
-      positions.set(active.key,{cursor:active.cm.getCursor(),scroll:active.cm.getScrollInfo().top});
+      const cm=active.cm, scroll=cm.getScrollInfo(), ranges=cm.listSelections();
+      const head=cm.getCursor('head'), anchor=cm.getCursor('anchor');
+      const primary=ranges.findIndex(r=>r.head.line===head.line && r.head.ch===head.ch &&
+        r.anchor.line===anchor.line && r.anchor.ch===anchor.ch);
+      const pos={ranges:ranges.map(r=>({anchor:r.anchor,head:r.head})),primary:Math.max(0,primary),top:scroll.top,left:scroll.left};
+      if (!active.noHistory && !active.conflict && !cm.getOption('readOnly')) {
+        Object.assign(pos,{history:cm.getHistory(),text:cm.getValue(),disk:active.disk});
+      }
+      positions.delete(active.key); positions.set(active.key,pos);
+      // Bounded in-memory cache: drop the least recently closed file.
+      while (positions.size>20) positions.delete(positions.keys().next().value);
+      active.behavior?.dispose();
       active.intel?.dispose();
+      active.find?.destroy();
       active.cm.toTextArea();
     }
     active = null;
@@ -242,10 +206,17 @@ export function createCodeEditor({vault, askName, openCreated, savedFile, copyLi
         extraKeys:{Tab:cm=>cm.somethingSelected()?cm.indentSelection('add'):cm.execCommand('insertSoftTab'),
           'Shift-Tab':'indentLess','Ctrl-S':()=>save(),'Cmd-S':()=>save()},
       });
-      attachFind(body,a.cm);
-      a.intel=attachIntel(a.cm,{lang:()=>langOf(path),t,gutter:'ci-diag-gutter'});
+      const findMount=document.createElement('div');
+      host.before(findMount);
+      a.find=attachEditorFind(a.cm,{mount:findMount,button:find('#code-find'),prefix:'code',lang:getLang});
+      a.intel=attachIntel(a.cm,{lang:()=>langOrExt(path),t,gutter:'ci-diag-gutter',editing:false});
+      a.behavior=attachEditorBehavior(a.cm,{lang:()=>langOrExt(path),defer:()=>a.intel.open});
       const pos=positions.get(a.key);
-      if (pos) { a.cm.setCursor(pos.cursor); a.cm.scrollTo(null,pos.scroll); }
+      if (pos) {
+        if (pos.ranges?.length) a.cm.setSelections(pos.ranges,Math.min(pos.primary,pos.ranges.length-1),{scroll:false});
+        if (pos.history && !a.conflict && !a.problem && pos.text===a.cm.getValue() && pos.disk===a.disk) a.cm.setHistory(pos.history);
+        a.cm.scrollTo(pos.left,pos.top);
+      }
       if (a.line) goTo(a.line);
       a.cm.on('change',()=>{
         const text=a.cm.getValue();
@@ -262,7 +233,7 @@ export function createCodeEditor({vault, askName, openCreated, savedFile, copyLi
         // Make sure the disk copy is readable before giving up the user's draft.
         try { const latest=await source('GET',a.path); if (active!==a || a.cm.getValue()!==prior) return;
           if (!latest.editable) { toast(t('code.readonly.'+latest.reason)); return; }
-          remember(a.key,null); writeDrafts(); await open(a.body,a.path,'',latest);
+          remember(a.key,null); writeDrafts(); a.noHistory=true; await open(a.body,a.path,'',latest);
         } catch(err) { showProblem(a,err); }
       };
       status();

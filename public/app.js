@@ -23,6 +23,7 @@ import { mountPdf, parseLocation, parseSourceId, locationHash } from '/pdfview.j
 import { createErrata } from '/errata-ui.js';
 import { createLocalTools } from '/local-tools-ui.js';
 import { createPracticeUI } from '/practice-ui.js';
+import { createMaterialUI } from '/material-ui.js';
 import { createReferencePane } from '/reference.js';
 import { createCanvasView } from '/canvas-view.js';
 import { canvasText } from '/canvas-strings.js';
@@ -104,6 +105,40 @@ const S = {
 let nameIdx = new Map(); // lowercased "name" / "name.md" / "file.png" -> [paths]
 const localLabel=(zh,en)=>String(getLang()).startsWith('zh')?zh:en;
 let practiceScope = '';
+let materialSession={scope:'',revision:0,token:null,ratings:new Map()};
+async function materialRequest(action,body={}) {
+  const session=materialSession, vault=S.vault;
+  if(action==='state') {
+    const data=await api('GET','material-lab/state',{lang:getLang()});
+    if(session!==materialSession||vault!==S.vault)throw Error(localLabel('笔记库已更换。','Vault changed.'));
+    session.scope=data.scope;session.revision=data.revision;return data;
+  }
+  const chosen=action==='scan'?[body.selection.homework,...body.selection.lectures,...body.selection.notes]:
+    action==='resolve'?[body.ref.path]:session.paths||[];
+  if(S.dirty && chosen.includes(S.current))await saveNow();
+  if((S.dirty&&chosen.includes(S.current)) || chosen.some(p=>drafts.has(p)))throw Error(localLabel('请先保存所选材料的编辑。','Save edits to the selected materials first.'));
+  const data=await api('POST','material-lab/'+action,{scope:session.scope,lang:getLang()},
+    {...body,revision:session.revision,expected:session.ratings.get(body.id)||null});
+  if(session!==materialSession||vault!==S.vault)throw Error(localLabel('笔记库已更换。','Vault changed.'));
+  if(action==='scan'){session.token=data.token;session.revision=data.revision;session.paths=chosen;}
+  if(data.cards)session.ratings=new Map(data.cards.map(c=>[c.id,c.rating]));
+  return data;
+}
+const materialUI=createMaterialUI({
+  request:materialRequest, files:()=>[...S.files.keys()].filter(p=>/\.(md|pdf)$/i.test(p)),lang:getLang,
+  async openSource(source){
+    const {ref}=await materialRequest('resolve',{token:materialSession.token,ref:source});
+    await sync();
+    if(!S.files.has(ref.path))throw Error(localLabel('原文件已移动。','Source moved.'));
+    if(ref.kind==='pdf')return showFile(ref.path,{at:locationHash(ref.page,ref.id,ref.fp)});
+    await openNote(ref.path);
+    if(S.current===ref.path){
+      const line=ed.value.split('\n')[ref.line-1]||'';
+      const word=line.match(/[\p{L}\p{N}]{2,}/u)?.[0]||line.trim().slice(0,12);
+      revealLine(ref.line-1,word);
+    }
+  }
+});
 const practiceUI = createPracticeUI({
   lang:getLang,
   selection:()=>S.current && S.view === 'note' ? ed.value.slice(ed.selectionStart,ed.selectionEnd) : '',
@@ -286,7 +321,7 @@ function indexFile(f) {
 
 async function loadAll() {
   const d = await api('GET', 'all');
-  if (S.vault && S.vault !== d.vault) {errata.reset();localTools.reset();practiceScope='';practiceUI.reset();}
+  if (S.vault && S.vault !== d.vault) {errata.reset();localTools.reset();practiceScope='';practiceUI.reset();materialSession={scope:'',revision:0,token:null,ratings:new Map()};materialUI.reset();}
   S.vault = d.vault;
   S.version = d.version;
   S.files.clear();
@@ -1740,6 +1775,9 @@ async function newCodeFile() {
    Commands & shortcuts
    ===================================================================== */
 const COMMANDS = [
+  {id:'material-sources',name:'Assignment source finder',get label(){return localLabel('材料研习台 · 作业溯源','Material Lab · Assignment sources');},run:()=>materialUI.open('sources')},
+  {id:'material-coverage',name:'Lecture and note coverage',get label(){return localLabel('笔记查漏','Lecture and note coverage');},run:()=>materialUI.open('coverage')},
+  {id:'material-oral',name:'Oral rehearsal',get label(){return localLabel('答辩抽练','Oral rehearsal');},run:()=>materialUI.open('oral')},
   {id:'worked-practice',name:'Worked-example fading',get label(){return localLabel('例题渐隐','Worked-example fading');},run:()=>practiceUI.open('practice')},
   {id:'confidence-review',name:'Confidence calibration',get label(){return localLabel('把握度复盘','Confidence calibration');},run:()=>practiceUI.open('calibration')},
   { id:'delivery-check',name:'Assignment delivery check',get label(){return localLabel('作业交付检查','Assignment delivery check');},run:()=>localTools.open('delivery') },

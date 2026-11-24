@@ -5,10 +5,12 @@
 // Unsaved text is never lost: each open file's edits are kept as a draft (per project and file) until they are
 // on disk. A file changed on disk keeps your text and says how to recover. Before compiling, the open C++ files
 // with changes are saved; if a save fails, nothing is compiled.
-import { t } from '/i18n.js';
+import { t,getLang } from '/i18n.js';
+import { attachEditorFind } from '/editor-find.js';
+import { attachEditorBehavior } from '/editor-behavior.js';
 import { sourceFormat, editorFor } from '/code-editor.js';
 import { createAssistant } from '/code-assistant-pane.js';
-import { attachIntel, langOf, parseDiagnostics as parseMessages } from '/code-intel.js';
+import { attachIntel, langOrExt, parseDiagnostics as parseMessages } from '/code-intel.js';
 
 const CPP = /\.(cpp|cc|cxx|c\+\+)$/i;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -305,9 +307,12 @@ export function createCodeWorkbench(root, { toast, askText, vaultRoot, vaultFold
         F9: c => toggleBreakpoint(active, c.getCursor().line + 1), F10: () => debugCmd('next'), F11: () => debugCmd('step'), 'Shift-F11': () => debugCmd('finish') },
     });
     window.addEventListener('graphite-appearance', () => cm?.refresh()); // code font or size changed
-    intel = attachIntel(cm, { lang: () => langOf(active), t, gutter: 'ci-diag-gutter',
+    const findMount=document.createElement('div');host.before(findMount);
+    attachEditorFind(cm,{mount:findMount,prefix:'wb',lang:getLang});
+    intel = attachIntel(cm, { lang: () => langOrExt(active), t, gutter: 'ci-diag-gutter', editing:false,
       // Names from the other open files of the same language are offered too.
-      extraText: () => { const l = langOf(active); let s = ''; for (const b of buffers.values()) if (b.path !== active && b.doc && langOf(b.path) === l && s.length < 400000) s += b.doc.getValue() + '\n'; return s; } });
+      extraText: () => { const l = langOrExt(active); let s = ''; for (const b of buffers.values()) if (b.path !== active && b.doc && langOrExt(b.path) === l && s.length < 400000) s += b.doc.getValue() + '\n'; return s; } });
+    attachEditorBehavior(cm,{lang:()=>langOrExt(active),defer:()=>intel.open});
     cm.on('gutterClick', (c, line) => toggleBreakpoint(active, line + 1));
     cm.on('cursorActivity', () => { markCursorLine(); clearTimeout(assistTimer); assistTimer = setTimeout(() => assistant?.refresh(), 150); });
     cm.on('change', () => {
