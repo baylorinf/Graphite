@@ -57,6 +57,9 @@ export function handbookWords(language) {
 
 // [student task, entry point, prerequisite, English description, Simplified Chinese description, search terms]
 export const COMMAND_HELP = {
+  'delivery-check':['files','sidebar','','Check required attachments and export versions; prepare a submission folder.','核对必交附件与导出版本，生成备交文件夹。','delivery homework stale pdf 作业 交付 备交'],
+  'counterexample-coach':['coding','palette','','Compare two C++ solutions on small integer arrays, shrink and replay a wrong answer.','用整数数组对拍 C++ 程序，缩小并重放反例。','counterexample compare cpp 代码 对拍 反例'],
+  'schedule-conflicts':['review','palette','','Schedule work around locked time and see the exact shortfall.','保留锁定时段，计算任务排程和缺少的分钟数。','schedule time deadline 冲突 排程 调度'],
   'errata-track': ['reading','pdf','','Track errata for the open PDF','跟踪当前 PDF 的勘误','errata track pdf correction 勘误 跟踪'],
   'errata-sources': ['reading','palette','','Manage errata sources','管理勘误来源','errata sources manage 勘误 来源'],
   'sjtu-canvas': ['reading','tabs','','Sign in with jAccount, pull materials from all courses, read the requirements, and choose vault files to submit to an assignment.', '在新标签页打开交大 Canvas，用 jAccount 登录，一键拉取各门课的课件和作业，阅读课程要求，从笔记库选文件提交。', '上海交通大学 课件 下载 拉取 教学平台 大纲 要求 作业 提交 截止时间 日历 交大 Canvas jAccount deadline calendar subscription assignments syllabus materials upload course sync'],

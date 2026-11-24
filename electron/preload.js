@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('myobsidianDesktop', {
   captureRegion: rect => ipcRenderer.invoke('capture-region', rect),
   copyImage: bytes => ipcRenderer.invoke('copy-image', bytes),
   codeProject: (action, args = {}) => ipcRenderer.invoke('code-project', action, args),
+  studyCoach: (action,args={}) => ipcRenderer.invoke('study-coach',action,args),
   codeRun: (action, args = {}) => ipcRenderer.invoke('code-run', action, args),
   agentFolders: (action, args = {}) => ipcRenderer.invoke('agent-folders', action, args),
   onCodeRun: cb => {

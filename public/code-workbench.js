@@ -95,6 +95,7 @@ export function createCodeWorkbench(root, { toast, askText, vaultRoot, vaultFold
             <span class="wb-sep"></span>
             <button type="button" data-wb="o2" class="wb-o2" aria-pressed="false"></button>
             <button type="button" data-wb="build"></button><button type="button" data-wb="run" class="wb-primary"></button><button type="button" data-wb="run-project"></button><button type="button" data-wb="debug"></button><button type="button" data-wb="stop"></button>
+            <button type="button" data-cmd="counterexample-coach" data-i18n="cmd.counterexample-coach">${t('cmd.counterexample-coach')}</button>
             <button type="button" data-wb="assist" class="wb-assist-toggle" aria-pressed="true"></button>
             <span class="wb-debug-controls"><button type="button" data-wb="continue"></button><button type="button" data-wb="next"></button><button type="button" data-wb="step"></button><button type="button" data-wb="finish"></button></span>
           </div>
@@ -845,6 +846,11 @@ export function createCodeWorkbench(root, { toast, askText, vaultRoot, vaultFold
     // read back, so it comes back next time. (Project files, not vault notes: never reported as `unsaved`.)
     //   ok: false      some unsaved text couldn't be kept (it is still open here); message says what to do
     //   hasDrafts      unsaved project text is kept in storage (open or closed tabs, any project)
+    async prepareCoach(projectId) {
+      if(proj && proj.id!==projectId)return false;
+      for(const b of buffers.values())if(dirty(b) && (b.saving || !await save(b.path) || dirty(b)))return false;
+      return true;
+    },
     flush() {
       const ok = persistOpen() || ![...buffers.values()].some(dirty);
       return { ok, hasDrafts: [...buffers.values()].some(dirty) || store.hasDrafts(), message: ok ? '' : t('wb.closeBlocked') };

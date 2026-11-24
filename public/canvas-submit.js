@@ -90,7 +90,7 @@ export function suggestFile(index, item, folder = '') {
   return best?.f || null;
 }
 const indexOf = result => result.files.map(f => ({path:f.path,name:f.path.split('/').pop(),size:f.size,mtime:f.mtime})).sort((a,b) => a.path.localeCompare(b.path,getLang()));
-export function createSubmissionDialog({esc, formatTime, getState, listFiles, authorize, openOfficial, onAccepted, verify}) {
+export function createSubmissionDialog({esc, formatTime, getState, listFiles, authorize, openOfficial, onAccepted, verify,verifyPack}) {
   const drafts = new Map();      // `${accountKey}/${courseId}/${assignmentId}` → draft
   let dialog = null, active = null;
   let epoch = 0;                 // bumped on every session or identity change; older answers are dropped
@@ -147,14 +147,26 @@ export function createSubmissionDialog({esc, formatTime, getState, listFiles, au
     return '';
   }
   async function flushSelected(d) {
-    if (!d.vault.size || !window.__moFlush) return;
+    if (!d.vault.size || !window.__moFlush) return [];
     let timer;
     try {
       const result = await Promise.race([window.__moFlush(), new Promise(resolve => { timer = setTimeout(() => resolve(null), 8000); })]);
       // Review progress that couldn't be saved doesn't stop a submission; unsaved selected notes do.
       if (!result?.ok && (!result?.unsaved?.length ? !result?.reviewUnsaved : result.unsaved.some(f => d.vault.has(f.path)))) throw new Error();
+      return (result?.unsaved || []).map(f=>f.path);
     } catch { throw new Error(t('saveSelected')); }
     finally { clearTimeout(timer); }
+  }
+  async function verifyPrepared(d,files) {
+    if(!d.pack)return;
+    const unsaved=await flushSelected(d);
+    const {digests,inputs}=await verifyPack(d.pack.key,d.pack.paths);
+    if(inputs.some(path=>unsaved.includes(path)))throw Error(t('saveSelected'));
+    const actual=await Promise.all(files.map(async f=>{
+      const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()));
+      return Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('');
+    }));
+    if(JSON.stringify(actual)!==JSON.stringify(digests))throw Error(t('fileChanged'));
   }
   async function preview(d) {
     d.error = validation(d);
@@ -164,7 +176,7 @@ export function createSubmissionDialog({esc, formatTime, getState, listFiles, au
     try {
       const files = [...d.files];
       let total = files.reduce((sum,f) => sum + f.size, 0);
-      if (d.type === 'online_upload') await flushSelected(d);
+      if (d.type === 'online_upload' && !d.pack) await flushSelected(d);
       if (d.type === 'online_upload') for (const selected of d.vault.values()) {
         const query = new URLSearchParams({path:selected.path});
         const response = await fetch('/api/canvas/vault-file?' + query, {headers:{'X-Vault':'1'},cache:'no-store'});
@@ -176,6 +188,7 @@ export function createSubmissionDialog({esc, formatTime, getState, listFiles, au
         selected.size = bytes.size; total += bytes.size;
         files.push(new File([bytes], selected.name, {type:response.headers.get('X-Graphite-File-Type') || bytes.type}));
       }
+      await verifyPrepared(d,files);
       if (mine !== epoch) return; // the session or account changed meanwhile: this preview no longer counts
       d.prepared = files; d.phase = 'preview'; d.repreview = false;
     } catch (error) { if (mine === epoch) d.error = error.message || t('fileChanged'); }
@@ -262,6 +275,11 @@ export function createSubmissionDialog({esc, formatTime, getState, listFiles, au
     const mine = epoch;
     d.sending = true; d.error = ''; draw();
     try {
+      if(d.pack) {
+        try {await verifyPrepared(d,d.prepared);}
+        catch(e){d.phase='edit';d.prepared=[];d.error=e.message;return;}
+        if(mine!==epoch || !allowedToSend(d))return;
+      }
       const response = await fetch('/api/canvas/submit', {method:'POST',headers:{'X-Vault':'1'},body:form});
       const result = await response.json().catch(() => null);
       if (response.ok && result?.attempt != null && String(result.assignmentId) === String(d.item.id)) {
@@ -320,6 +338,11 @@ export function createSubmissionDialog({esc, formatTime, getState, listFiles, au
       drafts.set(key,d); // also while the school can't identify the session (owner null); see sessionChanged
     }
     d.paused = !getState()?.connected || keyOf(getState()) !== owner;
+    if(opts.pack) {
+      if(d.sending || ['unknown','not-received'].includes(d.phase) || ((!d.pack || d.files.length) && (d.files.length || d.vault.size || d.text || d.url)))throw Error(t('verifyFirst'));
+      d.pack=opts.pack;d.phase='edit';d.requestId=null;d.type='online_upload';d.files=[];d.vault.clear();d.prepared=[];
+      for(const path of opts.pack.paths)d.vault.set(path,{path,name:path.split('/').pop(),size:0});
+    }
     active = d;
     dialog = document.createElement('dialog');
     dialog.id = 'cv-submit-dialog'; dialog.setAttribute('aria-labelledby','cv-submit-title');
@@ -389,6 +412,7 @@ export function createSubmissionDialog({esc, formatTime, getState, listFiles, au
       if (active === d) draw();
     });
     draw(); dialog.showModal();
+    if(opts.pack)return preview(d);
     if (opts.quick && d.phase === 'edit' && d.type === 'online_upload' && !d.vault.size && !d.files.length && !d.paused) quickPick(d, opts.folder || '');
   }
   async function quickPick(d, folder) {

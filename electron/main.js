@@ -34,9 +34,10 @@ let quitting = false;
 let choosingVault = false;
 let closing = false;
 let codeRunner = null;
+let counterexampleCoach = null;
 
 async function stopProjectTasks() {
-  try { await codeRunner?.dispose(); }
+  try { await Promise.all([codeRunner?.dispose(),counterexampleCoach?.dispose()]); }
   catch (error) { console.warn('Could not stop the project tools:', error.message); }
 }
 
@@ -406,7 +407,7 @@ async function main() {
   // Use the operating system's network settings for Gemini. Its requests have a separate, in-memory cookie jar.
   const geminiSession = session.fromPartition('graphite-gemini-api');
   const geminiFetch = (url, init) => geminiSession.fetch(url, { ...init, credentials: 'omit', redirect: 'error' });
-  const port = await start({ vault, port: 0, token, canvasOptions, geminiFetch });
+  const port = await start({ vault, port: 0, token, canvasOptions, geminiFetch, printPdf:require('./report-pdf').printReportPdf });
   const url = `http://127.0.0.1:${port}/`;
   const {createCodeProjects} = require(path.join(ROOT, 'code-projects.js'));
   const projects = createCodeProjects({
@@ -428,8 +429,9 @@ async function main() {
     },
   });
   codeRunner = require('./code-runner').createCodeRunner({projects, onEvent: data => sendCodeEvent?.(data)});
+  counterexampleCoach=require('./counterexample').createCoach({projects,tools:codeRunner.tools,store:path.join(app.getPath('userData'),'example-cards'),atomicWrite});
   sendCodeEvent = require('./code-workbench').registerCodeWorkbench({
-    ipcMain, url, getWindow: () => win, projects, runner:codeRunner, agentFolders,
+    ipcMain, url, getWindow: () => win, projects, runner:codeRunner, agentFolders,coach:counterexampleCoach,
   });
 
   // Attach the secret to every request this app makes to its own server.

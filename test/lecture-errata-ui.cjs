@@ -123,6 +123,12 @@ async function main() {
     assert.equal((await state()).tracks[0].source,'P6S1');
     assert.equal(await fs.readFile(path.join(vault,'Report.md'),'utf8'),report+'Independent edit\n');
     console.log('PASS duplicate paragraphs require a choice; stale confirmation retains independent edits and retry succeeds');
+    await click(d,'Check delivery');
+    const delivery=p.getByTestId('lt-dialog');
+    await delivery.getByTestId('lt-slot-label').first().waitFor();
+    assert.equal(await delivery.getByTestId('lt-slot-source').first().inputValue(),'Report.md');
+    assert.match(await delivery.innerText(),/勘误草稿/);
+    console.log('PASS corrected draft opens a delivery checklist for the original report');
   } finally { await browser.close(); }
 }
 main().then(()=>process.exit(0),e=>{console.error(e.stack || e);process.exit(1);});

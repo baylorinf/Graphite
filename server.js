@@ -15,6 +15,7 @@ const { createFile } = require('./new-file');
 let VAULT = '', CONFIG_DIR = '', PLUGIN_DIR = '';
 let TOKEN = null; // desktop app: every request must carry this secret, so other programs can't use the server
 let canvas;
+let localTools;
 const errata = require('./errata').createErrata({vault:()=>VAULT, atomicWrite, withFileLock});
 let fetchGemini = fetch;
 const VERSION = require('./package.json').version;
@@ -785,6 +786,15 @@ async function savePluginRelease(dir, files) {
 
 async function api(req, res, u) {
   const route = u.pathname.slice('/api/'.length), m = req.method, q = u.searchParams;
+  if (route.startsWith('local-tools/')) {
+    const action=route.slice('local-tools/'.length);
+    if(action==='state' && m==='GET')return send(res,200,await localTools.handle(action));
+    if(m!=='POST')throw new HttpError(405,'Method not allowed');
+    let body;
+    try {body=JSON.parse(await readBody(req,512*1024));} catch(e){throw new HttpError(400,'Invalid study tools request');}
+    if(!body||typeof body!=='object'||Array.isArray(body))throw new HttpError(400,'Invalid study tools request');
+    return send(res,200,await localTools.handle(action,body));
+  }
   if (route.startsWith('errata/')) {
     const action = route.slice(7);
     if ((action === 'state' || action === 'changes') && m === 'GET') return send(res,200,await errata.handle(action));
@@ -1357,7 +1367,8 @@ async function installClaudeKit(input) {
   return { ...done, config };
 }
 
-async function start({ vault, port = 0, token = null, retry = 0, canvasOptions = {}, geminiFetch = fetch } = {}) {
+async function start({ vault, port = 0, token = null, retry = 0, canvasOptions = {}, geminiFetch = fetch, printPdf } = {}) {
+  localTools=require('./study-delivery').createLocalTools({vault:()=>VAULT,atomicWrite,withFileLock,corrections:()=>errata.handle('corrections'),printPdf});
   VAULT = path.resolve(vault);
   fetchGemini = geminiFetch;
   canvas = require('./canvas-service').createCanvasService({ officeToPdf, ...canvasOptions, vault: VAULT, noteWriter: {withFileLock, atomicWrite} });
