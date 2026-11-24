@@ -105,7 +105,10 @@ export function detectIndent(input, opts = {}) {
 /* ---------- the editor binding ---------- */
 // opts: lang() → language id (as code-intel's langOf) or null
 //       defaults: {useTabs, size} for documents with nothing to detect (4 spaces)
-//       defer(key) → true to let another feature (completion popup, snippet) handle the key
+//       defer(key) → true to let another feature (completion popup, snippet) handle the key. It is only asked about the
+//       keys such a feature consumes ('Enter', 'Tab', 'Shift-Tab'); typed brackets, quotes and Backspace never defer,
+//       so automatic pairs and smart deletion stay on while a popup is open.
+// Returns {…, trackCloser(pos)}: registers the closing bracket at pos (1 character) as an auto-inserted closer.
 export function attachEditorBehavior(cm, { lang = () => null, defaults = {}, defer = () => false } = {}) {
   const CM = cm.constructor.Pass ? cm.constructor : window.CodeMirror;
   const Pass = CM.Pass;
@@ -118,6 +121,13 @@ export function attachEditorBehavior(cm, { lang = () => null, defaults = {}, def
   let nextOccurrence = null;        // {text, whole}: how Ctrl-D started
 
   const ro = () => (cm.isReadOnly ? cm.isReadOnly() : !!cm.getOption('readOnly'));
+  // IME composition: our keys must not touch text the input method still owns.
+  let composing = false, composeTimer = 0;
+  const wrapEl = cm.getWrapperElement();
+  const onCompStart = () => { clearTimeout(composeTimer); composing = true; };
+  const onCompEnd = () => { clearTimeout(composeTimer); composeTimer = setTimeout(() => { composing = false; }, 0); };
+  wrapEl.addEventListener('compositionstart', onCompStart);
+  wrapEl.addEventListener('compositionend', onCompEnd);
   // As in VS Code the detected indent width is also the tab size of a document indented with spaces; a document
   // indented with tabs keeps the host's tab width.
   const tabSize = () => cfg().tabSize;
@@ -235,32 +245,105 @@ export function attachEditorBehavior(cm, { lang = () => null, defaults = {}, def
   // Replace a span per selection in one undo step. edits: [{from, to, text, finish?(from, to) → {anchor, head}}], one per
   // selection in document order. Without finish the cursor ends after the new text. Returns the new selections, or null
   // (and changes nothing) when the spans would merge, so the caller can fall back to CM.Pass.
-  function applyEdits(edits, origin) {
+  // bound: start a new undo event even when the previous typing is recent (Enter, paired insertion), so undo can never
+  // swallow lines completed before it. Typing after it still merges into the new event.
+  function applyEdits(edits, origin, bound = false) {
     const before = cm.listSelections().map(r => ({ anchor: r.anchor, head: r.head })), primary = primaryIndex(cm.listSelections());
     let result = null;
+    if (bound) doc().changeGeneration(true);
     cm.operation(() => {
       cm.setSelections(edits.map(e => ({ anchor: e.from, head: e.to })), primary, { scroll: false });
       if (cm.listSelections().length !== edits.length) { cm.setSelections(before, primary, { scroll: false }); return; }
       cm.replaceSelections(edits.map(e => e.text), 'around', origin);
       const spans = cm.listSelections();
-      cm.setSelections(spans.map((s, i) => (edits[i].finish ? edits[i].finish(s.from(), s.to()) : { anchor: s.to(), head: s.to() })), primary);
+      cm.setSelections(spans.map((s, i) => (edits[i].finish ? edits[i].finish(s.from(), s.to()) : { anchor: s.to(), head: s.to() })), primary, { origin });
       result = cm.listSelections();
     });
     return result;
+  }
+
+  /* whitespace we generated (auto indentation on a new line): removed again when the line is left still blank */
+  const generated = new WeakMap(); // Doc → Set of TextMarkers over generated indentation
+  let busy = false, undone = false;
+  function genSet() { const d = doc(); let s = generated.get(d); if (!s) generated.set(d, s = new Set()); return s; }
+  function markGenerated(line, len) {
+    const text = cm.getLine(line);
+    if (len <= 0 || len !== text.length || !blank(text)) return;
+    const set = genSet();
+    const m = doc().markText({ line, ch: 0 }, { line, ch: len }, { clearWhenEmpty: true, inclusiveLeft: false, inclusiveRight: false });
+    m._text = text.slice(0, len);
+    m.on('clear', () => set.delete(m));
+    set.add(m);
+  }
+  // The marker for a line that still consists of exactly the whitespace we generated (nothing typed, nothing removed).
+  function genWhole(line) {
+    for (const m of genSet()) {
+      const f = m.find();
+      if (f && f.from.line === line && f.to.line === line && f.from.ch === 0 && f.to.ch === lineLen(line) && cm.getLine(line) === m._text) return m;
+    }
+    return null;
   }
 
   /* auto-closed pairs: only closers we inserted may be typed over or deleted with their opener */
   function closerSet() { const d = doc(); let s = autoClosers.get(d); if (!s) autoClosers.set(d, s = new Set()); return s; }
   function trackCloser(p) {
     const set = closerSet();
-    for (const m of set) if (!m.find()) set.delete(m);
-    const m = doc().markText(p, { line: p.line, ch: p.ch + 1 }, { clearWhenEmpty: true, inclusiveLeft: false, inclusiveRight: false });
-    m.on('clear', () => set.delete(m));
+    for (const m of set) if (!m.find()) m.clear();
+    const opts = { clearWhenEmpty: true, inclusiveLeft: false, inclusiveRight: false };
+    const m = doc().markText(p, { line: p.line, ch: p.ch + 1 }, opts);
+    const open = p.ch > 0 ? doc().markText({ line: p.line, ch: p.ch - 1 }, p, opts) : null;
+    m._open = open;
+    m.on('clear', () => { set.delete(m); if (open) open.clear(); });
     set.add(m);
   }
   function autoCloserAt(p) {
-    for (const m of closerSet()) { const f = m.find(); if (f && eq(f.from, p) && f.to.line === p.line && f.to.ch === p.ch + 1) return m; }
+    for (const m of closerSet()) {
+      const f = m.find();
+      if (f && m._open && m._open.find() && eq(f.from, p) && f.to.line === p.line && f.to.ch === p.ch + 1) return m;
+    }
     return null;
+  }
+  // As in VS Code, tracking ends once the cursor is outside its pair: the inner region runs from just after the opener
+  // to just before the closer, both edges included. With several cursors the pair lives while some cursor is inside.
+  function sweepClosers() {
+    const set = closerSet();
+    if (!set.size) return;
+    const sels = cm.listSelections();
+    for (const m of [...set]) {
+      const f = m.find(), o = m._open && m._open.find();
+      if (!f || !o) { m.clear(); continue; }
+      if (!sels.some(r => cmp(r.from(), o.to) >= 0 && cmp(r.to(), f.from) <= 0)) m.clear();
+    }
+  }
+  function cleanGenerated() {
+    const set = genSet();
+    if (!set.size || ro()) return;
+    const sels = cm.listSelections(), lines = new Set();
+    for (const m of [...set]) {
+      const f = m.find();
+      if (!f) { set.delete(m); continue; }
+      const n = f.from.line;
+      if (f.from.ch !== 0 || f.to.line !== n || f.to.ch !== lineLen(n) || cm.getLine(n) !== m._text) {
+        m.clear();
+        continue;
+      }
+      if (!sels.some(r => r.from().line <= n && r.to().line >= n)) lines.add(n);
+    }
+    if (!lines.size) return;
+    busy = true;
+    try {
+      cm.operation(() => { for (const n of [...lines].sort((a, b) => b - a)) cm.replaceRange('', { line: n, ch: 0 }, { line: n, ch: lineLen(n) }, '+cleanup'); });
+    } finally { busy = false; }
+  }
+  function onActivity() {
+    if (busy) return;
+    if (undone) { undone = false; for (const m of [...genSet()]) m.clear(); sweepClosers(); return; } // undo / redo never trigger edits
+    sweepClosers();
+  }
+  // Navigation alone must never dirty a saved file. Trim abandoned generated space only on a subsequent edit.
+  function afterChanges(_cm, changes) {
+    if (busy || changes.some(change => ['undo', 'redo', 'setValue'].includes(change.origin))) return;
+    cleanGenerated();
   }
   function isAutoPair(p) {
     const line = cm.getLine(p.line), open = line[p.ch - 1], close = line[p.ch];
@@ -280,7 +363,14 @@ export function attachEditorBehavior(cm, { lang = () => null, defaults = {}, def
       else if (lg === 'python') {
         // A trailing comment after the colon ends the block header as far as Enter is concerned.
         if (last === ':' && PY_BLOCK.test(code) && !lineKinds(n).slice(0, ch).includes('m')) extra = u;
-      } else if (/^(?:c|cpp|java|js|ts|go)$/.test(lg) && C_LABEL.test(code)) extra = u;
+      } else {
+        // VS Code's C / C++ rules keep the line after a case label at the label's indentation.
+        if (/^(?:java|js|ts|go)$/.test(lg) && C_LABEL.test(code)) extra = u;
+        if (!extra && /^(?:c|cpp|java|js|ts)$/.test(lg)) {
+          if (isUnbracedHeader(code) && /^(?:js|ts)$/.test(lg)) extra = u;
+          else if (!rest.trim()) base = unbracedExit(n, ch, code, base);
+        }
+      }
       if (!sandwich && at) {
         const skip = /^[ \t]*/.exec(rest)[0].length;
         if (CLOSERS.has(rest[skip]) && lineKinds(at.line)[at.ch + skip] === 'c') {
@@ -290,6 +380,43 @@ export function attachEditorBehavior(cm, { lang = () => null, defaults = {}, def
       }
     }
     return { base, extra, sandwich };
+  }
+  /* unbraced if / for / while / else: the one statement body is indented, and the line after it returns to the parent */
+  const codeLine = n => codeBefore(n, cm.getLine(n).length).replace(/\s+$/, '');
+  const indentOf = n => visualColumn(leading(cm.getLine(n)), cfg().tabSize);
+  function isUnbracedHeader(code) {
+    if (/^\s*(?:\}\s*)?(?:else|do)$/.test(code)) return true;
+    const m = /^\s*(?:\}\s*)?(?:else\s+)?(?:if|for|while)\b(?:\s+constexpr)?\s*\(/.exec(code);
+    if (!m) return false;
+    let depth = 1;
+    for (let i = m[0].length; i < code.length; i++) {
+      if (code[i] === '(') depth++;
+      else if (code[i] === ')' && --depth === 0) return i === code.length - 1;
+    }
+    return false;
+  }
+  function prevCodeLine(n) { // nearest line above with code on it (blank and comment-only lines are skipped)
+    for (let k = n - 1, seen = 0; k >= 0 && seen < 200; k--, seen++) if (codeLine(k).trim()) return k;
+    return -1;
+  }
+  function unbracedExit(n, ch, code, base) {
+    const text = cm.getLine(n), lead = leading(text), last = code.slice(-1);
+    if (ch < lead.length) return base;
+    let depth = 0;
+    for (const c of code) { if (OPENERS[c]) depth++; else if (CLOSERS.has(c)) depth--; }
+    if (depth !== 0) return base;
+    let cur = n;
+    if (last === '}' && code.trimStart()[0] === '}' && text[lead.length] === '}') { // a block that was itself the body
+      cur = findOpener({ line: n, ch: lead.length }, '}');
+      if (cur < 0) return base;
+    } else if (last !== ';') return base;
+    let moved = false;
+    for (let k = 0; k < 50; k++) {
+      const p = prevCodeLine(cur);
+      if (p < 0 || !isUnbracedHeader(codeLine(p)) || indentOf(p) >= indentOf(cur)) break;
+      cur = p; moved = true;
+    }
+    return moved ? leading(cm.getLine(cur)) : base;
   }
   function findOpener(p, closer) { // line of the bracket that `closer` closes, skipping strings and comments
     const open = { ')': '(', ']': '[', '}': '{' }[closer];
@@ -337,7 +464,7 @@ export function attachEditorBehavior(cm, { lang = () => null, defaults = {}, def
 
   /* keys */
   function tabKey() {
-    if (ro() || defer('Tab')) return Pass;
+    if (ro() || composing || defer('Tab')) return Pass;
     const ranges = cm.listSelections();
     if (ranges.some(r => r.from().line !== r.to().line)) { shiftLines(linesOf(ranges), 1); return; }
     const c = cfg();
@@ -348,41 +475,80 @@ export function attachEditorBehavior(cm, { lang = () => null, defaults = {}, def
     if (!applyEdits(edits, 'indent')) return Pass;
   }
   function shiftTabKey() {
-    if (ro() || defer('Shift-Tab')) return Pass;
+    if (ro() || composing || defer('Shift-Tab')) return Pass;
     shiftLines(linesOf(cm.listSelections()), -1);
   }
 
   function enterKey() {
-    if (ro() || defer('Enter')) return Pass;
+    if (ro() || composing || defer('Enter')) return Pass;
     const ranges = cm.listSelections();
     const edits = ranges.map(r => {
       const f = r.from(), t = r.to();
       // Like VS Code, whitespace on either side of the break stays where it is.
-      const rest = cm.getLine(t.line).slice(t.ch), { base, extra, sandwich } = lineContext(f.line, f.ch, rest, t);
+      const rest = cm.getLine(t.line).slice(t.ch), doc = docCommentEdit(f, t, rest);
+      if (doc) return doc;
+      const { base, extra, sandwich } = lineContext(f.line, f.ch, rest, t);
+      // Leaving a line that holds only the indentation we generated removes that indentation.
+      const wipe = r.empty() && genWhole(f.line);
       return {
-        from: f, to: t, text: sandwich ? '\n' + base + extra + '\n' + base : '\n' + base + extra,
+        from: wipe ? { line: f.line, ch: 0 } : f, to: wipe ? { line: f.line, ch: lineLen(f.line) } : t,
+        text: sandwich ? '\n' + base + extra + '\n' + base : '\n' + base + extra, gen: (base + extra).length,
         finish: sandwich ? (a, b) => { const p = { line: b.line - 1, ch: (base + extra).length }; return { anchor: p, head: p }; } : undefined,
       };
     });
-    if (!applyEdits(edits, '+input')) return Pass;
+    const sels = applyEdits(edits, '+input', true);
+    if (!sels) return Pass;
+    sels.forEach((s, i) => { if (edits[i].gen > 0 && s.head.ch === edits[i].gen) markGenerated(s.head.line, edits[i].gen); });
+  }
+  // "/**" then Enter opens a doc comment: " * " on the new line, and the closing " */" below when it was already there.
+  function docCommentEdit(f, t, rest) {
+    if (!/^(?:js|ts)$/.test(L() || '')) return null;
+    const m = /^([ \t]*)\/\*\*(?!\/)(?:[^*]|\*(?!\/))*$/.exec(cm.getLine(f.line).slice(0, f.ch));
+    if (!m || lineKinds(f.line)[m[1].length] === 'c' || lineKinds(f.line)[m[1].length] === 's') return null;
+    const base = m[1], star = base + ' * ';
+    if (/^[ \t]*\*\/[ \t]*$/.test(rest)) {
+      return {
+        from: f, to: { line: t.line, ch: lineLen(t.line) }, text: '\n' + star + '\n' + base + ' */',
+        finish: a => { const p = { line: a.line + 1, ch: star.length }; return { anchor: p, head: p }; },
+      };
+    }
+    return { from: f, to: t, text: '\n' + star };
   }
 
   function backspaceKey() {
-    if (ro() || defer('Backspace')) return Pass;
+    if (ro() || composing) return Pass;
     const ranges = cm.listSelections(), c = cfg();
     let touched = false;
-    const next = ranges.map(r => {
-      if (!r.empty()) return { anchor: r.anchor, head: r.head };
-      const p = r.head, before = cm.getLine(p.line).slice(0, p.ch);
-      if (isAutoPair(p)) { touched = true; return { anchor: { line: p.line, ch: p.ch - 1 }, head: { line: p.line, ch: p.ch + 1 } }; }
+    // The spans to delete, computed up front. The selection is never replaced by the span, so undo restores the caret.
+    const spans = ranges.map(r => {
+      if (!r.empty()) return { from: r.from(), to: r.to() };
+      const p = r.head, text = cm.getLine(p.line), before = text.slice(0, p.ch);
+      if (isAutoPair(p)) { touched = true; return { from: { line: p.line, ch: p.ch - 1 }, to: { line: p.line, ch: p.ch + 1 } }; }
       if (before && blank(before) && before.endsWith(' ')) { // inside the indentation: back to the previous stop
         const col = visualColumn(before, c.tabSize), run = /( +)$/.exec(before)[1].length, back = Math.min(run, col % c.size || c.size);
-        if (back > 1) { touched = true; return { anchor: { line: p.line, ch: p.ch - back }, head: p }; }
+        if (back > 1) { touched = true; return { from: { line: p.line, ch: p.ch - back }, to: p }; }
       }
-      return { anchor: p, head: p };
+      if (p.ch > 0) {
+        const lo = text.charCodeAt(p.ch - 1), hi = p.ch > 1 ? text.charCodeAt(p.ch - 2) : 0;
+        const w = lo >= 0xDC00 && lo <= 0xDFFF && hi >= 0xD800 && hi <= 0xDBFF ? 2 : 1;
+        return { from: { line: p.line, ch: p.ch - w }, to: p };
+      }
+      return p.line > 0 ? { from: { line: p.line - 1, ch: lineLen(p.line - 1) }, to: p } : null;
     });
     if (!touched) return Pass;
-    cm.operation(() => { cm.setSelections(next, primaryIndex(ranges), { scroll: false }); cm.execCommand('delCharBefore'); });
+    // Several cursors may delete through the same indentation or selected range.
+    // Apply each original character's deletion once, before offsets can shift into source text.
+    const deletions = spans.filter(s => s && cmp(s.from,s.to) < 0).sort((a,b) => cmp(a.from,b.from));
+    const merged = [];
+    for (const span of deletions) {
+      const previous = merged[merged.length - 1];
+      if (previous && cmp(span.from,previous.to) <= 0) {
+        if (cmp(span.to,previous.to) > 0) previous.to = span.to;
+      } else merged.push(span);
+    }
+    cm.operation(() => {
+      for (let i = merged.length - 1; i >= 0; i--) cm.replaceRange('', merged[i].from, merged[i].to, '+delete');
+    });
   }
 
   /* typed characters: brackets, quotes, electric closers, python else: */
@@ -434,16 +600,16 @@ export function attachEditorBehavior(cm, { lang = () => null, defaults = {}, def
     return { from: p, to: p, text: ch + close, pair: true, finish: (f, t) => { const q = { line: t.line, ch: t.ch - close.length }; return { anchor: q, head: q }; } };
   }
   const typed = ch => () => {
-    if (ro() || defer(ch)) return Pass;
+    if (ro() || composing) return Pass;
     const ranges = cm.listSelections(), plans = ranges.map(r => planChar(ch, r, ranges));
     if (!plans.some(Boolean)) return Pass;
     if (plans.every(e => e && e.over)) { // only stepping over closers: no change to the text
       for (const e of plans) e.mark.clear();
-      cm.setSelections(plans.map(e => ({ anchor: e.to, head: e.to })), primaryIndex(ranges));
+      cm.setSelections(plans.map(e => ({ anchor: e.to, head: e.to })), primaryIndex(ranges), { origin: '+input' });
       return;
     }
     for (const e of plans) if (e && e.over) e.mark.clear();
-    const sels = applyEdits(plans.map((e, i) => e || { from: ranges[i].from(), to: ranges[i].to(), text: ch }), '+input');
+    const sels = applyEdits(plans.map((e, i) => e || { from: ranges[i].from(), to: ranges[i].to(), text: ch }), '+input', plans.some(e => e && e.pair));
     if (!sels) return Pass;
     plans.forEach((e, i) => { if (e && e.pair) trackCloser(sels[i].head); });
   };
@@ -568,18 +734,37 @@ export function attachEditorBehavior(cm, { lang = () => null, defaults = {}, def
         continue;
       }
       const at = below ? n : n - 1, end = { line: at, ch: lineLen(at) }, { base, extra } = lineContext(at, end.ch, '');
-      edits.push({ from: end, to: end, text: '\n' + base + extra });
+      edits.push({ from: end, to: end, text: '\n' + base + extra, gen: (base + extra).length });
     }
     edits.sort((a, b) => cmp(a.from, b.from));
-    if (!applyEdits(edits, 'insertLine')) return Pass;
+    const sels = applyEdits(edits, 'insertLine');
+    if (!sels) return Pass;
+    sels.forEach((s, i) => { if (edits[i].gen > 0 && s.head.ch === edits[i].gen) markGenerated(s.head.line, edits[i].gen); });
+  }
+
+  // Unicode word boundaries: letters (Chinese included), numbers, marks, "_" and "$" make up a word.
+  const WORD_CH = /^[\p{L}\p{N}\p{M}_$]$/u;
+  const isWordCh = c => !!c && WORD_CH.test(c);
+  function cpBefore(s, i) {
+    if (i <= 0) return '';
+    const lo = s.charCodeAt(i - 1), hi = i > 1 ? s.charCodeAt(i - 2) : 0;
+    return lo >= 0xDC00 && lo <= 0xDFFF && hi >= 0xD800 && hi <= 0xDBFF ? s.slice(i - 2, i) : s[i - 1];
+  }
+  const cpAfter = (s, i) => (i >= s.length || i < 0 ? '' : String.fromCodePoint(s.codePointAt(i)));
+  function wordAt(p) {
+    const s = cm.getLine(p.line);
+    let a = p.ch, b = p.ch;
+    while (isWordCh(cpBefore(s, a))) a -= cpBefore(s, a).length;
+    while (isWordCh(cpAfter(s, b))) b += cpAfter(s, b).length;
+    return a < b ? { anchor: { line: p.line, ch: a }, head: { line: p.line, ch: b } } : null;
   }
 
   function selectNext() { // Ctrl-D
     const ranges = cm.listSelections(), primary = primaryIndex(ranges), cur = ranges[primary], d = doc();
     if (ranges.every(r => r.empty())) { // first press: the word under each cursor
-      const words = ranges.map(r => cm.findWordAt(r.head));
-      if (!/[\w$]/.test(cm.getRange(words[primary].anchor, words[primary].head))) return;
-      cm.setSelections(words.map(w => ({ anchor: w.anchor, head: w.head })), primary);
+      const words = ranges.map(r => wordAt(r.head));
+      if (!words[primary]) return;
+      cm.setSelections(words.map((w, i) => (w ? { anchor: w.anchor, head: w.head } : { anchor: ranges[i].anchor, head: ranges[i].head })), primary);
       nextOccurrence = { text: cm.getRange(words[primary].anchor, words[primary].head), whole: true };
       return;
     }
@@ -588,8 +773,7 @@ export function attachEditorBehavior(cm, { lang = () => null, defaults = {}, def
     const whole = !!nextOccurrence && nextOccurrence.whole && nextOccurrence.text === needle;
     const text = cm.getValue(), start = d.indexFromPos(cur.to());
     const taken = ranges.map(r => [d.indexFromPos(r.from()), d.indexFromPos(r.to())]);
-    const word = c => /[\w$]/.test(c || '');
-    const ok = i => (!whole || (!word(text[i - 1]) && !word(text[i + needle.length]))) && !taken.some(([a, b]) => i < b && a < i + needle.length);
+    const ok = i => (!whole || (!isWordCh(cpBefore(text, i)) && !isWordCh(cpAfter(text, i + needle.length)))) && !taken.some(([a, b]) => i < b && a < i + needle.length);
     let hit = -1;
     for (let i = text.indexOf(needle, start); i >= 0 && hit < 0; i = text.indexOf(needle, i + 1)) if (ok(i)) hit = i;
     for (let i = hit < 0 ? text.indexOf(needle) : -1; i >= 0 && i < start && hit < 0; i = text.indexOf(needle, i + 1)) if (ok(i)) hit = i;
@@ -635,15 +819,29 @@ export function attachEditorBehavior(cm, { lang = () => null, defaults = {}, def
   cm.addKeyMap(keys, true); // bottom: the completion popup, snippet Tab and Esc in code-intel stay above; extraKeys stay below
 
   const onSwap = () => { nextOccurrence = null; activate(); };
-  const onChange = (c, change) => { const st = docState.get(doc()); if (st && st.provisional && change.origin === 'setValue') redetect(); }; // like VS Code: guessed when content is loaded, not on every paste
+  const onChange = (c, change) => {
+    if (change.origin === 'undo' || change.origin === 'redo') undone = true;
+    const st = docState.get(doc()); if (st && st.provisional && change.origin === 'setValue') redetect(); // like VS Code: guessed when content is loaded, not on every paste
+  };
   cm.on('swapDoc', onSwap);
   cm.on('change', onChange);
+  cm.on('cursorActivity', onActivity);
+  cm.on('changes', afterChanges);
   activate();
 
   return {
     commands,
     getIndent: () => ({ ...cfg() }),
     setIndent, redetect: () => redetect(true),
-    dispose() { cm.removeKeyMap(keys); cm.off('swapDoc', onSwap); cm.off('change', onChange); },
+    // For a closer inserted by someone else (completion): typing it steps over it, Backspace on the opener removes both.
+    trackCloser(p) { const c = cm.getLine(p.line)[p.ch]; if (c && CLOSERS.has(c) && !autoCloserAt(p)) trackCloser(p); },
+    dispose() {
+      wrapEl.removeEventListener('compositionstart', onCompStart);
+      wrapEl.removeEventListener('compositionend', onCompEnd);
+      clearTimeout(composeTimer);
+      cm.removeKeyMap(keys);
+      cm.off('swapDoc', onSwap); cm.off('change', onChange); cm.off('cursorActivity', onActivity);
+      cm.off('changes', afterChanges);
+    },
   };
 }

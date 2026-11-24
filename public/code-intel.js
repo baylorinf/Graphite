@@ -660,11 +660,15 @@ const escHtml = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<
 //       gutter: the gutter id for problem marks (it must be in the editor's gutters), or null.
 //       editing: true (default) keeps the built-in bracket pairing and Enter handling below. Pass false when
 //       editor-behavior.js is attached, which replaces them (see HOOKS.md).
-export function attachIntel(cm, { lang, extraText = () => '', t = k => k, gutter = null, editing = true } = {}) {
+//       autoClose(pos): called with the position of a closing bracket this module inserted together with a completion
+//       (foo(|) → pos of the ")"), so editor-behavior can treat it as its own auto-closer: typing ")" steps over it
+//       and Backspace removes the pair. Wire it to the object attachEditorBehavior returns: autoClose: p => behavior.trackCloser(p).
+export function attachIntel(cm, { lang, extraText = () => '', t = k => k, gutter = null, editing = true, autoClose = null } = {}) {
   const CM = cm.constructor.Pass ? cm.constructor : window.CodeMirror;
   const doc = () => cm.getDoc();
   const L = () => lang() || null;
   let pop = null, popState = null, sigEl = null, hoverEl = null, hoverTimer = 0, lintTimer = 0;
+  let composing = false, composeTimer = 0; // IME composition: no popup and no key handling while it runs
   let snippet = null;           // {marks: [[TextMarker…]…], i}
   let matchMarks = [];
   const diagMarks = new WeakMap(); // doc → {compile: [...], lint: [...]}
@@ -672,7 +676,14 @@ export function attachIntel(cm, { lang, extraText = () => '', t = k => k, gutter
   const wrap = cm.getWrapperElement();
 
   /* completion popup */
-  function closePop() { pop?.remove(); pop = null; popState = null; cm.removeKeyMap(popKeys); }
+  function closePop() { pop?.remove(); pop = null; popState?.anchor?.clear(); popState = null; cm.removeKeyMap(popKeys); }
+  // The popup may only act while it still describes the text at the caret: one empty selection, on the line where the
+  // word started, with exactly the typed prefix between the (position-tracked) word start and the caret.
+  function popValid() {
+    if (!pop || !popState || composing || cm.listSelections().length !== 1 || cm.somethingSelected()) return false;
+    const a = popState.anchor.find(), c = cm.getCursor();
+    return !!a && a.line === c.line && c.ch >= a.ch && cm.getRange(a, c) === popState.prefix;
+  }
   function render() {
     const { items, active } = popState;
     pop.innerHTML = `<ul class="ci-list" role="listbox">${items.map((it, i) => `<li role="option" class="ci-item${i === active ? ' is-active' : ''}" data-i="${i}" aria-selected="${i === active}">
@@ -691,6 +702,7 @@ export function attachIntel(cm, { lang, extraText = () => '', t = k => k, gutter
     return escHtml(label);
   }
   function show(manual = false) {
+    if (composing || cm.getOption('readOnly') || cm.listSelections().length !== 1 || cm.somethingSelected()) { closePop(); return; }
     const text = cm.getValue(), offset = doc().indexFromPos(cm.getCursor());
     const lg = L();
     if (lg && !manual && contextAt(text, offset, lg) !== 'code') {
@@ -702,11 +714,12 @@ export function attachIntel(cm, { lang, extraText = () => '', t = k => k, gutter
     // A single result that is exactly what was typed is nothing to offer.
     if (!manual && r.items.length === 1 && r.items[0].label === r.prefix && r.items[0].kind !== 'snippet') { closePop(); return; }
     const keep = popState?.items[popState.active]?.label;
-    popState = { ...r, active: Math.max(0, r.items.findIndex(i => i.label === keep)) };
+    popState?.anchor?.clear();
+    popState = { ...r, active: Math.max(0, r.items.findIndex(i => i.label === keep)), anchor: doc().setBookmark(doc().posFromIndex(r.from), { insertLeft: true }) };
     if (!pop) {
       pop = document.createElement('div'); pop.className = 'ci-pop';
       pop.addEventListener('mousedown', e => e.preventDefault());
-      pop.addEventListener('click', e => { const li = e.target.closest('[data-i]'); if (li) { popState.active = +li.dataset.i; accept(); } });
+      pop.addEventListener('click', e => { const li = e.target.closest('[data-i]'); if (li && popState) { popState.active = +li.dataset.i; accept(); } });
       document.body.append(pop); cm.addKeyMap(popKeys);
     }
     render(); place(pop, doc().posFromIndex(r.from));
@@ -723,28 +736,39 @@ export function attachIntel(cm, { lang, extraText = () => '', t = k => k, gutter
     else { el.style.top = (c.bottom + 3) + 'px'; el.classList.remove('is-above'); }
   }
   function move(d) { const n = popState.items.length; popState.active = (popState.active + d + n) % n; render(); }
+  // Replaces the word being typed (from its tracked start to the end of the identifier under the caret, never further)
+  // with the active item. Returns CM.Pass, changing nothing, when the popup is stale so the key keeps its normal meaning.
   function accept() {
-    const it = popState.items[popState.active];
-    const from = doc().posFromIndex(popState.from), to = doc().posFromIndex(Math.max(popState.to, doc().indexFromPos(cm.getCursor())));
+    if (!popValid()) { closePop(); return CM.Pass; }
+    const it = popState.items[popState.active], from = popState.anchor.find(), cur = cm.getCursor();
+    const line = cm.getLine(cur.line);
+    let e = cur.ch; while (e < line.length && /[\w$]/.test(line[e])) e++;
+    const to = { line: cur.line, ch: e };
     closePop();
     if (it.kind === 'snippet') return insertSnippet(it.snippet, from, to);
-    let text = it.label;
-    const after = cm.getRange(to, { line: to.line, ch: to.ch + 1 });
-    if (it.params && it.kind !== 'module' && after !== '(' && !it.label.endsWith('!')) {
-      // Functions get their brackets; the cursor goes inside when there are parameters.
-      cm.replaceRange(text + '()', from, to, '+complete');
-      const end = { line: from.line, ch: from.ch + text.length + (it.params.length ? 1 : 2) };
-      cm.setCursor(end); updateSignature(); return;
-    }
-    if (it.label.endsWith('!') && it.params && after !== '(' && after !== '[') {
-      const o = it.open || '(', c = o === '[' ? ']' : ')';
-      cm.replaceRange(text + o + c, from, to, '+complete'); cm.setCursor({ line: from.line, ch: from.ch + text.length + 1 }); updateSignature(); return;
+    const text = it.label, after = line[e] || '';
+    // The caller's closer is only added when the text after the word is not already a call.
+    const open = it.label.endsWith('!') ? (it.open || '(') : '(';
+    const wantsBrackets = it.params && it.kind !== 'module' && (it.label.endsWith('!') ? after !== '(' && after !== '[' : after !== '(');
+    if (wantsBrackets) {
+      const close = open === '[' ? ']' : ')', n = text.length;
+      cm.operation(() => {
+        cm.replaceRange(text + open + close, from, to, '+complete');
+        if (it.params.length || it.label.endsWith('!')) {
+          // Caret between the brackets; the closer is registered as an auto-closer so typing it steps over it.
+          cm.setCursor({ line: from.line, ch: from.ch + n + 1 });
+          autoClose?.({ line: from.line, ch: from.ch + n + 1 });
+        } else cm.setCursor({ line: from.line, ch: from.ch + n + 2 });
+      });
+      updateSignature(); return;
     }
     cm.replaceRange(text, from, to, '+complete');
   }
+  // Each handler consumes its key only while the popup is valid; otherwise the popup closes and the key passes on.
+  const live = fn => () => (popValid() ? fn() : (closePop(), CM.Pass));
   const popKeys = {
-    Up: () => move(-1), Down: () => move(1), PageUp: () => move(-8), PageDown: () => move(8),
-    Enter: () => accept(), Tab: () => accept(), Esc: () => closePop(),
+    Up: live(() => move(-1)), Down: live(() => move(1)), PageUp: live(() => move(-8)), PageDown: live(() => move(8)),
+    Enter: () => accept(), Tab: () => accept(), Esc: () => { if (composing) return CM.Pass; closePop(); },
   };
   /* snippets */
   function insertSnippet(body, from, to) {
@@ -921,6 +945,7 @@ export function attachIntel(cm, { lang, extraText = () => '', t = k => k, gutter
   /* events */
   const onInput = (c, change) => {
     const typed = change.text.join('\n');
+    if (composing) return;
     if (change.origin !== '+input' || typed.length !== 1) { if (pop) show(); return; }
     if (/[\w$]/.test(typed)) show();
     else if (typed === '.' || typed === ':' && c.getRange({ line: change.from.line, ch: change.from.ch - 1 }, change.from) === ':' || typed === '>' && c.getRange({ line: change.from.line, ch: change.from.ch - 1 }, change.from) === '-') show();
@@ -929,15 +954,17 @@ export function attachIntel(cm, { lang, extraText = () => '', t = k => k, gutter
   };
   cm.on('inputRead', onInput);
   const onChange = (c, change) => {
-    if (pop && change.origin === '+delete') show();
+    if (pop) {
+      // Only typing a word character (refreshed by inputRead) or deleting keeps the popup; any other edit, including
+      // pairs and closers typed by editor-behavior, ends it.
+      const word = change.origin === '+input' && change.text.length === 1 && /^[\w$]$/.test(change.text[0]);
+      if (change.origin === '+delete') show(); else if (!word) closePop();
+    }
     clearTimeout(lintTimer); lintTimer = setTimeout(lint, 450);
   };
   cm.on('change', onChange);
   const onCursor = () => {
-    if (pop) {
-      const off = doc().indexFromPos(cm.getCursor());
-      if (off < popState.from || cm.getCursor().line !== doc().posFromIndex(popState.from).line) closePop();
-    }
+    if (pop && !popValid()) closePop();
     updateSignature(); markMatch();
     if (snippet && !snippet.marks.some(g => g.some(m => { const r = m.find(); return r && cm.getCursor().line >= r.from.line && cm.getCursor().line <= r.to.line + 3; }))) endSnippet();
   };
@@ -948,6 +975,10 @@ export function attachIntel(cm, { lang, extraText = () => '', t = k => k, gutter
   cm.on('scroll', onScroll);
   const onSwap = () => { closePop(); hideHover(); sigEl?.remove(); sigEl = null; endSnippet(); for (const m of matchMarks) m.clear(); matchMarks = []; lint(); };
   cm.on('swapDoc', onSwap);
+  const onCompStart = () => { clearTimeout(composeTimer); composing = true; closePop(); };
+  const onCompEnd = () => { clearTimeout(composeTimer); composeTimer = setTimeout(() => { composing = false; }, 0); }; // the commit key's keydown can arrive after compositionend
+  wrap.addEventListener('compositionstart', onCompStart);
+  wrap.addEventListener('compositionend', onCompEnd);
   setTimeout(lint, 0);
 
   return {
@@ -962,6 +993,7 @@ export function attachIntel(cm, { lang, extraText = () => '', t = k => k, gutter
       cm.removeKeyMap(bracketKeys);
       cm.off('inputRead', onInput); cm.off('change', onChange); cm.off('cursorActivity', onCursor); cm.off('blur', onBlur); cm.off('scroll', onScroll); cm.off('swapDoc', onSwap);
       wrap.removeEventListener('mousemove', onMove);
+      wrap.removeEventListener('compositionstart', onCompStart); wrap.removeEventListener('compositionend', onCompEnd); clearTimeout(composeTimer);
     },
   };
 }

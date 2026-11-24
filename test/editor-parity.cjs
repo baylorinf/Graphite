@@ -33,7 +33,9 @@ async function main(){
         const cm=el.CodeMirror;cm.focus();cm.setSelections(sels.map(([a,b,x=a,y=b])=>({anchor:{line:a,ch:b},head:{line:x,ch:y}})));
       },c.sel);
       for(const key of c.keys){
-        if(key.startsWith('Paste:'))await p.locator(sel).evaluate((el,text)=>{
+        if(key.startsWith('Text:'))await p.keyboard.type(key.slice(5),{delay:25});
+        else if(key.startsWith('Physical:'))await p.keyboard.press(key==='Physical:{'?'Shift+BracketLeft':'Shift+BracketRight');
+        else if(key.startsWith('Paste:'))await p.locator(sel).evaluate((el,text)=>{
           const data=new DataTransfer();data.setData('text/plain',text);
           el.CodeMirror.getInputField().dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
         },key.slice(6));
