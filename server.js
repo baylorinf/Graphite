@@ -17,6 +17,7 @@ let TOKEN = null; // desktop app: every request must carry this secret, so other
 let canvas;
 let localTools;
 const practiceAgents = require('./practice-agents').createPracticeAgents({vault:()=>VAULT, atomicWrite, withFileLock});
+const materialLab = require('./material-lab').createMaterialLab({vault:()=>VAULT, atomicWrite, withFileLock});
 const errata = require('./errata').createErrata({vault:()=>VAULT, atomicWrite, withFileLock});
 let fetchGemini = fetch;
 const VERSION = require('./package.json').version;
@@ -787,6 +788,17 @@ async function savePluginRelease(dir, files) {
 
 async function api(req, res, u) {
   const route = u.pathname.slice('/api/'.length), m = req.method, q = u.searchParams;
+  if (route.startsWith('material-lab/')) {
+    const action=route.slice('material-lab/'.length), lang=q.get('lang')||'en';
+    if(action==='state'&&m==='GET')return send(res,200,await materialLab(action,{},lang));
+    if(!['scan','rate','resolve'].includes(action))throw new HttpError(404,'Unknown material action');
+    if(m!=='POST')throw new HttpError(405,'Method not allowed');
+    const raw=await readBody(req,48*1024);
+    let body;
+    try {body=JSON.parse(raw);}catch{throw new HttpError(400,'Invalid JSON');}
+    if(!body||typeof body!=='object'||Array.isArray(body))throw new HttpError(400,'Invalid material request');
+    return send(res,200,await materialLab(action,body,lang,q.get('scope')));
+  }
   if (route.startsWith('practice-agents/')) {
     const action = route.slice('practice-agents/'.length);
     const language = q.get('lang') || 'en';

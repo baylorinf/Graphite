@@ -37,7 +37,7 @@ async function visibleFile(root,rel,ext) {
 async function readVisible(root,rel,ext) {
   return fs.readFile(await visibleFile(root,rel,ext));
 }
-async function extract(bytes) {
+async function extract(bytes, {maxPages=Infinity}={}) {
   const {getDocument} = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const {paragraphs} = await import('./public/pdf-paragraphs.mjs');
   const base = path.dirname(require.resolve('pdfjs-dist/package.json')).split(path.sep).join('/');
@@ -46,12 +46,13 @@ async function extract(bytes) {
   try {
     const pdf=await task.promise;
     const out=[];
-    for(let n=1;n<=pdf.numPages;n++) {
+    const indexedPages=Math.min(pdf.numPages,maxPages);
+    for(let n=1;n<=indexedPages;n++) {
       const page=await pdf.getPage(n);
       for(const {id,text,fp} of paragraphs(await page.getTextContent(),n)) out.push({id,page:n,text,fp});
       page.cleanup();
     }
-    return {pages:pdf.numPages,paragraphs:out};
+    return {pages:pdf.numPages,paragraphs:out,...(indexedPages<pdf.numPages?{indexedPages}:{})};
   } catch(e) { fail('无法读取 PDF 文字：'+e.message); }
   finally { await task.destroy(); }
 }
@@ -309,4 +310,4 @@ function createErrata({vault,atomicWrite,withFileLock}) {
   }
   return {handle, archivedFile:async version=>archivedFile(await dirs(),version)};
 }
-module.exports={createErrata};
+module.exports={createErrata,extractPdfText:extract};

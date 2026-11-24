@@ -57,6 +57,9 @@ export function handbookWords(language) {
 
 // [student task, entry point, prerequisite, English description, Simplified Chinese description, search terms]
 export const COMMAND_HELP = {
+  'material-sources':['reading','sidebar','','Choose saved lecture, assignment and note files to locate matching source passages offline.','选择 PDF 或 Markdown 讲义、作业和笔记，离线逐题定位相关原文。','material lab homework sources 材料研习台 作业溯源'],
+  'material-coverage':['reading','palette','','Compare selected lecture passages with notes and inspect their wording.','对照讲义与笔记，逐处检查匹配词与需要核实的段落。','notes gaps coverage 笔记查漏'],
+  'material-oral':['review','palette','','Practise oral prompts from your sources, reveal the passage and mark topics for another round.','用所选材料做答辩抽练，揭晓后核对原文，标记需要再练的内容。','oral rehearsal 答辩 抽练'],
   'worked-practice':['review','sidebar','','Complete the final steps of a worked example, then practise with fewer hints.','先补例题的最后几步，再逐步撤去提示；支持把自己的步骤编成练习。','worked examples fading scaffolding 例题 渐隐 提示'],
   'confidence-review':['review','palette','','Compare your predicted confidence with your results and retry flagged topics.','对照答题前的把握度与练习结果，重练判断偏差的题型。','confidence calibration review 把握 信心 复盘'],
   'delivery-check':['files','sidebar','','Check required attachments and export versions; prepare a submission folder.','核对必交附件与导出版本，生成备交文件夹。','delivery homework stale pdf 作业 交付 备交'],
