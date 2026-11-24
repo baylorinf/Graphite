@@ -2396,6 +2396,8 @@ for (const [key, labels] of Object.entries({
   // The feature manual (F1)
   'empty.help': ['Feature manual and guide', 'Manuel et guide', 'Manual y guía', '機能ガイドと使い方', '기능 안내서와 가이드', '功能手册与指南', '功能手冊與指南'],
   'cmd.feature-handbook': ['Search the feature manual', 'Rechercher dans le manuel', 'Buscar en el manual', '機能ガイドを検索', '기능 안내서 검색', '搜索功能手册', '搜尋功能手冊'],
+  'cmd.worked-practice':['Worked-example fading','Exemples à compléter','Ejemplos guiados','例題の段階練習','단계별 예제','例题渐隐','例題漸隱'],
+  'cmd.confidence-review':['Confidence calibration','Bilan de confiance','Revisión de confianza','自信度の振り返り','확신도 복습','把握度复盘','把握度複盤'],
   'cmd.delivery-check':['Assignment delivery check','Vérifier le devoir','Comprobar la entrega','提出物の確認','과제 제출물 확인','作业交付检查','作業交付檢查'],
   'cmd.counterexample-coach':['Counterexample coach','Contre-exemples','Contraejemplos','反例コーチ','반례 코치','反例教练','反例教練'],
   'cmd.sjtu-canvas': ['SJTU Canvas', 'Canvas SJTU', 'Canvas SJTU', '上海交通大学 Canvas', '상하이교통대 Canvas', '交大 Canvas', '交大 Canvas'],

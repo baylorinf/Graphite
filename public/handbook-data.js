@@ -57,6 +57,8 @@ export function handbookWords(language) {
 
 // [student task, entry point, prerequisite, English description, Simplified Chinese description, search terms]
 export const COMMAND_HELP = {
+  'worked-practice':['review','sidebar','','Complete the final steps of a worked example, then practise with fewer hints.','先补例题的最后几步，再逐步撤去提示；支持把自己的步骤编成练习。','worked examples fading scaffolding 例题 渐隐 提示'],
+  'confidence-review':['review','palette','','Compare your predicted confidence with your results and retry flagged topics.','对照答题前的把握度与练习结果，重练判断偏差的题型。','confidence calibration review 把握 信心 复盘'],
   'delivery-check':['files','sidebar','','Check required attachments and export versions; prepare a submission folder.','核对必交附件与导出版本，生成备交文件夹。','delivery homework stale pdf 作业 交付 备交'],
   'counterexample-coach':['coding','palette','','Compare two C++ solutions on small integer arrays, shrink and replay a wrong answer.','用整数数组对拍 C++ 程序，缩小并重放反例。','counterexample compare cpp 代码 对拍 反例'],
   'schedule-conflicts':['review','palette','','Schedule work around locked time and see the exact shortfall.','保留锁定时段，计算任务排程和缺少的分钟数。','schedule time deadline 冲突 排程 调度'],

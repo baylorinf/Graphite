@@ -22,6 +22,7 @@ import { initSettings, openSettings, closeSettings, settingsOpen, refreshSetting
 import { mountPdf, parseLocation, parseSourceId, locationHash } from '/pdfview.js';
 import { createErrata } from '/errata-ui.js';
 import { createLocalTools } from '/local-tools-ui.js';
+import { createPracticeUI } from '/practice-ui.js';
 import { createReferencePane } from '/reference.js';
 import { createCanvasView } from '/canvas-view.js';
 import { canvasText } from '/canvas-strings.js';
@@ -102,6 +103,19 @@ const S = {
 };
 let nameIdx = new Map(); // lowercased "name" / "name.md" / "file.png" -> [paths]
 const localLabel=(zh,en)=>String(getLang()).startsWith('zh')?zh:en;
+let practiceScope = '';
+const practiceUI = createPracticeUI({
+  lang:getLang,
+  selection:()=>S.current && S.view === 'note' ? ed.value.slice(ed.selectionStart,ed.selectionEnd) : '',
+  async request(action,body) {
+    const vault=S.vault;
+    const result=await api(action==='state'?'GET':'POST','practice-agents/'+action,
+      {lang:getLang(),scope:practiceScope},body);
+    if(vault!==S.vault) throw Error(localLabel('笔记库已变更，请重新打开。','Reopen practice in the current vault.'));
+    practiceScope=result.scope;
+    return result;
+  },
+});
 async function coach(action,body={}) {
   const invoke=window.myobsidianDesktop?.studyCoach;
   if(!invoke)throw Error(localLabel('请在 Graphite 桌面端打开代码模式并选择项目。','Open a project in the desktop code workbench.'));
@@ -272,7 +286,7 @@ function indexFile(f) {
 
 async function loadAll() {
   const d = await api('GET', 'all');
-  if (S.vault && S.vault !== d.vault) {errata.reset();localTools.reset();}
+  if (S.vault && S.vault !== d.vault) {errata.reset();localTools.reset();practiceScope='';practiceUI.reset();}
   S.vault = d.vault;
   S.version = d.version;
   S.files.clear();
@@ -1726,6 +1740,8 @@ async function newCodeFile() {
    Commands & shortcuts
    ===================================================================== */
 const COMMANDS = [
+  {id:'worked-practice',name:'Worked-example fading',get label(){return localLabel('例题渐隐','Worked-example fading');},run:()=>practiceUI.open('practice')},
+  {id:'confidence-review',name:'Confidence calibration',get label(){return localLabel('把握度复盘','Confidence calibration');},run:()=>practiceUI.open('calibration')},
   { id:'delivery-check',name:'Assignment delivery check',get label(){return localLabel('作业交付检查','Assignment delivery check');},run:()=>localTools.open('delivery') },
   { id:'counterexample-coach',name:'Counterexample coach',get label(){return localLabel('反例教练','Counterexample coach');},run:()=>localTools.open('coach') },
   { id:'schedule-conflicts',name:'Study time scheduling',get label(){return localLabel('时间冲突调度','Study time scheduling');},run:()=>localTools.open('schedule') },
