@@ -2,7 +2,8 @@
 const { randomBytes, createHash } = require('node:crypto');
 const { createSubmissionClient, WRITE_SCOPES } = require('./canvas-submission');
 const { createCanvasApi, SCOPES, defaultFolder, verifiedSubdirectory } = require('./canvas-api');
-const { feedUrl, getCalendar } = require('./canvas-calendar');
+const { feedUrl, getCalendar, calendarResource } = require('./canvas-calendar');
+const { readerTarget } = require('./canvas-reader');
 const { pullMaterials } = require('./canvas-pull');
 const { mirrorToCourses, guessLinks } = require('./canvas-mirror');
 const { moveCanvasFolder, rewriteLinks } = require('./canvas-migrate');
@@ -32,6 +33,8 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
   let data, pending, tail = Promise.resolve(), authError = '', refreshing, webSyncing = false, readingSchool = 0, pullProgress = null, activePull = null;
   const shownPaths = new Map(); // a download as saved → the copy in the course folder (for "latest file")
   let readNumber = 0, lastSavedRead = 0;
+  let readerSession = 0;
+  const deniedReads = new Map();
   const configured = !!(clientId && clientSecret && desktop?.openAuth);
   function exclusive(fn) {
     const result = tail.then(fn, fn);
@@ -39,7 +42,13 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
     return result;
   }
   async function ready() {
-    if (!data) data = (await storage?.load()) || {};
+    if (data) return;
+    const stored = (await storage?.load()) || {};
+    // Make existing subscriptions usable on the first launch after upgrading, even offline.
+    if (Array.isArray(stored.calendar?.events)) {
+      stored.calendar = { ...stored.calendar, events: stored.calendar.events.map(entry => ({ ...entry, ...calendarResource(entry.url) })) };
+    }
+    data = stored;
   }
   async function save(next, read = 0) {
     if (read && read < lastSavedRead) return false;
@@ -213,15 +222,23 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
       else if (url) {
         try {calendar=await getCalendar(url,fetchImpl);}catch(e){result.snapshot.warnings.push(e.message);}
       }
-      if(calendar) {
-        for(const entry of calendar.events) {
-          let u;
-          try{u=new URL(entry.url);}catch{continue;}
-          const match=u.origin===SITE && u.pathname.match(/^\/courses\/(\d+)\/(assignments|quizzes)\/(\d+)\/?$/);
-          if(!match)continue;
-          const c=result.snapshot.courses.find(course=>String(course.id)===match[1]);
-          const item=c?.[match[2]]?.find(item=>String(item.id)===match[3]);
-          if(item && !item.dueAt)item.dueAt=entry.startAt;
+      if (calendar) {
+        // An assignment can have several date overrides. Only a unique deadline belongs on the course row.
+        const dates = new Map();
+        for (const entry of calendar.events) {
+          if (!entry.url || !entry.startAt) continue;
+          const url = new URL(entry.url);
+          const key = url.origin + url.pathname.replace(/\/$/,'');
+          const previous = dates.get(key);
+          dates.set(key, previous === undefined || previous === entry.startAt ? entry.startAt : null);
+        }
+        for (const course of result.snapshot.courses) {
+          for (const kind of ['assignments','quizzes']) {
+            for (const item of course[kind] || []) {
+              const date = dates.get(SITE + '/courses/' + course.id + '/' + kind + '/' + item.id);
+              if (date && !item.dueAt) item.dueAt = date;
+            }
+          }
         }
       }
       // A foreground read that hit no cap is complete enough to pull from: remember when it finished. A capped or
@@ -339,17 +356,47 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
   async function readPage(body) {
     await exclusive(ready);
     if (waitingForWebLogin() || data.webReconnect) throw error(401, '请先完成学校登录并核对账户。');
-    if (!view().connected) throw error(401, '请先连接交大 Canvas。');
-    if (data.portalSyncEnabled) {
-      if (!desktop?.readWeb) throw error(409, '这个页面暂时不能在 Graphite 里显示。');
-      let u; try { u = new URL(String(body.url || ''), SITE); } catch { throw error(400, '无效的 Canvas 地址。'); }
-      if (u.origin !== SITE) throw error(400, '无效的 Canvas 地址。');
-      const page = await desktop.readWeb(u.href);
-      const cid = u.pathname.match(/^\/courses\/(\d+)/)?.[1] || '';
-      const content = courseContent(page?.html || '', cid);
-      return { url: u.href, courseId: cid, title: page?.title || '', text: content.text, attachments: content.attachments };
+    const { resource, cached, date, calendarOnly, locked } = readerTarget(data, body);
+    const web = !!data.portalSyncEnabled, owner = deadlines.ownerOf(data);
+    const denialKey = JSON.stringify([owner, data.webSessionId, resource.url]);
+    if (calendarOnly || !(web ? data.webVerified : data.auth)) {
+      if (locked) throw error(403, '这项作业尚未开放。');
+      if (deniedReads.has(denialKey)) throw deniedReads.get(denialKey);
+      if (cached) return cached;
+      throw error(401, '请先连接交大 Canvas。');
     }
-    return api.read(String(body.url || ''));
+    const session = readerSession, login = data.webSessionId;
+    const sameReader = () => readerSession === session && !data.webReconnect && !waitingForWebLogin()
+      && web === !!data.portalSyncEnabled && data.webSessionId === login && owner === deadlines.ownerOf(data);
+    const changed = () => error(409, '课程账户已变更，请从当前账户的日程重新打开。');
+    let live;
+    try {
+      if (web) {
+        if (!desktop?.readWeb) throw error(422, '这个页面暂时不能在 Graphite 里显示。');
+        const page = await desktop.readWeb(resource.url, { identity: data.snapshot?.webIdentity, user: data.user });
+        const cid = resource.courseId || new URL(resource.url).pathname.match(/^\/courses\/(\d+)/)?.[1] || '';
+        const content = courseContent(page.html, cid);
+        live = { courseId: cid, title: page.title, text: content.text, attachments: content.attachments, dueAt: page.dueAt };
+      } else {
+        live = await api.read(resource.url);
+      }
+    } catch (cause) {
+      if (!sameReader()) throw changed();
+      if ([403,404,410].includes(cause.status)) deniedReads.set(denialKey, cause);
+      if (web && cause.status === 401) {
+        await writeState(current => sameReader() ? { ...current, webVerified: false } : null);
+        if (!sameReader()) throw changed();
+      }
+      if (cached && (!cause.status || [401, 408, 422, 429].includes(cause.status) || cause.status >= 500)) {
+        if (deniedReads.has(denialKey)) throw deniedReads.get(denialKey);
+        return cause.status === 401 && !(web ? data.webVerified : data.auth) ? { ...cached, sessionExpired:true } : cached;
+      }
+      throw cause;
+    }
+    if (!sameReader()) throw changed();
+    deniedReads.delete(denialKey);
+    return { ...live, ...resource, title: live.title || cached?.title || '',
+      dueAt: (body.eventId != null && date) || live.dueAt || date, source: 'live' };
   }
   async function runPull(courseId, auto = false) {
     {
@@ -474,6 +521,7 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
       if(action==='web-connect') {
         if(!desktop?.openWebLogin)return {url:SITE};
         if(pending?.web && pending.until>Date.now())return {opened:true};
+        readerSession++;
         // Reopening an existing desktop window focuses it. Its original completion callback is still active.
         const previous=pending?.web ? pending : null, request=previous || {web:true};
         request.until=Date.now()+15*60000;pending=request;authError='';
@@ -540,6 +588,7 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
       }
       if (action === 'connect') {
         if (!configured) throw error(409, '课程自动同步需要学校启用 Graphite 的 Canvas 应用授权。下载课件和日历订阅可单独使用。');
+        readerSession++;
         const request = { state: randomBytes(32).toString('hex'), until: Date.now() + 10 * 60000, submit:body.submit===true };
         pending = request;
         authError = '';
@@ -635,6 +684,8 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
         return result;
       }
       if (action === 'disconnect') {
+        readerSession++;
+        deniedReads.clear();
         pending = null;
         authError = '';
         const token = data.auth?.accessToken;

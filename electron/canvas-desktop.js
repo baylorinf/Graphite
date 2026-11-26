@@ -153,7 +153,7 @@ function createCanvasDesktop({ app, BrowserWindow, session, safeStorage, vault }
   }
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const isolated=(w,code)=>w.webContents.executeJavaScriptInIsolatedWorld(1004,[{code}]);
-  async function loadPage(w,raw,fresh=false,{quick=false}={}) {
+  async function loadPage(w,raw,fresh=false,{quick=false,reader=false}={}) {
     if(!schoolUrl(raw) || new URL(raw).origin!==SITE)throw new Error('无效的校方页面。');
     let timer;
     try { await Promise.race([w.loadURL(raw,fresh?{extraHeaders:'Cache-Control: no-cache\nPragma: no-cache'}:undefined),new Promise((_,reject)=>{timer=setTimeout(()=>{if(!w.isDestroyed())w.webContents.stop();reject(new Error('学校页面加载超时。'));},30000);})]); }
@@ -165,11 +165,11 @@ function createCanvasDesktop({ app, BrowserWindow, session, safeStorage, vault }
     let page, previous='', stable=0;
     for(let i=0;i<16;i++){
       await wait(250);
-      page=await isolated(w,'('+readSchoolPage.toString()+')()');
-      if(page.login || page.denied)break;
+      page=await isolated(w,'('+readSchoolPage.toString()+')('+Boolean(reader)+')');
+      if(page.login || page.denied || page.notFound)break;
       const signature=(page.links?.length||0)+'/'+(page.enrollments?.length||0)+'/'+(page.tabs?.length||0);
       stable=signature===previous?stable+1:0;previous=signature;
-      if(!page.busy && stable>=3 && (page.links?.length || page.hasCourseTable || i>=7))break;
+      if(!page.busy && stable>=3 && (!reader || page.readerContent) && (page.links?.length || page.hasCourseTable || i>=7))break;
     }
     return page;
   }
@@ -257,10 +257,24 @@ function createCanvasDesktop({ app, BrowserWindow, session, safeStorage, vault }
     },
     downloadWeb:(course,file)=>withWorker(w=>downloadFile(w,course,file)),
     // The readable part of one school page (in a hidden window with the student's session): for the in-app reader.
-    readWeb:url=>withWorker(async w=>{
-      const page=await loadPage(w,url);
-      if(page.login || !page.logged)throw Object.assign(new Error('学校登录已过期，请重新登录。'),{status:401});
-      return isolated(w,`(()=>{const c=document.querySelector('#content .user_content, .show-content .user_content, #assignment_show .description, .discussion-section .message, #course_syllabus, .user_content')||document.querySelector('#content');const h=document.querySelector('#content h1, #content h2, .discussion-title, .page-title');return {title:(h&&h.innerText||document.title||'').trim(),html:c?c.innerHTML:''};})()`);
+    readWeb:(url, expected = {})=>withWorker(async w=>{
+      const page = await loadPage(w,url,false,{reader:true});
+      const fault = (status, text) => Object.assign(new Error(text), {status});
+      if (page.login) throw fault(401, '学校登录已过期，请重新登录。');
+      if (page.denied) throw fault(403, '学校未开放此页面。');
+      if (page.notFound) throw fault(404, '此内容已移除或尚未开放。');
+      if (!page.logged || page.busy) throw fault(503, '学校页面尚未加载完毕，请稍后重试。');
+      if (expected.identity && page.webIdentity
+        ? String(expected.identity) !== String(page.webIdentity)
+        : expected.user && page.user && expected.user !== page.user) throw fault(409, '学校账户已改变，请核对当前账户。');
+      const requested = new URL(url);
+      const assignment = /^\/courses\/\d+\/assignments\/\d+\/?$/.test(requested.pathname);
+      const final = schoolUrl(page.pageUrl);
+      if (assignment && (final?.origin !== SITE || final.pathname.replace(/\/$/,'') !== requested.pathname.replace(/\/$/,''))) {
+        throw fault(422, '学校没有返回这项作业的详情。');
+      }
+      if (!page.readerContent) throw fault(422, '暂时无法读取正文，请稍后重试。');
+      return {...page.readerContent, dueAt:page.due?.dueAt || null};
     }),
     submitWeb:(body,{beforePost})=>withWorker(w=>submitThroughSchool(w,body,{beforePost,loadPage,isolated})),
     openAuth(url, callback) { if (auth && !auth.isDestroyed()) auth.close(); auth = makeWindow(url, callback); },

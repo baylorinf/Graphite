@@ -60,7 +60,7 @@ async function runElectron() {
     if (signInLanding && p==='/courses') return '<script>location.replace("/login/canvas")</script>';
     if (signInLanding && p==='/login/canvas') return '<a href="/login/openid_connect"><img alt=""></a><h1>非 jAccount 用户登录</h1><input type="password">';
     if (signInLanding && p==='/login/openid_connect') return '<h1>School identity service</h1>';
-    if(!logged) return html('<h1>学校登录</h1><button>jAccount</button>');
+    if(!logged) return html('<h1>学校登录</h1><a href="/login/openid_connect">jAccount</a>');
     if(p==='/courses/110/assignments/310' && enhanced)return enhancedFixture();
     if(p==='/courses') return html('<table id="my_courses_table"><tbody><tr><td class="course-list-course-title-column">'+
       link('/courses/110','示例代数')+'</td></tr></tbody></table>');
@@ -125,6 +125,8 @@ async function runElectron() {
   });
   const feedText=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Graphite test//EN','BEGIN:VEVENT','UID:deadline-1',
     'DTSTAMP:20261120T000000Z','DTSTART:20261125T100000Z','DTEND:20261125T110000Z','SUMMARY:作业日程',
+    'URL:'+origin+'/calendar?include_contexts=course_110&month=11&year=2026#assignment_310',
+    'DESCRIPTION:Read the numbered exercises.',
     'END:VEVENT','END:VCALENDAR',''].join('\r\n');
   const service=require(path.join(project,'canvas-service.js')).createCanvasService({vault,storage,desktop,
     clientId:'',clientSecret:'',fetch:async url=>{assert.equal(String(url),feedUrl);return new Response(feedText);}});
@@ -159,6 +161,13 @@ async function runElectron() {
     assert.deepEqual(course.assignments[0].submissionTypes,['online_upload']);
     assert(!requests.includes('/courses/110/pages'));
     assert(s.calendar.events.some(x=>x.title==='作业日程'));
+    const deadline = s.calendar.events.find(x=>x.title==='作业日程');
+    const detail = await act('read',{ eventId:deadline.id });
+    assert.equal(detail.source,'live');
+    assert.equal(detail.url,origin+'/courses/110/assignments/310');
+    assert.match(detail.text,/提交解答和图表/);
+    assert.deepEqual(detail.attachments.map(f=>f.id),['511']);
+    console.log('PASS native subscription deadline opens the exact assignment with instructions and files');
     const restored=await storage.load();
     assert.equal(restored.webVerified,true);
     assert.equal(restored.snapshot.courses[0].assignments[0].id,'310');

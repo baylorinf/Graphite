@@ -72,7 +72,12 @@ function upcoming(state) {
     const existing = keys.some(key => completed.has(key)) || occurrences.some(key => seen.has(key));
     for (const key of occurrences) seen.add(key);
     if (existing) return;
-    items.push({ title: item.title, url: item.url, date, course: course?.name, courseId: course?.id, assignmentId: kind === 'assignments' ? item.id : null, allDay: item.allDay || dateOnly(date), time: +time });
+    // eventId: the exact calendar.events[].id of a feed row (the reader asks the backend by it, never by title).
+    // Feed rows carry the backend's canonical courseId/assignmentId (also on older saved feeds).
+    const cid = course?.id ?? item.courseId ?? null;
+    const courseName = course?.name ?? (cid != null ? (state.snapshot?.courses || []).find(c => String(c.id) === String(cid))?.name : undefined);
+    const assignmentId = kind === 'assignments' ? item.id : kind === 'feed' ? item.assignmentId ?? null : null;
+    items.push({ title: item.title, url: item.url, date, course: courseName, courseId: cid, assignmentId, eventId: kind === 'feed' ? item.id ?? null : null, allDay: item.allDay || dateOnly(date), time: +time });
   }
   const courses = state.snapshot?.courses || [];
   for (const course of courses) {
@@ -103,9 +108,21 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
   let selected = '', group = 'files', limit = STEP, dateLimit = STEP, confirmDisconnect = false;
   let receipt = null, bulkFailures = [], visible = false, lastPull = null, progressTimer = 0, reader = null;
   let changesOpen = false;
+  // Reader requests: readerSeq marks the newest request, accountEpoch changes whenever the signed-in context changes
+  // (another account, sign-in, sign-out, a sign-in verification starting, close). agendaRows: the rows last rendered.
+  let readerSeq = 0, accountEpoch = 0, statusDown = false, agendaRows = [];
+  // parked: what the reader showed before a sign-out or a sign-in verification (identity only, nothing displayed), so
+  // the same selection reopens by itself once the same account is connected again.
+  // deniedIds: owner|course|assignment the server answered forbidden/missing/locked for.
+  let parked = null;
+  const deniedIds = new Set();
   const call = (method, name, body) => api(method, 'canvas/' + name, {}, body);
   // By ID only (two courses or assignments can share a name).
   const findAssignment = (courseId, assignmentId) => state?.snapshot?.courses?.find(c => String(c.id) === String(courseId))?.assignments?.find(a => String(a.id) === String(assignmentId)) || null;
+  const lockedItem = a => !!(a && (a.locked || a.lockedForUser || a.restricted));
+  const deniedKey = (owner, courseId, assignmentId) => [owner ?? '', courseId, assignmentId].join('|');
+  // A restricted, missing or locked assignment: no saved text, attachments or submission action.
+  const assignmentBlocked = (courseId, a) => lockedItem(a) || deniedIds.has(deniedKey(state?.accountKey ?? null, courseId, a.id));
   const submission = createSubmissionDialog({
     esc, formatTime, getState: () => state, listFiles: () => api('GET', 'list'),
     verifyPack:(assignmentKey,paths)=>api('POST','local-tools/verify-pack',{},{assignmentKey,paths}),
@@ -143,7 +160,34 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
       selected = ''; receipt = null; bulkFailures = []; lastPull = null; limit = STEP; dateLimit = STEP; summaryReceipt = ''; pendingVerification = null; changesOpen = false;
     }
     const previous = state;
+    const signedIn = !!previous && !previous.connected && !!next.connected;
+    const signedOut = !!previous?.connected && !next.connected;
+    // accountKey may be absent (older data): then the connected transitions alone mark a new context.
+    const keyChanged = !!previous && (previous.accountKey ?? null) !== (next.accountKey ?? null);
+    const pendingStart = !!next.authPending && !previous?.authPending;
+    const pendingEnd = !!previous?.authPending && !next.authPending;
+    const syncDone = !!previous?.syncing && !next.syncing;
+    // Another account (or an account change that is neither a sign-in nor a sign-out): forget the reader entirely.
+    const unnamedSwitch = previous?.connected && next.connected && !previous.accountKey && !next.accountKey
+      && (previous.user !== next.user || previous.authMode !== next.authMode);
+    const signedOutFully = signedOut && !next.authPending && !next.calendar && !next.snapshot?.courses?.length;
+    const retainedOwner = signedOut && !!previous.accountKey && previous.accountKey === next.accountKey;
+    const switched = otherAccount || unnamedSwitch || signedOutFully || (keyChanged && !signedIn && !signedOut);
     state = next;
+    if (switched) { reader = null; parked = null; deniedIds.clear(); ++readerSeq; ++accountEpoch; }
+    else if ((signedOut && !retainedOwner) || pendingStart) {
+      // Old title, contents and outstanding responses go at once; only the identity is kept to recover later.
+      if (reader) parked = { item: reader.item, owner: previous?.accountKey ?? null };
+      reader = null; ++readerSeq; ++accountEpoch;
+    } else {
+      if (signedIn || signedOut) {
+        ++accountEpoch; // responses requested while signed out are dropped; the reader asks again
+        if (reader) { reader.token = 0; reader.loading = false; reader.retryOnRestore = true; }
+        if (signedOut && reader) { reader.data = null; void loadReader(reader); }
+      }
+      if (parked) restoreParked();
+      else if (signedIn || pendingEnd || syncDone) retryReader();
+    }
     if (next.lastPull) lastPull = next.lastPull;
     if (next.connected && next.authMode === 'web' && !next.syncedAt && !previous?.connected) firstSyncUntil = Date.now() + 3 * 60_000;
     if (next.syncedAt || !next.connected) firstSyncUntil = 0;
@@ -191,7 +235,7 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
       (files.length ? `<ul class="cv-attachment-list">${files.map(f => `<li>${link(f.name, f.url)}</li>`).join('')}</ul>` : '');
   }
   function canOpenSubmission(item) {
-    return state.connected && !item.excused && (state.authMode !== 'web' || state.canSubmitFiles) && supportedTypes(item, state.authMode).length > 0;
+    return state.connected && !item.excused && !lockedItem(item) && (state.authMode !== 'web' || state.canSubmitFiles) && supportedTypes(item, state.authMode).length > 0;
   }
   function daysLeft(item) {
     const start = new Date().setHours(0, 0, 0, 0), d = new Date(item.time).setHours(0, 0, 0, 0);
@@ -200,11 +244,14 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
   }
   function agenda() {
     const entries = upcoming(state);
+    agendaRows = entries.slice(0, dateLimit);
     return `<section class="cv-block cv-agenda"><h2>${esc(label('upcoming'))}</h2>${entries.length
-      ? `<ul class="cv-list">${entries.slice(0, dateLimit).map(item => {
+      ? `<ul class="cv-list">${agendaRows.map((item, index) => {
         const a = item.assignmentId != null ? findAssignment(item.courseId, item.assignmentId) : null;
-        const quick = a && canOpenSubmission(a) ? button('quick-submit', label('submitTask'), 'mod-cta cv-quick', `data-course="${esc(item.courseId)}" data-assignment="${esc(item.assignmentId)}"`) : '';
-        return `<li class="cv-row">${daysLeft(item)}<div class="cv-row-text"><div class="cv-title">${link(item.title, item.url)}</div><div class="cv-meta">${esc([formatTime(item.date, item.allDay), item.allDay ? label('allDay') : '', item.course].filter(Boolean).join(' · '))}</div></div>${quick}</li>`;
+        const quick = a && !assignmentBlocked(item.courseId, a) && canOpenSubmission(a) ? button('quick-submit', label('submitTask'), 'mod-cta cv-quick', `data-course="${esc(item.courseId)}" data-assignment="${esc(item.assignmentId)}"`) : '';
+        // Every row opens in the reader (links stay links; a row with only a title and a time still opens).
+        const title = `<a href="${esc(schoolLink(item.url) || '#')}" data-cv-item="${index}">${esc(item.title || formatTime(item.date, item.allDay))}</a>`;
+        return `<li class="cv-row">${daysLeft(item)}<div class="cv-row-text"><div class="cv-title">${title}</div><div class="cv-meta">${esc([formatTime(item.date, item.allDay), item.allDay ? label('allDay') : '', item.course].filter(Boolean).join(' · '))}</div></div>${quick}</li>`;
       }).join('')}</ul>${entries.length > dateLimit ? button('more-dates', label('more')) : ''}`
       : `<p class="cv-meta">${esc(label('noDates'))}</p>`}</section>`;
   }
@@ -235,17 +282,54 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
       ${warnings((m.failed || []).map(f => [f.course, f.name, f.error].filter(Boolean).join(' · ')))}</section>`;
   }
   // A Canvas page read inside Graphite (no browser): text, the files it links, and what you can do next.
+  // What the reader says besides the page itself: one truthful line, worded from the current status (so it never
+  // contradicts the sign-in card above).
+  function readerNote(r) {
+    if (r.loading) return '';
+    if (r.error) {
+      switch (r.error.kind) {
+        // Still connected after re-checking the status: a neutral line with retry, never "expired".
+        case 'auth': return state.authError ? '' : state.authPending ? label('waiting') : !state.connected ? label('readerSignIn') : label('readerUnavailable');
+        case 'forbidden': return label('readerForbidden');
+        case 'locked': return label('readerRestricted');
+        case 'missing': return label('readerMissing');
+        case 'conflict': return label('readerConflict');
+        case 'network': return label('readerNetwork');
+        default: return label('readerUnavailable');
+      }
+    }
+    if (!r.data) return privateBlocked() ? label('waiting') : !state.connected && r.item.eventId == null && r.item.url ? label('readerSignIn') : label('readerRowOnly');
+    return '';
+  }
+  function readerSource(d) {
+    if (!d) return '';
+    if (d.local) return d.source === 'calendar' ? label('readerCalendar') : label('readerSnapshot') + ' · ' + label('readerStale');
+    return d.source === 'snapshot' ? label('readerSnapshot') : d.source === 'calendar' ? label('readerCalendar') : '';
+  }
   function readerPanel() {
-    const r = reader;
-    const files = r.data?.attachments || [];
-    const course = state.snapshot?.courses?.find(c => String(c.id) === String(r.data?.courseId || r.courseId));
-    const assignment = r.assignment ? findAssignment(r.assignment.courseId, r.assignment.id) : null;
-    return `<section class="cv-block cv-reader" data-cv-reader><div class="cv-reader-bar">${button('reader-back', '← ' + label('back'))}${button('portal-url', label('inWindow'), '', `data-url="${esc(r.url)}"`)}</div>
-      <h2>${esc(r.data?.title || r.title || '')}</h2>
-      <p class="cv-meta">${esc([course?.name, r.data?.dueAt ? label('due') + ' ' + formatTime(r.data.dueAt) : '', r.data?.at ? formatTime(r.data.at) : ''].filter(Boolean).join(' · '))}</p>
-      ${r.loading ? `<p class="cv-meta">${esc(label('loading'))}</p>` : r.error ? `<p class="cv-feedback cv-error">${esc(r.error)}</p>` :
-        `<div class="cv-reader-text">${r.data?.text ? esc(r.data.text) : `<span class="cv-meta">${esc(label('emptyPage'))}</span>`}</div>`}
-      ${files.length ? `<h3>${esc(label('files'))}</h3><ul class="cv-list">${files.map(f => `<li class="cv-row"><div class="cv-row-text"><div class="cv-title">${esc(f.name)}</div></div>${state.connected ? button('open-attachment', label('saveOpen'), '', `data-course="${esc(r.data.courseId)}" data-file="${esc(f.id)}"`) : ''}</li>`).join('')}</ul>` : ''}
+    const r = reader, d = r.data, item = r.item;
+    const files = (d?.attachments || []).filter(f => f && f.name);
+    const courseId = d?.courseId ?? r.courseId;
+    const course = courseId != null ? state.snapshot?.courses?.find(c => String(c.id) === String(courseId)) : null;
+    const found = r.assignment && !privateBlocked() && !r.denied ? findAssignment(r.assignment.courseId, r.assignment.id) : null;
+    const assignment = found && !assignmentBlocked(r.assignment.courseId, found) ? found : null;
+    // The page's own date first, else the date of the row that was clicked.
+    const when = d?.dueAt ? label('due') + ' ' + formatTime(d.dueAt) : d?.at ? formatTime(d.at)
+      : item.date ? [(r.assignment ? label('due') + ' ' : '') + formatTime(item.date, item.allDay), item.allDay ? label('allDay') : ''].filter(Boolean).join(' · ') : '';
+    const official = schoolLink(d?.url) || (r.assignment ? schoolLink('/courses/' + encodeURIComponent(r.assignment.courseId) + '/assignments/' + encodeURIComponent(r.assignment.id)) : '') || item.url;
+    const canRetry = !r.loading && (r.error || !d || d.local || refreshable(d)) && (item.eventId != null || item.url);
+    const note = readerNote(r), source = readerSource(d);
+    const body = !d ? '' : d.text ? `<div class="cv-reader-text">${esc(d.text)}</div>`
+      : `<div class="cv-reader-text"><span class="cv-meta">${esc(label(d.source === 'calendar' ? 'calendarNoBody' : d.source === 'snapshot' && r.assignment ? 'noRequirements' : 'emptyPage'))}</span></div>`;
+    const canSave = state.connected && !privateBlocked() && !r.denied && d?.courseId != null;
+    return `<section class="cv-block cv-reader" data-cv-reader aria-busy="${!!r.loading}"><div class="cv-reader-bar">${button('reader-back', '← ' + label('back'))}${official ? button('portal-url', label('inWindow'), '', `data-url="${esc(official)}"`) : ''}${canRetry ? button('reader-retry', label('retry')) : ''}</div>
+      <h2>${esc(d?.title || item.title || '')}</h2>
+      <p class="cv-meta">${esc([course?.name || item.course, when].filter(Boolean).join(' · '))}</p>
+      ${source ? `<p class="cv-meta" data-reader-source>${esc(source)}</p>` : ''}
+      ${r.loading ? `<p class="cv-meta" role="status">${esc(label('loading'))}</p>` : ''}
+      ${note ? `<p class="cv-feedback${r.error && r.error.kind !== 'auth' ? ' cv-error' : ''}" role="status">${esc(note)}</p>` : ''}
+      ${body}
+      ${files.length ? `<h3>${esc(label('files'))}</h3><ul class="cv-list">${files.map(f => `<li class="cv-row"><div class="cv-row-text"><div class="cv-title">${esc(f.name)}</div></div>${canSave && f.id != null ? button('open-attachment', label('saveOpen'), '', `data-course="${esc(d.courseId)}" data-file="${esc(f.id)}"`) : ''}</li>`).join('')}</ul>` : ''}
       ${assignment && canOpenSubmission(assignment) ? `<div class="cv-reader-actions">${button('quick-submit', label(assignment.submitted ? 'resubmit' : 'submitTask'), 'mod-cta', `data-course="${esc(r.assignment.courseId)}" data-assignment="${esc(assignment.id)}"`)}</div>` : ''}
     </section>`;
   }
@@ -282,7 +366,7 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
       if(openDelivery && state.accountKey)action+=button('delivery-check',getLang().startsWith('zh')?'交付检查':'Check delivery','',`data-assignment="${esc(item.id)}"`);
     }
     if (group === 'assignments') {
-      return `<li class="cv-row"><details class="cv-row-text" data-keep="a-${esc(selected)}-${esc(item.id)}"><summary><span class="cv-title">${esc(item.title)}</span><span class="cv-meta">${esc(meta)}</span></summary><div class="cv-details"><h3>${esc(label('assignmentDetails'))}</h3>${instructions(item.description, item.attachments)}</div></details>${action}</li>`;
+      return `<li class="cv-row"><details class="cv-row-text" data-keep="a-${esc(selected)}-${esc(item.id)}"><summary><span class="cv-title">${esc(item.title)}</span><span class="cv-meta">${esc(meta)}</span></summary><div class="cv-details"><h3>${esc(label('assignmentDetails'))}</h3>${assignmentBlocked(selected, item) ? `<p class="cv-meta">${esc(label('readerRestricted'))}</p>` : instructions(item.description, item.attachments)}</div></details>${action}</li>`;
     }
     return row(item.title, item.url, meta, action);
   }
@@ -346,7 +430,8 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
   }
   function busyControls() {
     root.setAttribute('aria-busy', String(!!busy));
-    for (const el of root.querySelectorAll('button,select,input')) el.disabled = !!busy;
+    // The reader's back/retry stay usable during a long sync or pull.
+    for (const el of root.querySelectorAll('button,select,input')) el.disabled = !!busy && !el.matches('[data-cv="reader-back"],[data-cv="reader-retry"]');
     const status = root.querySelector('.cv-feedback');
     if (busy && status) { status.classList.remove('cv-error'); status.textContent = busy === 'pull' ? pullProgress(state.pullProgress) : label(busy === 'sync' ? 'syncRunning' : 'working'); }
     if (state?.pullProgress && !busy) {
@@ -370,9 +455,12 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
       if (version !== readVersion || !visible) return;
       const changed = JSON.stringify(state) !== JSON.stringify(next);
       if (failed && !quiet) notice('');
+      const wasDown = statusDown; statusDown = false;
       updateState(next);
+      if (wasDown) retryReader(); // the connection is back after a failure: one retry if the reader shows a fallback
       if (changed || !quiet) render();
     } catch (error) {
+      if (version === readVersion) statusDown = true;
       if (version === readVersion && visible && !quiet) { notice(error.message || label('error'), true); render(); }
     } finally { schedulePoll(); }
   }
@@ -443,25 +531,145 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     } finally { clearTimeout(progressTimer); if (action === 'pull' && state) state.pullProgress = null; busy = ''; confirmDisconnect = false; render(); schedulePoll(); }
     return actionError;
   }
-  async function openReader(url, title) {
-    const path = new URL(url).pathname;
-    // A file link: save it into the vault and open it in Graphite.
-    const file = path.match(/^\/courses\/(\d+)\/files\/(\d+)/);
-    if (file) return void saveAndOpen(file[1], file[2]);
-    const m = path.match(/^\/courses\/(\d+)\/assignments\/(\d+)/);
-    reader = { url, title, loading: true, assignment: m ? { courseId: m[1], id: m[2] } : null, courseId: path.match(/^\/courses\/(\d+)/)?.[1] };
-    const mine = reader; render();
-    root.querySelector('[data-cv-reader]')?.scrollIntoView({ block: 'nearest' });
-    try { mine.data = await call('POST', 'read', { url }); }
-    catch (error) {
-      const a = mine.assignment && findAssignment(mine.assignment.courseId, mine.assignment.id);
-      // Offline or not readable: the assignment text from the last sync.
-      if (a) mine.data = { title: a.title, text: a.description, attachments: a.attachments || [], courseId: mine.assignment.courseId, dueAt: a.dueAt };
-      else mine.error = error.message || label('error');
-    }
-    mine.loading = false;
-    if (reader === mine) render();
+  // A sign-in verification is in progress: nothing private (course pages, the saved course list) goes into the reader.
+  const privateBlocked = () => !state || !!state.authPending;
+  function failureKind(error) {
+    const text = String(error?.message || '');
+    const status = Number(error?.status ?? error?.statusCode ?? error?.response?.status) || Number(text.match(/\b([45]\d\d)\b/)?.[1]) || 0;
+    if (status === 401 || (!status && /unauthori[sz]ed|expired|重新授权/i.test(text))) return 'auth';
+    if (status === 403) return 'forbidden';
+    if (status === 404 || status === 410) return 'missing';
+    if (status === 409) return 'conflict';
+    if (status === 423) return 'locked';
+    if (!status || status === 408 || status === 429) return 'network';
+    return 'unavailable';
   }
+  // A server copy that a sync or reconnect may improve: a saved snapshot, or an assignment's calendar entry. A
+  // standalone calendar event's own contents are final.
+  const refreshable = d => !!d && !d.local && (d.source === 'snapshot' || (d.source === 'calendar' && d.assignmentId != null));
+  // What is already saved for the selection, shown at once while the backend is asked (exact IDs only): the matching
+  // assignment from the last sync, else the selected feed occurrence's own description and attachments.
+  function savedCopy(r) {
+    if (r.denied) return null;
+    const ids = r.assignment || r.base;
+    if (ids) {
+      const a = privateBlocked() ? null : findAssignment(ids.courseId, ids.id);
+      if (a && assignmentBlocked(ids.courseId, a)) return null; // restricted or locked: nothing saved is shown
+      if (a && (a.description || a.attachments?.length || r.item.eventId == null)) return { title: a.title, text: a.description || '', attachments: Array.isArray(a.attachments) ? a.attachments : [], courseId: ids.courseId, assignmentId: String(a.id), dueAt: r.item.date || a.dueAt, source: 'snapshot', local: true };
+    }
+    if (r.item.eventId == null) return null;
+    const ev = (state?.calendar?.events || []).find(e => e && e.id != null && String(e.id) === String(r.item.eventId));
+    if (!ev) return null;
+    return { title: ev.title, text: ev.description || '', attachments: Array.isArray(ev.attachments) ? ev.attachments : [], source: 'calendar', local: true,
+      ...(ev.courseId != null ? { courseId: String(ev.courseId) } : {}), ...(ev.assignmentId != null ? { assignmentId: String(ev.assignmentId) } : {}) };
+  }
+  // Restricted, missing or locked on the server: no saved text, attachments or submission action from now on.
+  function deny(r, kind) {
+    r.denied = true; r.data = null; r.retryOnRestore = false; r.error = { kind };
+    if (r.assignment) deniedIds.add(deniedKey(r.owner, r.assignment.courseId, r.assignment.id));
+  }
+  // A response is used only by the reader that asked, for the same account context, while the view is shown.
+  const readerCurrent = (r, token) => reader === r && r.token === token && r.epoch === accountEpoch && visible && (state?.accountKey ?? null) === r.owner;
+  async function loadReader(r, checked = false) {
+    const token = r.token = ++readerSeq;
+    Object.assign(r, { epoch: accountEpoch, owner: state?.accountKey ?? null, loading: true, error: null, resume: false });
+    // Text from the server stays visible during a retry; a saved copy is recomputed (it may have become restricted).
+    if (!r.data || r.data.local) r.data = savedCopy(r);
+    const href = r.item.url, feed = r.item.eventId != null;
+    if (!feed && (!href || privateBlocked())) {
+      // Nothing to ask for (no link), or wait until the sign-in verification finishes.
+      r.loading = false; r.retryOnRestore = !!href; render(); return;
+    }
+    render();
+    try {
+      const data = await call('POST', 'read', feed ? { eventId: r.item.eventId, ...(href ? { url: href } : {}) } : { url: href });
+      if (!readerCurrent(r, token)) return;
+      const source = ['snapshot', 'calendar'].includes(data?.source) ? data.source : 'live';
+      if (!data || typeof data !== 'object' || (privateBlocked() && source !== 'calendar')) {
+        r.retryOnRestore = true; // keep what is shown
+      } else {
+        if (data.courseId != null) r.courseId = String(data.courseId);
+        if (data.courseId != null && data.assignmentId != null) r.assignment = { courseId: String(data.courseId), id: String(data.assignmentId) };
+        const local = r.assignment ? findAssignment(r.assignment.courseId, r.assignment.id) : null;
+        const previouslyDenied = r.assignment && deniedIds.has(deniedKey(r.owner,r.assignment.courseId,r.assignment.id));
+        if (data.locked || data.lockedForUser || data.restricted || (source !== 'live' && (lockedItem(local) || previouslyDenied))) deny(r, 'locked');
+        else {
+          r.data = { ...data, source, attachments: Array.isArray(data.attachments) ? data.attachments : [] };
+          r.denied = false;
+          if (r.assignment) deniedIds.delete(deniedKey(r.owner, r.assignment.courseId, r.assignment.id));
+          // A snapshot or an assignment's calendar entry: refreshed once by the next sync or reconnect.
+          r.retryOnRestore = refreshable(r.data);
+          if (data.sessionExpired && state.connected) void refresh(true);
+        }
+      }
+    } catch (error) {
+      if (!readerCurrent(r, token)) return;
+      const kind = failureKind(error);
+      if (kind === 'auth' && !checked) {
+        // A 401 can be stale (the sign-in finished meanwhile): check the status once before deciding what to say.
+        // The status answer is applied only if no newer status request started and this reader still asked for it.
+        const version = ++readVersion;
+        let next = null;
+        try { next = await call('GET', 'status'); } catch { /* keep the last status */ }
+        if (!readerCurrent(r, token)) return;
+        if (next && version === readVersion) updateState(next);
+        if (!readerCurrent(r, token)) { render(); return; }
+        if (state.connected && !state.authError && !state.authPending) return void loadReader(r, true);
+      }
+      if (kind === 'forbidden' || kind === 'missing' || kind === 'locked') deny(r, kind);
+      else {
+        // Sign-in needed or a temporary network failure: what is shown stays, else the saved copy may stand in.
+        const temporary = kind === 'auth' || kind === 'network';
+        if (!r.data && temporary) r.data = savedCopy(r);
+        r.retryOnRestore = temporary;
+        r.error = { kind };
+      }
+    }
+    r.loading = false;
+    render();
+    if (r.retryAfterRead) { r.retryAfterRead = false; retryReader(r); }
+  }
+  // One retry after a restoring event (connection back, sync finished, sign-in verified) while a fallback is shown.
+  function retryReader(r = reader) {
+    if (!r || !visible || privateBlocked()) return;
+    if (r.loading) { r.retryAfterRead = true; return; }
+    if (!r.retryOnRestore) return;
+    if (r.item.eventId == null && (!state?.connected || privateBlocked())) return; // still waits for sign-in
+    r.retryOnRestore = false;
+    queueMicrotask(() => { if (reader === r && !r.loading) void loadReader(r); });
+  }
+  // The same entry by identity (event ID and occurrence, assignment IDs, or link and time), never by title.
+  function sameEntry(a, b) {
+    if (a.eventId != null && b.eventId != null) return String(a.eventId) === String(b.eventId) && a.time === b.time;
+    if ((a.eventId != null || b.eventId != null) && a.time !== b.time) return false;
+    if (a.assignmentId != null && b.assignmentId != null) return String(a.courseId) === String(b.courseId) && String(a.assignmentId) === String(b.assignmentId);
+    return !!a.url && a.url === schoolLink(b.url) && a.time === b.time;
+  }
+  // Connected again as the same account: reopen the selection that was showing, if it is still there.
+  function restoreParked() {
+    const p = parked;
+    if (!p || !visible || !state?.connected || state.authPending) return;
+    parked = null;
+    if ((state.accountKey ?? null) !== p.owner) return;
+    const item = p.item.time == null ? (p.owner ? p.item : null) : upcoming(state).find(row => sameEntry(p.item, row));
+    if (item) openItem(item);
+  }
+  function openItem(item) {
+    parked = null;
+    const href = schoolLink(item.url), feed = item.eventId != null;
+    const path = href ? new URL(href).pathname : '';
+    // A file link: save it into the vault and open it in Graphite.
+    const file = !feed && path.match(/^\/courses\/(\d+)\/files\/(\d+)/);
+    if (file) return void saveAndOpen(file[1], file[2]);
+    // A feed URL may be a calendar wrapper that does not name the course: its IDs come from the backend instead.
+    const m = !feed && path.match(/^\/courses\/(\d+)\/assignments\/(\d+)/);
+    const base = item.courseId != null && item.assignmentId != null ? { courseId: String(item.courseId), id: String(item.assignmentId) } : m ? { courseId: m[1], id: m[2] } : null;
+    const baseCourse = item.courseId != null ? String(item.courseId) : !feed && path.match(/^\/courses\/(\d+)/)?.[1] || null;
+    reader = { item: { ...item, url: href }, base, assignment: base, baseCourse, courseId: baseCourse, data: null, error: null, loading: false, retryOnRestore: false, denied: false };
+    void loadReader(reader);
+    root.querySelector('[data-cv-reader]')?.scrollIntoView({ block: 'nearest' });
+  }
+  const openReader = (url, title) => openItem({ title, url });
   async function saveAndOpen(courseId, fileId) {
     if (busy) return;
     busy = 'download'; busyControls();
@@ -470,25 +678,29 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     finally { busy = ''; render(); }
   }
   root.addEventListener('click', e => {
-    const a = e.target.closest('a[data-cv-read], a[data-open-path]');
+    const a = e.target.closest('a[data-cv-read], a[data-open-path], a[data-cv-item]');
     if (a) {
       e.preventDefault();
       if (a.dataset.openPath) return void openFile(a.dataset.openPath).catch(error => { notice(error.message, true); render(); });
+      if (a.dataset.cvItem != null) { const item = agendaRows[Number(a.dataset.cvItem)]; if (item) openItem(item); return; }
       return void openReader(a.dataset.cvRead, a.textContent);
     }
     const el = e.target.closest('button');
-    if (!el || busy) return;
-    if (el.dataset.group) { group = el.dataset.group; limit = STEP; reader = null; render(); return; }
+    if (!el) return;
+    // Back and retry work during a long sync too.
+    if (el.dataset.cv === 'reader-back') { reader = null; parked = null; ++readerSeq; render(); return; }
+    if (el.dataset.cv === 'reader-retry') { if (reader && !reader.loading) { reader.retryOnRestore = false; void loadReader(reader); } return; }
+    if (busy) return;
+    if (el.dataset.group) { group = el.dataset.group; limit = STEP; reader = null; parked = null; ++readerSeq; render(); return; }
     const action = el.dataset.cv;
     if (action === 'refresh') return void refresh();
-    if (action === 'reader-back') { reader = null; render(); return; }
     if (action === 'portal-url') return void perform('portal', { url: el.dataset.url });
     if (action === 'open-attachment') return void saveAndOpen(el.dataset.course, el.dataset.file);
     if (action === 'open-path') return void openFile(el.dataset.path).catch(error => { notice(error.message, true); render(); });
     if (action === 'quick-submit') {
       const course = state.snapshot?.courses?.find(c => String(c.id) === String(el.dataset.course));
       const item = course?.assignments?.find(x => String(x.id) === String(el.dataset.assignment));
-      if (course && item) submission.open(course, item, { quick: true, folder: state.courseLinks?.[String(course.id)] || '' });
+      if (course && item && !assignmentBlocked(course.id, item) && canOpenSubmission(item)) submission.open(course, item, { quick: true, folder: state.courseLinks?.[String(course.id)] || '' });
       return;
     }
     if (action === 'toggle-changes') { changesOpen = !changesOpen; render(); return; }
@@ -532,7 +744,7 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
   root.addEventListener('change', e => {
     if (e.target.id === 'cv-link') return void perform('link', { courseId: e.target.dataset.course, folder: e.target.value });
     if (e.target.matches('[data-cv-auto]')) return void perform('auto-mirror', { enabled: e.target.checked });
-    if (e.target.id === 'cv-course') { reader = null; selected = e.target.value; group = 'files'; limit = STEP; bulkFailures = []; notice(''); render(); }
+    if (e.target.id === 'cv-course') { reader = null; parked = null; ++readerSeq; selected = e.target.value; group = 'files'; limit = STEP; bulkFailures = []; notice(''); render(); }
   });
   root.addEventListener('submit', e => {
     if (!e.target.matches('[data-cv-form]')) return;
@@ -557,11 +769,19 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
       if(state?.accountKey!==owner)throw Error('Account changed.');
       return submission.open(course,item,{pack:{key,paths}});
     },
-    show() { visible = true; root.hidden = false; render(); void refresh(); (onSeen || this.onSeen)?.(); },
+    show() {
+      visible = true; root.hidden = false;
+      // A read interrupted by hiding the tab starts again (its late answer was dropped).
+      if (reader?.resume && state) void loadReader(reader); else render();
+      void refresh(); (onSeen || this.onSeen)?.();
+    },
     // For the ribbon badge: the latest status (it holds the last pull and its "new files" summary).
     status: () => call('GET', 'status'),
-    hide() { visible = false; root.hidden = true; submission.dismiss(); clearTimeout(poll); ++readVersion; },
-    close() { root.replaceChildren(); submission.clear(); state = null; changesOpen = false; receipt = null; lastPull = null; bulkFailures = []; message = ''; failed = false; authUntil = 0; awaitWrite = false; confirmDisconnect = false; pendingVerification = null; summaryReceipt = ''; },
+    hide() {
+      visible = false; root.hidden = true; submission.dismiss(); clearTimeout(poll); ++readVersion;
+      if (reader?.loading) { reader.token = 0; reader.loading = false; reader.resume = true; }
+    },
+    close() { root.replaceChildren(); submission.clear(); state = null; reader = null; parked = null; deniedIds.clear(); ++readerSeq; ++accountEpoch; agendaRows = []; statusDown = false; changesOpen = false; receipt = null; lastPull = null; bulkFailures = []; message = ''; failed = false; authUntil = 0; awaitWrite = false; confirmDisconnect = false; pendingVerification = null; summaryReceipt = ''; },
     relabel() { if (visible) render(); },
   };
 }

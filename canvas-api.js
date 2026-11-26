@@ -364,7 +364,8 @@ function createCanvasApi({ fetch: fetchImpl = globalThis.fetch, accessToken, vau
     const url = new URL(base + route, ORIGIN);
     if (!kind) url.search = 'include[]=syllabus_body';
     const { value } = await json(url);
-    const body = courseContent(value?.locked_for_user ? '' : value?.[field] || '', cid);
+    if (value?.locked_for_user || value?.published === false) throw problem(403, 'forbidden', '学校暂未开放此内容。');
+    const body = courseContent(value?.[field] || '', cid);
     return { url: u.href, courseId: cid, kind: kind || 'syllabus', title: String(value?.[titleField] || value?.title || value?.name || ''),
       text: body.text, attachments: body.attachments, at: date(value?.posted_at || value?.updated_at || value?.created_at), dueAt: date(value?.due_at) };
   }
