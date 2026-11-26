@@ -1,6 +1,7 @@
 'use strict';
 // Canvas emits iCalendar events with an optional time zone, recurrence and cancellation.
 const ICAL = require('ical.js');
+const { courseContent } = require('./canvas-course-content');
 const ORIGIN = 'https://oc.sjtu.edu.cn';
 const dayMs = 86400000;
 const invalid = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -21,6 +22,30 @@ function siteLink(raw) {
     const u = new URL(raw, ORIGIN);
     return u.origin === ORIGIN && !u.username && !u.password ? u.href : '';
   } catch { return ''; }
+}
+
+// Canvas exports assignment deadlines as links into a calendar month. The fragment identifies
+// the assignment itself; the iCalendar UID can instead identify a particular due-date override.
+function calendarResource(raw) {
+  const href = siteLink(raw);
+  if (!href) return { url: '' };
+  const url = new URL(href);
+  const direct = /^\/courses\/(\d+)\/assignments\/(\d+)\/?$/.exec(url.pathname);
+  let courseId, assignmentId;
+  if (direct) {
+    [, courseId, assignmentId] = direct;
+  } else if (/^\/calendar\/?$/.test(url.pathname)) {
+    const contexts = url.searchParams.getAll('include_contexts');
+    const queryIds = url.searchParams.getAll('event_id');
+    const fragment = url.hash.slice(1);
+    if (contexts.length === 1 && queryIds.length <= 1 && (!fragment || !queryIds.length || queryIds[0] === fragment)) {
+      courseId = /^course_(\d+)$/.exec(contexts[0])?.[1];
+      assignmentId = /^assignment_(\d+)$/.exec(fragment || queryIds[0])?.[1];
+    }
+  }
+  return courseId && assignmentId
+    ? { url: ORIGIN + '/courses/' + courseId + '/assignments/' + assignmentId, courseId, assignmentId }
+    : { url: href };
 }
 
 const wallTime = t => Date.UTC(+t.year, +t.month - 1, +t.day, +t.hour, +t.minute, +t.second);
@@ -111,6 +136,7 @@ function parseCalendar(text, now = Date.now()) {
   const events = [], components = root.getAllSubcomponents('vevent');
   const exceptions = new Map();
   const clock = calendarClock();
+  const materials = new Map();
   const earliest = now - 31 * dayMs, latest = now + 367 * dayMs;
   let checked = 0;
   const countStep = () => { if (++checked > 25000) throw invalid('日历重复条目过多。', 422); };
@@ -156,9 +182,17 @@ function parseCalendar(text, now = Date.now()) {
         if (duration) end += (duration.hours * 3600 + duration.minutes * 60 + duration.seconds) * 1000;
       }
       recorded.add(originalMs); // RRULE and RDATE can both include the same original occurrence.
+      if (!materials.has(item.component)) {
+        const resource = calendarResource(item.component.getFirstPropertyValue('url'));
+        const html = item.component.getFirstPropertyValue('x-alt-desc');
+        const rich = html ? courseContent(html, resource.courseId) : null;
+        const description = String(item.description || rich?.text || '').trim();
+        materials.set(item.component, { ...resource, ...(description ? { description } : {}),
+          ...(resource.courseId && rich?.attachments.length ? { attachments: rich.attachments } : {}) });
+      }
       events.push({ id: ev.uid + '/' + iso(originalMs, ev.startDate.isDate), title: String(item.summary || ''), startAt:iso(when,startDate.isDate),
         endAt: iso(end,startDate.isDate),
-        allDay: startDate.isDate, url: siteLink(item.component.getFirstPropertyValue('url')) });
+        allDay: startDate.isDate, ...materials.get(item.component) });
     }
     // The iterator is ordered by original dates. A teacher can move just one
     // meeting past the horizon while the next weeks stay on schedule.
@@ -210,4 +244,4 @@ async function getCalendar(raw, fetchImpl = fetch) {
   try { return { events: parseCalendar(Buffer.concat(chunks).toString('utf8')), syncedAt: new Date().toISOString() }; }
   catch (e) { if (e.status) throw e; throw invalid('无法识别此日历的日期或时区，已保留上次同步内容。', 422); }
 }
-module.exports = { feedUrl, parseCalendar, getCalendar };
+module.exports = { feedUrl, parseCalendar, getCalendar, calendarResource };

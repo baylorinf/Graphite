@@ -1,7 +1,7 @@
 'use strict';
 // Read only the official web pages as rendered in Graphite's isolated school browser.
 // This code runs in an isolated JS world. It never reads cookies, web storage or login form fields.
-function readSchoolPage() {
+function readSchoolPage(includeReader = false) {
   const root = document.querySelector('#content,main,[role=main]') || document.body;
   const visible = el => !!el && el.getClientRects().length && !el.closest('[hidden],[aria-hidden="true"],.hidden') && getComputedStyle(el).visibility !== 'hidden';
   const text = el => String(el?.innerText || el?.textContent || '').trim().replace(/\s+/g, ' ');
@@ -18,6 +18,7 @@ function readSchoolPage() {
   const accountName = /^(?:account|profile|avatar|user|user account|profile picture|账户|帐户|帳戶|个人资料|個人資料|头像|頭像)$/i.test(shownName) ? '' : shownName;
   const mainText = text(root);
   const heading = text(root.querySelector('h1,h2'));
+  const login = !logged && !!document.querySelector('form#login_form,form[action="/login/canvas"],a[href="/login/openid_connect"]');
   const denied = /access denied|unauthorized|you do not have permission|accès refusé|acceso denegado|无权访问|无访问权限|未获授权|未授权|拒绝访问|拒絕存取|無權限|アクセスが拒否/i.test(heading + ' ' + text(root.querySelector('.ic-flash-error')));
   const notFound = /^(?:404\b|page not found|not found|页面不存在|未找到页面|找不到網頁|página no encontrada|page introuvable)/i.test(heading);
   // Record the identity only when the page actually links the current account to its numbered profile.
@@ -130,7 +131,7 @@ function readSchoolPage() {
   });
   const due = dueInfo(root);
   const assignment = url.pathname.match(/^\/courses\/(\d+)\/assignments\/(\d+)\/?$/);
-  const rich = assignment ? root.querySelector('[data-resource-type="assignment.body"],#assignment_show .description.user_content,[data-testid="assignment-description"],.a2-toggle-details-container .user_content')
+  const rich = assignment ? root.querySelector('[data-resource-type="assignment.body"],#assignment_show .description,[data-testid="assignment-description"],.a2-toggle-details-container .user_content')
     : root.querySelector('#course_syllabus,#syllabus_body,[data-testid="course-syllabus"]');
   const body = rich && visible(rich) ? String(rich.innerText).trim() : '';
   const bodyLinks = rich && visible(rich) ? Array.from(rich.querySelectorAll('a[href]')).filter(visible)
@@ -188,9 +189,15 @@ function readSchoolPage() {
   const recognizableEmpty = /you are not enrolled in any courses|未注册任何课程|尚未注册任何课程|没有注册任何课程|您未加入任何课程|未註冊任何課程|您沒有註冊任何課程|未选修任何课程|no (?:está|estás) (?:inscrit[oa]|matriculad[oa]) en ningún curso|aucun cours|登録されているコースはありません|등록된 강좌가 없습니다/i.test(mainText)
     || (url.pathname==='/courses' && !!document.querySelector('#past_enrollments_table,#future_enrollments_table') && !hasCourseTable);
   const busy = [...root.querySelectorAll('[aria-busy="true"],.loadingIndicator,[data-testid="loading-spinner"]')].some(visible);
-  return { logged, user: accountName, webIdentity:identity ? (identity[1]||identity[2]) : null, pageUrl:url.href, denied, notFound,
+  let readerContent = null;
+  if (includeReader && logged && !denied && !notFound) {
+    const content = assignment ? rich : rich || root.querySelector('.user_content,.discussion-section .message') || root;
+    if (content && visible(content)) readerContent = { title: heading || document.title, html: content.innerHTML };
+  }
+  return { login, logged, user: accountName, webIdentity:identity ? (identity[1]||identity[2]) : null, pageUrl:url.href, denied, notFound,
     enrollments, hasCourseTable, recognizableEmpty, links, tabs, next, extraPages:pager.length>next.length,
-    download: download?.href || null, receiptUrl: receiptLink?.href || null, receiptFiles,body,bodyLinks,syllabus:!!rich&&!assignment,upload:!!upload||enhancedUpload,due,...receipt,busy };
+    download: download?.href || null, receiptUrl: receiptLink?.href || null, receiptFiles,body,bodyLinks,syllabus:!!rich&&!assignment,upload:!!upload||enhancedUpload,due,...receipt,busy,
+    ...(includeReader ? {readerContent} : {}) };
 }
 const SITE = 'https://oc.sjtu.edu.cn';
 const valid = raw => { try { const u=new URL(raw); return u.origin === SITE && !u.username && !u.password ? u : null; } catch { return null; } };
@@ -201,10 +208,10 @@ const keys = { assignments:'assignments', files:'files', modules:'modules', anno
 async function readCourses(loadPage, options = {}) {
   const safe = async raw => {
     const page=await loadPage(raw);
-    if (!page || page.login || !page.logged) throw fail(401,'交大 Canvas 登录已过期，请用自己的 jAccount 重新登录。');
-    if (page.denied) throw fail(403,'学校未开放此页面。');
-    if (page.notFound) throw fail(404,'学校显示此页不存在或未开放。');
-    if (page.busy) throw fail(503,'学校页面尚未加载完毕，请稍后同步。');
+    if (page?.login) throw fail(401,'交大 Canvas 登录已过期，请用自己的 jAccount 重新登录。');
+    if (page?.denied) throw fail(403,'学校未开放此页面。');
+    if (page?.notFound) throw fail(404,'学校显示此页不存在或未开放。');
+    if (!page?.logged || page.busy) throw fail(503,'学校页面尚未加载完毕，请稍后同步。');
     return page;
   };
   const index=await safe(SITE+'/courses');
