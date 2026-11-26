@@ -26,11 +26,12 @@ function readerTarget(state, request) {
 }
 
 function cachedPage(resource, assignment, event, dueAt) {
-  const hasInstructions = item => !!item?.description?.trim() || !!item?.attachments?.length;
+  const hasInstructions = item => !!item?.description?.trim() || !!item?.attachments?.length || !!item?.mediaUrl;
   const useAssignment = hasInstructions(assignment) || (assignment && !hasInstructions(event));
   const item = useAssignment ? assignment : event;
   if (!item) return null;
   return { ...resource, dueAt, title: item.title || '', text: item.description || '',
+    ...(item.parts ? {parts:item.parts} : {}), ...(item.mediaUrl ? {mediaUrl:item.mediaUrl} : {}),
     attachments: item.attachments || [], source: useAssignment ? 'snapshot' : 'calendar' };
 }
 

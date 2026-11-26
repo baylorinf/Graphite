@@ -1,4 +1,7 @@
 'use strict';
+const { courseContent } = require('../canvas-course-content');
+const { compactLegacyMath } = require('../canvas-math');
+const { playerUrl } = require('../canvas-media');
 // Read only the official web pages as rendered in Graphite's isolated school browser.
 // This code runs in an isolated JS world. It never reads cookies, web storage or login form fields.
 function readSchoolPage(includeReader = false) {
@@ -104,17 +107,32 @@ function readSchoolPage(includeReader = false) {
   }
   const links = [];
   for (const a of mainLinks) {
-    const u = official(a.href); if (!u) continue;
+    let u = official(a.href);
+    let playerCandidate;
+    if (!u) {
+      const module=a.closest('.context_module_item,[data-testid="module-item"]');
+      const moduleId=module?.dataset.moduleItemId || /^context_module_item_(\d+)$/.exec(module?.id || '')?.[1];
+      const course=/^\/courses\/(\d+)(?:\/|$)/.exec(url.pathname)?.[1];
+      if (!course || !/^\d+$/.test(moduleId || '') || module?.matches('.locked,[aria-disabled="true"]') ||
+          !a.href.startsWith('https://vshare.sjtu.edu.cn/play/')) continue;
+      playerCandidate=a.href;
+      u=new URL('/courses/'+course+'/modules/items/'+moduleId,url);
+    }
     const title = text(a) || a.getAttribute('aria-label') || a.title;
     const row = a.closest('li.assignment, .ig-row, .assignment, tr, [role=row], .ef-item-row, li') || a.parentElement;
     const moduleRow=a.closest('.context_module_item,[data-testid="module-item"]') || a.closest('.ig-row') || row;
+    const unlocked=!moduleRow.matches('.locked,[aria-disabled="true"]');
+    const hinted=a.getAttribute('data-item-href') || moduleRow.getAttribute('data-item-href') || '';
+    if(unlocked && hinted.startsWith('https://vshare.sjtu.edu.cn/play/'))playerCandidate=hinted;
+    const moduleUrl=unlocked && (moduleRow.matches('.external_url,.external-url,[data-module-type="ExternalUrl"]') ||
+      !!moduleRow.querySelector('.type_icon.icon-link,.ig-type-icon .icon-link'));
     const moduleFile=!moduleRow.matches('.locked,[aria-disabled="true"]') && (moduleRow.matches('.attachment,.file') || !!moduleRow.querySelector('.type_icon.icon-paperclip,.type_icon.icon-document,.type_icon .icon-paperclip,.ig-type-icon .icon-paperclip,.icon-attachment,[title="File"],[title="文件"],[aria-label="File"]'));
     const preview=u.searchParams.get('preview');
     if (/^\/courses\/\d+\/files(?:\/folder\/.*)?\/?$/.test(u.pathname) && /^\d+$/.test(preview || '')) {
       const course=u.pathname.split('/')[2]; u.pathname='/courses/'+course+'/files/'+preview; u.search='';
     }
     const status=[...row.querySelectorAll('[data-submitted],.submission_status,.submission-status,[title="Submitted"],[aria-label="Submitted"],[title="已提交"]')].find(visible);
-    links.push({ href: u.href, title: title || '', ...dueInfo(row), moduleFile,
+    links.push({ href: u.href, title: title || '', ...dueInfo(row), moduleFile, ...(moduleUrl ? {moduleUrl:true} : {}), ...(playerCandidate ? {playerCandidate} : {}),
       submitted: status ? (status.dataset.submitted==='true' || (status.dataset.submitted==='false' ? false : reportedStatus(text(status)||status.title||status.getAttribute('aria-label')))) : null });
   }
   const tabs = Array.from(document.querySelectorAll('#section-tabs a[href],#courseNavToggle + nav a[href],nav[aria-label*="Course"] a[href]'))
@@ -134,6 +152,9 @@ function readSchoolPage(includeReader = false) {
   const rich = assignment ? root.querySelector('[data-resource-type="assignment.body"],#assignment_show .description,[data-testid="assignment-description"],.a2-toggle-details-container .user_content')
     : root.querySelector('#course_syllabus,#syllabus_body,[data-testid="course-syllabus"]');
   const body = rich && visible(rich) ? String(rich.innerText).trim() : '';
+  const bodyHtml = rich && visible(rich) ? rich.innerHTML : '';
+  const playerCandidate = [...root.querySelectorAll('iframe[src],a[href]')].filter(visible)
+    .map(el=>el.src || el.href).find(href=>href?.startsWith('https://vshare.sjtu.edu.cn/play/'));
   const bodyLinks = rich && visible(rich) ? Array.from(rich.querySelectorAll('a[href]')).filter(visible)
     .map(a=>({href:official(a.href)?.href,title:text(a)||a.title})).filter(l=>l.href && l.title) : [];
   const form = document.querySelector('#submit_assignment form#submit_online_upload_form');
@@ -196,7 +217,7 @@ function readSchoolPage(includeReader = false) {
   }
   return { login, logged, user: accountName, webIdentity:identity ? (identity[1]||identity[2]) : null, pageUrl:url.href, denied, notFound,
     enrollments, hasCourseTable, recognizableEmpty, links, tabs, next, extraPages:pager.length>next.length,
-    download: download?.href || null, receiptUrl: receiptLink?.href || null, receiptFiles,body,bodyLinks,syllabus:!!rich&&!assignment,upload:!!upload||enhancedUpload,due,...receipt,busy,
+    download: download?.href || null, receiptUrl: receiptLink?.href || null, receiptFiles,body,bodyHtml,bodyLinks,playerCandidate,syllabus:!!rich&&!assignment,upload:!!upload||enhancedUpload,due,...receipt,busy,
     ...(includeReader ? {readerContent} : {}) };
 }
 const SITE = 'https://oc.sjtu.edu.cn';
@@ -206,8 +227,10 @@ const sections = { assignments:'assignments', files:'files', modules:'modules', 
 const keys = { assignments:'assignments', files:'files', modules:'modules', announcements:'discussion_topics', quizzes:'quizzes', discussions:'discussion_topics',pages:'pages' };
 
 async function readCourses(loadPage, options = {}) {
-  const safe = async raw => {
+  const safe = async (raw, acceptPlayer=false) => {
     const page=await loadPage(raw);
+    if (acceptPlayer && page?.mediaRedirect && playerUrl(page.mediaRedirect)) return page;
+    if (acceptPlayer && page?.externalMaterial) return page;
     if (page?.login) throw fail(401,'交大 Canvas 登录已过期，请用自己的 jAccount 重新登录。');
     if (page?.denied) throw fail(403,'学校未开放此页面。');
     if (page?.notFound) throw fail(404,'学校显示此页不存在或未开放。');
@@ -275,15 +298,19 @@ async function readCourses(loadPage, options = {}) {
             if(!/^\d+$/.test(itemId))continue;
             if(!c.modules.length)c.modules.push({id:'published',title:'课程单元',url:url+'/modules',items:[]});
             const items=c.modules[0].items;
-            if(!items.some(i=>i.id===itemId))items.push({id:itemId,title:link.title,url:u.origin+u.pathname});
-            if(link.moduleFile)moduleFiles.set(itemId,link);
+            let child=items.find(i=>i.id===itemId);
+            if(!child){child={id:itemId,title:link.title,url:u.origin+u.pathname};items.push(child);}
+            const media=playerUrl(link.playerCandidate);
+            if(media)child.mediaUrl=media;
+            if((link.moduleFile || link.moduleUrl) && !child.mediaUrl)moduleFiles.set(itemId,link);
           }
         }
       }
     }
     function resources(page) {
       const attachments=[];
-      for(const link of page.bodyLinks || []) {
+      const rich=page.bodyHtml ? courseContent(page.bodyHtml,id) : null;
+      for(const link of [...page.bodyLinks || [], ...(rich?.attachments || []).map(f=>({href:f.url,title:f.name}))]) {
         const u=valid(link.href);
         if(!u)continue;
         // Accept file links already displayed in the course's instructions, including the preview variant.
@@ -295,7 +322,10 @@ async function readCourses(loadPage, options = {}) {
         const file=c.files.find(f=>f.id===fileId);
         if(file)attachments.push({id:fileId,name:file.name,url:file.url});
       }
-      return {text:page.body||'',url:page.pageUrl,attachments};
+      const legacy=page.body || '', recovered=compactLegacyMath(legacy);
+      const text=rich?.text && (rich.parts || recovered===legacy) ? rich.text : recovered;
+      return {text,url:page.pageUrl,attachments,
+        ...(rich?.parts ? {parts:rich.parts} : {}), ...(rich?.mediaUrl ? {mediaUrl:rich.mediaUrl} : {})};
     }
     collect(home);
     const syllabus=coursePath+'assignments/syllabus';
@@ -303,7 +333,7 @@ async function readCourses(loadPage, options = {}) {
     if(approved.has(syllabus) || syllabusLink || home.syllabus) {
       try {
         const page=home.syllabus ? home : await safe(SITE+syllabus);
-        if(page.body || page.bodyLinks?.length)c.requirements=resources(page);
+        if(page.bodyHtml || page.body || page.bodyLinks?.length)c.requirements=resources(page);
       } catch(e){if(e.status===401)throw e;c.warnings.push('课程大纲：'+e.message);}
     }
     for(const [key,slug] of Object.entries(sections)) {
@@ -329,12 +359,22 @@ async function readCourses(loadPage, options = {}) {
         }
       } catch(e){if(e.status===401)throw e;c.warnings.push(slug+'：'+e.message);}
     }
-    // Follow only attachments explicitly offered as such by a visible module item. Never open
-    // untyped module links, external tools or quiz launches just to determine their type.
+    // Resolve published attachments and typed URL items. External tools and untyped launches are left for a click.
     const fileBudget=options.fullMaterials ? moduleFiles.size : options.background ? 12 : 90;
     for(const link of [...moduleFiles.values()].slice(0,fileBudget)){
       try {
-        const detail=await safe(link.href), final=valid(detail.pageUrl), direct=valid(detail.download);
+        const detail=await safe(link.href,true), final=valid(detail.pageUrl), direct=valid(detail.download);
+        const media=playerUrl(detail.mediaRedirect || detail.playerCandidate);
+        if(media){
+          const child=c.modules.flatMap(m=>m.items).find(i=>i.url===link.href.split(/[?#]/)[0]);
+          if(child)child.mediaUrl=media;
+          if(final && /^\/(?:courses\/\d+\/)?files\/\d+\/?$/.test(final.pathname)){
+            record('files',{href:final.href,title:link.title});
+            const file=c.files.find(f=>String(f.id)===final.pathname.match(/\/files\/(\d+)/)?.[1]);
+            if(file && !direct)file.mediaUrl=media;
+          }
+          if(!direct)continue;
+        }
         if(final && (final.pathname.startsWith(coursePath+'files') || /^\/files\/\d+\/?$/.test(final.pathname)))
           record('files',{href:final.href,title:link.title});
         else if(direct && (direct.pathname.startsWith(coursePath+'files/') || /^\/files\/\d+\/download\/?$/.test(direct.pathname)))
@@ -348,7 +388,7 @@ async function readCourses(loadPage, options = {}) {
         const past=old?.assignments?.find(other=>other.id===a.id);
         const material=previousMaterial?.assignments?.find(other=>other.id===a.id);
         if(options.background && material){
-          for(const field of ['description','attachments','submissionTypes']) if(material[field]!=null)a[field]=material[field];
+          for(const field of ['description','parts','mediaUrl','attachments','submissionTypes']) if(material[field]!=null)a[field]=material[field];
           for(const file of a.attachments||[])record('files',{href:file.url,title:file.name});
         }
         if(options.background && past){
@@ -361,9 +401,12 @@ async function readCourses(loadPage, options = {}) {
         if(!options.fullMaterials && checked >= 120){c.warnings.push('作业详情超过本次读取上限，其余作业可用一键拉取读取。');break;}
         checked++;
         try{
-          const page=await safe(a.url);
+          const page=await safe(a.url,true);
+          if(page.mediaRedirect){a.mediaUrl=playerUrl(page.mediaRedirect);continue;}
           const material=resources(page);
           a.description=material.text;
+          if(material.parts)a.parts=material.parts;
+          if(material.mediaUrl || playerUrl(page.playerCandidate))a.mediaUrl=material.mediaUrl || playerUrl(page.playerCandidate);
           a.attachments=material.attachments;
           a.submissionTypes=page.upload ? ['online_upload'] : [];
           if(page.due?.dueAt || page.due?.dueLabel) {a.dueAt=page.due.dueAt||null;a.dueLabel=page.due.dueLabel||'';}

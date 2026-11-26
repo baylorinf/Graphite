@@ -38,11 +38,11 @@ let communityCache = null;
 const NO_OPEN = process.env.NO_OPEN || process.argv.includes('--no-open');
 
 const MIME = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
   '.svg': 'image/svg+xml', '.bmp': 'image/bmp', '.ico': 'image/x-icon', '.pdf': 'application/pdf',
-  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.flac': 'audio/flac', '.aac': 'audio/aac',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.m4a': 'audio/mp4', '.flac': 'audio/flac', '.aac': 'audio/aac',
   '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4v': 'video/mp4', '.ogv': 'video/ogg',
   '.avif': 'image/avif', '.csv': 'text/csv; charset=utf-8',
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.wasm': 'application/wasm',
@@ -1121,11 +1121,11 @@ async function syncInfo() {
   return { vault: VAULT, provider: hit?.provider || null, root: hit?.root || null, configured: !!hit?.root, nameOnly, available: roots };
 }
 
-async function serveFile(res, abs, req) {
+async function serveFile(res, abs, req, contentType) {
   try {
     const st = await fsp.stat(abs);
     if (!st.isFile()) throw new Error();
-    const type = MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream';
+    const type = contentType || MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream';
     // Byte ranges, so videos and audio can be scrubbed and long PDFs load progressively.
     const m = /^bytes=(\d*)-(\d*)$/.exec(req?.headers?.range || '');
     if (m && (m[1] !== '' || m[2] !== '') && st.size > 0) {
@@ -1234,13 +1234,14 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname.startsWith('/vault/')) {
       const abs = inVault(decoded.slice(7));
       const rel = path.relative(VAULT, abs).split(path.sep);
-      const fromCanvas = rel[0]?.toLowerCase() === 'canvas' || rel.slice(0, 3).join('/').toLowerCase() === '.obsidian/graphite/canvas';
+      const fromCanvas = rel[0]?.toLowerCase() === 'canvas' || rel.slice(0, 3).join('/').toLowerCase() === '.obsidian/graphite/canvas' || rel.some(p=>p.toLowerCase()==='canvas html');
       if (fromCanvas && /\.(html?|xhtml|xml|svg|js|mjs)$/i.test(abs)) {
         // Downloaded course materials are third-party documents, served outside the app's execution context.
         res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'");
         res.setHeader('X-Content-Type-Options', 'nosniff');
       }
-      return serveFile(res, abs, req);
+      // Course HTML can declare its own encoding (including older Chinese handouts).
+      return serveFile(res, abs, req, fromCanvas && /\.html?$/i.test(abs) ? 'text/html' : undefined);
     }
     const p = decoded === '/' ? '/index.html' : decoded;
     const abs = path.resolve(PUBLIC, '.' + p);

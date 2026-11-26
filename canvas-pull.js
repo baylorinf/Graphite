@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { safeName, courseFolder, verifiedSubdirectory, publish, storeDir, defaultFolder } = require('./canvas-api');
+const { playerUrl } = require('./canvas-media');
 const fsp = fs.promises;
 
 async function fingerprint(base, relative) {
@@ -53,7 +54,20 @@ async function saveNote(base, folder, name, item, text, locals, due, previous, w
   // A record of the school's page, not a knowledge note: kept off the graph and out of "related notes".
   const lines = ['---', 'graph: hide', '---', '# ' + escapeText(item.title), ''];
   if (due) lines.push('截止时间：' + escapeText(due), '');
-  if (text) lines.push(escapeText(text), '');
+  if (item.parts?.length) {
+    const body=item.parts.map(p=>{
+      if(p.type!=='math')return escapeText(p.text);
+      const tex=String(p.tex || '').replace(/\r?\n/g,' ');
+      if(/(?<!\\)\$/.test(tex))return escapeText(tex);
+      return p.display ? '\n\n$$\n'+tex+'\n$$\n\n' : '$'+tex+'$';
+    }).join('');
+    lines.push(body,'');
+  } else if (text) lines.push(escapeText(text), '');
+  for(const media of item.videos || (item.mediaUrl ? [{title:'在线观看课程视频',url:item.mediaUrl}] : [])){
+    const url=playerUrl(media.url);
+    if(url)lines.push('- ['+escapeText(media.title)+']('+url+')');
+  }
+  if(item.videos?.length || item.mediaUrl)lines.push('');
   const attachments = item.attachments || [];
   if (attachments.length) {
     lines.push('## 附件', '');
@@ -112,6 +126,12 @@ async function pullMaterials({ vault, courses, download, previous={}, previousNo
       if (!/^\d+$/.test(String(a.id))) continue;
       notes.push({ item:a, text:a.description, assignment:true, name:safeName(a.title,'作业')+' ('+a.id+').md' });
     }
+    const videos=new Map();
+    for(const item of [...(course.modules || []).flatMap(m=>m.items || []),...course.files || [],...course.assignments || []]){
+      const url=!item.locked && playerUrl(item.mediaUrl);
+      if(url && !videos.has(url))videos.set(url,{title:item.title || item.name || '课程视频',url});
+    }
+    if(videos.size) notes.push({item:{title:'课程视频',videos:[...videos.values()]},key:'videos',name:'课程视频.md'});
     const files = [...new Map((course.files || []).map(f=>[String(f.id),f])).values()];
     return {course,notes,files};
   });
@@ -174,7 +194,11 @@ async function pullMaterials({ vault, courses, download, previous={}, previousNo
       }
       done++;
     }
-    if (usedLocal) result.warnings.push(course.name+' · '+usedLocal+' 份附件已保留本地副本，暂时无法确认校方最新版。');
+    if (usedLocal) {
+      const message=course.name+' · '+usedLocal+' 份附件已保留本地副本，暂时无法确认校方最新版。';
+      (result.retainedCopies ||= []).push({courseId:cid,course:course.name,count:usedLocal,message});
+      result.warnings.push(message);
+    }
     // Into the course folder: links in the notes point to the copies there.
     if (place && locals.size) {
       try { const shown = await place(course, cache, [...locals.keys()]); for (const [id, p] of shown) if (p) locals.set(id, p); }
@@ -184,7 +208,7 @@ async function pullMaterials({ vault, courses, download, previous={}, previousNo
       onProgress({done,total,name:course.name+' · '+n.name});
       try {
         const dir = n.assignment ? await verifiedSubdirectory(notesHere,'作业 Homework') : notesHere;
-        const key=cid+'/'+(n.assignment?n.item.id:'syllabus');
+        const key=cid+'/'+(n.assignment?n.item.id:n.key || 'syllabus');
         const saved = await saveNote(base,dir,n.name,n.item,n.text,locals,deadline(n.item),noteCache[key],noteWriter);
         noteCache[key]={path:saved.path,digest:saved.digest,owned:saved.owned};
         count('notes',saved.unchanged);

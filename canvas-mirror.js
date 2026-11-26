@@ -111,7 +111,10 @@ async function mirrorToCourses({ vault, courses, cache = {}, links = {}, mirrore
     // No folder chosen: one named after the course (Canvas never gets a folder of its own).
     const folder = links[cid] || defaultFolder(course);
     // A file is filed once; an older record without a place ('duplicate', 1.1.50) is looked at again.
-    const fresh = (course.files || []).filter(f => cache[cid + '/' + f.id]?.path && (!done[cid + '/' + f.id] || done[cid + '/' + f.id] === 'duplicate'));
+    const fresh = (course.files || []).filter(f => {
+      const key=cid+'/'+f.id, src=cache[key]?.path;
+      return src && (!done[key] || done[key]==='duplicate' || (done[key]===src && /\.html?$/i.test(src)));
+    });
     if (folder.includes('..') || path.isAbsolute(folder)) continue;
     const courseDir = path.join(base, folder);
     if (path.relative(base, courseDir).startsWith('..')) continue;
@@ -134,14 +137,17 @@ async function mirrorToCourses({ vault, courses, cache = {}, links = {}, mirrore
       try {
         const st = await fsp.stat(src);
         const name = path.basename(src), office = OFFICE.test(name);
-        // Web pages and scripts from the school stay in the store (served sandboxed), never among the notes.
-        if (ACTIVE.test(name)) { done[key] = cache[key].path; continue; }
-        const sub = subfolderFor(name);
-        const { digest, dup, match } = await sameBytes(src, st.size);
+        // Course HTML has its own folder and document-only viewer. Other active formats stay in the store.
+        const html=/\.html?$/i.test(name);
+        if (ACTIVE.test(name) && !html) { done[key] = cache[key].path; continue; }
+        const sub = html ? 'Canvas HTML' : subfolderFor(name);
+        const { digest, dup, match } = html ? {digest:await sha(src)} : await sameBytes(src, st.size);
         // Already in the course folder: remember that copy, so notes link to it.
         if (dup || (office && stems.has(stemOf(name)))) { done[key] = rel(base, match || stems.get(stemOf(name))); report.duplicates++; continue; }
         const dir = path.join(courseDir, sub);
         await fsp.mkdir(dir, { recursive: true });
+        if(html && path.relative(await fsp.realpath(base),await fsp.realpath(dir))!==path.relative(base,dir))
+          throw new Error('课程网页文件夹已移至其他位置。');
         let target;
         if (office && officeToPdf) {
           try { target = await officeToPdf(src, path.join(dir, name.replace(/\.[^.]+$/, '.pdf')), { asNew: true }); }
@@ -149,7 +155,12 @@ async function mirrorToCourses({ vault, courses, cache = {}, links = {}, mirrore
         }
         if (!target) {
           const tmp = path.join(dir, '.canvas-part-' + randomUUID());
-          try { await fsp.copyFile(src, tmp, fs.constants.COPYFILE_EXCL); target = (await publish(tmp, dir, name, digest, st.size)).target; }
+          try {
+            await fsp.copyFile(src, tmp, fs.constants.COPYFILE_EXCL);
+            const saved=await publish(tmp,dir,name,digest,st.size);
+            target=saved.target;
+            if(html && saved.unchanged){done[key]=rel(base,target);report.duplicates++;continue;}
+          }
           finally { await fsp.unlink(tmp).catch(() => {}); }
         }
         stems.set(stemOf(path.basename(target)), target);

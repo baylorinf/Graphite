@@ -7,6 +7,7 @@ const SITE = 'https://oc.sjtu.edu.cn';
 const { readSchoolPage, readCourses, verifyWebSubmission } = require('./canvas-web');
 const { feedUrl } = require('../canvas-calendar');
 const { courseFolder } = require('../canvas-api');
+const { playerUrl } = require('../canvas-media');
 const { submitThroughSchool } = require('./canvas-web-submit');
 
 function schoolUrl(raw) {
@@ -21,14 +22,14 @@ function schoolUrl(raw) {
 function studyFilename(raw) {
   let name = path.win32.basename(String(raw)).replace(/[\x00-\x1f\x7f<>:"/\\|?*]/g, '_').replace(/^[ .]+|[ .]+$/g, '');
   const ext = path.extname(name);
-  if (!ext || !/^\.(pdf|docx?|pptx?|xlsx?|od[tpfs]|rtf|txt|md|csv|tsv|tex|bib|jpe?g|png|gif|webp|zip|7z|rar|tar|gz|ipynb|mp[34]|wav|webm|m4[av]|c|cpp|cc|cxx|h|hpp|java|py|go|rs|ts|js|css|sql|json|ya?ml|r|m|mat|dat|sav|s|asm|v|vhd|step|stp)$/i.test(ext)) return null;
+  if (!ext || !/^\.(html?|pdf|docx?|pptx?|xlsx?|od[tpfs]|rtf|txt|md|csv|tsv|tex|bib|jpe?g|png|gif|webp|zip|7z|rar|tar|gz|ipynb|mp[34]|wav|webm|m4[av]|og[agv]|ogg|mov|flac|aac|opus|c|cpp|cc|cxx|h|hpp|java|py|go|rs|ts|js|css|sql|json|ya?ml|r|m|mat|dat|sav|s|asm|v|vhd|step|stp)$/i.test(ext)) return null;
   if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)) name = '_' + name;
   return name.slice(0, -ext.length).slice(0, 150) + ext;
 }
 
 // A course file from a sync goes to the hidden store (.obsidian/graphite/canvas/<Course (id)>/: Graphite files it
 // into the course folder); a file the student downloads in the Canvas window goes to Downloads/ in the vault.
-const partsFor = folder => folder === 'Downloads' ? ['Downloads'] : ['.obsidian', 'graphite', 'canvas', folder];
+const partsFor = folder => folder === 'Downloads' ? ['Downloads'] : folder==='Downloads/Canvas HTML' ? ['Downloads','Canvas HTML'] : ['.obsidian', 'graphite', 'canvas', folder];
 function downloadDir(vault, folder = 'Downloads') {
   let p = fs.realpathSync(vault);
   for (const part of partsFor(folder)) {
@@ -103,7 +104,8 @@ function createCanvasDesktop({ app, BrowserWindow, session, safeStorage, vault }
       return;
     }
     let tmp;
-    try { tmp = path.join(downloadDir(vault,transfer?.folder), '.' + randomUUID() + '.part'); item.setSavePath(tmp); }
+    const folder=transfer?.folder || (/\.html?$/i.test(name) ? 'Downloads/Canvas HTML' : 'Downloads');
+    try { tmp = path.join(downloadDir(vault,folder), '.' + randomUUID() + '.part'); item.setSavePath(tmp); }
     catch { e.preventDefault(); transfer?.reject(new Error('无法创建课程文件夹。')); portal?.setTitle('Graphite · 无法写入 Downloads'); return; }
     if(transfer)transfer.item=item;
     downloads.add(item);
@@ -115,7 +117,7 @@ function createCanvasDesktop({ app, BrowserWindow, session, safeStorage, vault }
     item.once('done', async (_event, state) => {
       try {
         if (state === 'completed') {
-          const result=await publishDownload(vault, tmp, name, transfer?.folder);
+          const result=await publishDownload(vault, tmp, name, folder);
           lastDownload = typeof result === 'string' ? result : result.path;
           transfer?.resolve(typeof result === 'string' ? {path:result,unchanged:false} : result);
           if (portal && !portal.isDestroyed()) portal.setTitle('Graphite · 已保存 ' + lastDownload);
@@ -155,16 +157,50 @@ function createCanvasDesktop({ app, BrowserWindow, session, safeStorage, vault }
   const isolated=(w,code)=>w.webContents.executeJavaScriptInIsolatedWorld(1004,[{code}]);
   async function loadPage(w,raw,fresh=false,{quick=false,reader=false}={}) {
     if(!schoolUrl(raw) || new URL(raw).origin!==SITE)throw new Error('无效的校方页面。');
+    const material=/^\/courses\/\d+\/(?:modules\/items|assignments|files)\/\d+\/?$/.test(new URL(raw).pathname);
+    const moduleLink=/^\/courses\/\d+\/modules\/items\/\d+\/?$/.test(new URL(raw).pathname);
+    let destination;
+    const intercept=(event,legacyUrl,_sameDocument,isMainFrame)=>{
+      if(!material || (event.isMainFrame ?? isMainFrame)!==true)return;
+      let next;
+      try{next=new URL(event.url || legacyUrl);}catch{return;}
+      const media=playerUrl(next.href);
+      if(media)destination={mediaRedirect:media,pageUrl:raw};
+      else if(moduleLink && next.protocol==='https:' && next.origin!==SITE && next.hostname!=='jaccount.sjtu.edu.cn')
+        destination={externalMaterial:true,pageUrl:raw};
+      if(destination)event.preventDefault();
+    };
+    w.webContents.on('will-redirect',intercept);
+    w.webContents.on('will-navigate',intercept);
+    try {
+      const page=await loadCanvasPage(w,raw,fresh,quick,reader,()=>destination);
+      return destination || page;
+    } catch(e) {
+      // A main-frame redirect can cancel Chromium's original load before the final URL commits.
+      if(destination)return destination;
+      const media=material && playerUrl(e.url);
+      if(media && (e.code==='ERR_ABORTED' || e.errno===-3))return {mediaRedirect:media,pageUrl:raw};
+      throw e;
+    } finally {
+      w.webContents.removeListener('will-redirect',intercept);
+      w.webContents.removeListener('will-navigate',intercept);
+    }
+  }
+  async function loadCanvasPage(w,raw,fresh,quick,reader,pendingPlayer) {
     let timer;
     try { await Promise.race([w.loadURL(raw,fresh?{extraHeaders:'Cache-Control: no-cache\nPragma: no-cache'}:undefined),new Promise((_,reject)=>{timer=setTimeout(()=>{if(!w.isDestroyed())w.webContents.stop();reject(new Error('学校页面加载超时。'));},30000);})]); }
     finally {clearTimeout(timer);}
     const target = new URL(w.webContents.getURL());
+    if(pendingPlayer())return null;
+    if(/^\/courses\/\d+\/(?:modules\/items|assignments|files)\/\d+\/?$/.test(new URL(raw).pathname) && playerUrl(target.href))
+      return {mediaRedirect:playerUrl(target.href),pageUrl:raw};
     if(target.origin!==SITE || /^\/login(?:\/|$)/.test(target.pathname))return {login:true};
     // A file page is server-rendered: one read is enough, without waiting for four unchanged samples.
     if(quick){ await wait(120); return isolated(w,'('+readSchoolPage.toString()+')()'); }
     let page, previous='', stable=0;
     for(let i=0;i<16;i++){
       await wait(250);
+      if(pendingPlayer())break;
       page=await isolated(w,'('+readSchoolPage.toString()+')('+Boolean(reader)+')');
       if(page.login || page.denied || page.notFound)break;
       const signature=(page.links?.length||0)+'/'+(page.enrollments?.length||0)+'/'+(page.tabs?.length||0);
@@ -179,12 +215,25 @@ function createCanvasDesktop({ app, BrowserWindow, session, safeStorage, vault }
   }
   // Load one course file's page and save its download into the vault (one window, one transfer at a time).
   async function downloadFile(w,course,file){
+    async function savePlayer(media) {
+      const folder=courseFolder(course), name=studyFilename((file.name || '课程视频 '+file.id)+' · 视频链接.md');
+      const tmp=path.join(downloadDir(vault,folder), '.'+randomUUID()+'.part');
+      try {
+        await fsp.writeFile(tmp,'[在线观看课程视频]('+media+')\n',{flag:'wx',mode:0o600});
+        const saved=await publishDownload(vault,tmp,name,folder);
+        return {...(typeof saved==='string'?{path:saved,unchanged:false}:saved),mediaUrl:media};
+      } finally {await fsp.rm(tmp,{force:true});}
+    }
+    if(playerUrl(file.mediaUrl))return savePlayer(playerUrl(file.mediaUrl));
     let page=await loadPage(w,SITE+'/courses/'+course.id+'/files/'+file.id,false,{quick:true});
+    if(playerUrl(page.mediaRedirect))return savePlayer(playerUrl(page.mediaRedirect));
     if(page.login || !page.logged)throw Object.assign(new Error('学校登录已过期，请重新登录。'),{status:401});
     // A theme that fills the link in later still gets the careful read.
     if(!page.download)page=await loadPage(w,SITE+'/courses/'+course.id+'/files/'+file.id);
+    if(playerUrl(page.mediaRedirect))return savePlayer(playerUrl(page.mediaRedirect));
     if(page.login || !page.logged)throw Object.assign(new Error('学校登录已过期，请重新登录。'),{status:401});
     const url=schoolUrl(page.download);
+    if(!url && playerUrl(page.playerCandidate))return savePlayer(playerUrl(page.playerCandidate));
     if(!url || url.origin!==SITE || !url.pathname.endsWith('/files/'+file.id+'/download'))throw new Error('学校页面没有提供下载链接，可在原站查看。');
     const folder=courseFolder(course);
     let t;
@@ -260,6 +309,7 @@ function createCanvasDesktop({ app, BrowserWindow, session, safeStorage, vault }
     readWeb:(url, expected = {})=>withWorker(async w=>{
       const page = await loadPage(w,url,false,{reader:true});
       const fault = (status, text) => Object.assign(new Error(text), {status});
+      if(page.mediaRedirect)throw fault(422,'此资料为在线视频，请在课程播放器中查看。');
       if (page.login) throw fault(401, '学校登录已过期，请重新登录。');
       if (page.denied) throw fault(403, '学校未开放此页面。');
       if (page.notFound) throw fault(404, '此内容已移除或尚未开放。');
