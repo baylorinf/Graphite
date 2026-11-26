@@ -23,6 +23,15 @@ const baseline = {user:'Student A',portalSyncEnabled:true,webVerified:true,webSe
 async function main() {
   const temp=process.env.GRAPHITE_TEST_ISOLATED, vault=path.join(temp,'vault'), hold=path.join(temp,'hold.js');
   await fs.mkdir(vault); await fs.writeFile(path.join(vault,'Welcome.md'),'# Welcome'); await fs.writeFile(hold,'new Promise(()=>{})');
+  const handout='Geometry/Canvas HTML/Week 1.htm';
+  const pluginDir=path.join(vault,'.obsidian','plugins','claude-quizzes');
+  await fs.mkdir(pluginDir,{recursive:true});
+  await fs.writeFile(path.join(pluginDir,'manifest.json'),JSON.stringify({id:'claude-quizzes',version:'1.2.2',name:'Previous study pages'}));
+  await fs.writeFile(path.join(pluginDir,'main.js'),'// prior version fixture');
+  await fs.writeFile(path.join(vault,'.obsidian','community-plugins.json'),'["claude-quizzes"]');
+  await fs.mkdir(path.dirname(path.join(vault,handout)),{recursive:true});
+  await fs.writeFile(path.join(vault,handout),'<meta charset=utf-8><h1>Offline handout</h1><table><tr><td>第一周</td></tr></table>');
+  const player='https://vshare.sjtu.edu.cn/play/12345678123440008123123456789abc', played=[];
   let mode='live', release, started, syncStarted, syncFinished, visits=[];
   function holdNextRead() {
     mode='hold';
@@ -33,7 +42,7 @@ async function main() {
   }
   function service(data) {
     return createCanvasService({vault,autoPullMs:0,migrate:false,storage:{load:async()=>structuredClone(data),save:async()=>{}},
-      desktop:{openWebLogin:async()=>{},syncWeb:async()=>{
+      desktop:{openPortal:async url=>played.push(url),openWebLogin:async()=>{},syncWeb:async()=>{
         await new Promise(resolve=>{syncFinished=resolve;syncStarted();});
         return {user:data.user,snapshot:structuredClone(data.snapshot),syncedAt:new Date().toISOString()};
       },readWeb:async url=>{
@@ -46,6 +55,7 @@ async function main() {
         if(mode==='denied') throw Object.assign(new Error('Resource is unavailable'),{status:403});
         if(mode==='expired') throw Object.assign(new Error('Login required'),{status:401});
         if(url!==canonical) throw Object.assign(new Error('Not an assignment detail page'),{status:422});
+        if(mode==='rich')return {title:'Geometry exercise',html:'<p>Evaluate <math><mfrac><mi>x</mi><mi>y</mi></mfrac></math> here.</p><p>Second paragraph.</p><img class="equation_image" data-equation-content="z^2" alt="LaTeX: z^2"><math display="block"><semantics><mrow/><annotation encoding="application/x-tex">'+Array(100).fill('x').join('+')+'</annotation></semantics></math><a href="'+player+'">Recording</a>'};
         return {title:'Weekly task',html:'<p>'+liveText+'</p><a href="/courses/12/files/76">Live sheet.pdf</a>'};
       }}});
   }
@@ -68,7 +78,7 @@ async function main() {
     await p.waitForFunction(()=>window.app?.commands);
     await p.evaluate(()=>window.app.commands.executeCommandById('sjtu-canvas'));
     const view=p.locator('#canvas-view'), panel=view.locator('[data-cv-reader]');
-    const open=title=>view.locator('.cv-agenda').getByText(title,{exact:true}).click();
+    const open=title=>view.locator('.cv-agenda').getByRole('link',{name:title,exact:true}).click();
     const back=()=>panel.locator('[data-cv="reader-back"]').click();
     const seen=text=>panel.getByText(text).first().waitFor();
     const focus=()=>p.evaluate(()=>window.dispatchEvent(new Event('focus')));
@@ -134,6 +144,45 @@ async function main() {
     release();assert.equal(await view.getByText(storedText).count(),0);
     assert.deepEqual(exceptions,[]);
     console.log('PASS an account switch clears the selected item, even with a request still pending');
+
+    mode='rich';
+    const decorated='Weekly sheet [Term-(2026-2027-1)-GEO120-03-Geometry (Honors)]';
+    current=service({...baseline,snapshot:{...snapshot,courses:[{...snapshot.courses[0],name:'Geometry (Honors)',assignments:[{...assignment,mediaUrl:player}]}]},
+      calendar:{events:[{...feed,title:decorated},event]}});
+    const nextStatus=p.waitForResponse(r=>new URL(r.url()).pathname==='/api/canvas/status');
+    await focus();await nextStatus;
+    const agendaLink=view.locator('.cv-agenda a').filter({hasText:'Weekly sheet'});await agendaLink.waitFor();
+    assert.equal(await agendaLink.getAttribute('title'),decorated);
+    await open(decorated);
+    const fraction=panel.locator('.cv-reader-text mfrac');await fraction.waitFor({state:'attached'});
+    assert.equal(await panel.locator('.cv-reader-text mfrac').count(),1);
+    for(const width of [420,1120]){
+      await view.evaluate((el,width)=>{Object.assign(el.style,{position:'fixed',inset:'0 auto auto 0',width:width+'px',height:'700px'});},width);
+      const sizes=await panel.evaluate(el=>{
+        const f=el.querySelector('mfrac'), r=f.children[0].getBoundingClientRect(), s=f.children[1].getBoundingClientRect();
+        const b=el.querySelector('.cv-math-block'),body=el.querySelector('.cv-reader-text'),outer=el.closest('#canvas-view');
+        return {numerator:r.y,denominator:s.y,glyph:r.width,formula:b.scrollWidth,area:b.clientWidth,body:body.scrollWidth,bodyArea:body.clientWidth,outer:outer.scrollWidth,pane:outer.clientWidth};
+      });
+      assert(sizes.glyph>0 && sizes.numerator<sizes.denominator,JSON.stringify(sizes));
+      assert(sizes.formula>sizes.area && sizes.body<=sizes.bodyArea+2 && sizes.outer<=sizes.pane+2,JSON.stringify(sizes));
+    }
+    const play=panel.locator('[data-cv="play-media"]');await play.click();await p.waitForFunction(()=>!document.querySelector('[data-cv="play-media"]')?.disabled);
+    assert.deepEqual(played,[player]);
+    await view.evaluate(el=>el.removeAttribute('style'));
+    await p.route(/^https?:\/\/(?!127\.0\.0\.1[:/]|localhost[:/])/,route=>route.abort());
+    for(const folder of ['Geometry','Geometry/Canvas HTML']){
+      const node=p.locator('#tree .folder').filter({has:p.locator('.name')}).and(p.locator('[data-path="'+folder+'"]'));
+      if((await node.getAttribute('class')).includes('collapsed'))await node.click();
+    }
+    await p.locator('#tree .file[data-path="'+handout+'"]').click();
+    const frame=p.locator('#file-view iframe');await frame.waitFor();
+    assert.equal(await frame.getAttribute('sandbox'),'');
+    assert.equal(JSON.parse(await fs.readFile(path.join(pluginDir,'manifest.json'),'utf8')).version,'1.2.3');
+    assert.deepEqual(await p.evaluate(()=>[window.moStudy.handles('Geometry/Canvas HTML/Week 1.htm'),window.moStudy.handles('Study page.html')]),[false,true]);
+    await frame.contentFrame().getByRole('heading',{name:'Offline handout'}).waitFor();
+    await frame.contentFrame().getByRole('cell',{name:'第一周'}).waitFor();
+    assert.deepEqual(exceptions,[]);
+    console.log('PASS math layout in two pane widths, compact agenda titles, integrated video action and offline course HTML tab');
   } finally {if(release)release();await app.close();}
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

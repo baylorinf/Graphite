@@ -1,3 +1,4 @@
+import katex from '/lib/katex/katex.mjs';
 import { getLang } from '/i18n.js';
 import { canvasText } from '/canvas-strings.js';
 import { createSubmissionDialog, supportedTypes, answersDraft, evidenceOf, explicitEvidence, verdict } from '/canvas-submit.js';
@@ -35,6 +36,68 @@ function formatTime(value, allDay = false) {
   });
   return formatter.format(date);
 }
+// Labels for the online player action (the shared strings file has none).
+const MEDIA_TEXT = {
+  en: { play: 'Play online', playFor: 'Play online: {title}', opened: 'Opened in the online player', saveLink: 'Save video link' },
+  zh: { play: '在线播放', playFor: '在线播放：{title}', opened: '已在在线播放器中打开', saveLink: '保存视频链接' },
+};
+const mediaText = key => (String(getLang()).toLowerCase().startsWith('zh') ? MEDIA_TEXT.zh : MEDIA_TEXT.en)[key];
+
+// The reader uses native MathML so fractions and scripts keep their structure for assistive readers.
+const KATEX_OPTIONS = { throwOnError: true, trust: false, strict: 'ignore', maxSize: 10, maxExpand: 200, output: 'mathml' };
+function mathElement(tex, display) {
+  const tag = display ? 'div' : 'span', cls = display ? 'cv-math cv-math-block' : 'cv-math';
+  if (typeof tex !== 'string') return '';
+  if (tex.length <= 12000) {
+    try {
+      const html=katex.renderToString(tex, { ...KATEX_OPTIONS, displayMode: display });
+      return '<'+tag+' class="'+cls+'">'+html+'</'+tag+'>';
+    } catch { /* Keep unrecognised notation readable. */ }
+  }
+  return '<'+tag+' class="'+cls+' cv-math-raw">'+esc(tex)+'</'+tag+'>';
+}
+// Escaped text with its own line breaks (the container keeps them), formulas in place.
+function richText(text, parts) {
+  const list = Array.isArray(parts) && parts.length && parts.every(p => p && (p.type === 'math' || p.type === 'text')) ? parts : null;
+  if (!list) return esc(text);
+  return list.map((p, i) => {
+    if (p.type === 'math') return mathElement(p.tex, p.display);
+    let t = p.text;
+    // A display formula is its own block: drop the single line break that only separated it from the text.
+    if (list[i - 1]?.display) t = t.replace(/^[ \t]*\r?\n/, '');
+    if (list[i + 1]?.display) t = t.replace(/\r?\n[ \t]*$/, '');
+    return esc(t);
+  }).join('');
+}
+
+// Agenda titles from calendar feeds often end in "[course]". That tail is hidden only when it repeats the row's own
+// course: its full name or code, or a catalog code ("BIO 101") that starts the course's name/code and no other course's.
+const courseKey = value => String(value ?? '').normalize('NFKC').toLowerCase()
+  .replace(/(\p{L})(\p{N})/gu, '$1 $2').replace(/(\p{N})(\p{L})/gu, '$1 $2')
+  .replace(/[\s\p{Pd}_.:·,/|]+/gu, ' ').trim();
+const CATALOG_CODE = /^\p{L}{2,8}[\s\-_.]*\p{N}{2,5}\p{L}{0,2}$/u;
+function courseDecoration(title, item, courses) {
+  const m = String(title ?? '').match(/^([\s\S]*\S)\s*[\[【]([^\[\]【】]{1,180})[\]】]\s*$/u);
+  if (!m || item.courseId == null) return null;
+  const course = courses.find(c => String(c.id) === String(item.courseId));
+  const keysOf = c => [c?.name, c?.code, c?.courseCode].filter(Boolean).map(courseKey).filter(Boolean);
+  const own = [...keysOf(course), ...(course ? [] : [courseKey(item.course)].filter(Boolean))];
+  const deco = courseKey(m[2]);
+  if (!deco || !own.length) return null;
+  const startsWith = key => key === deco || key.startsWith(deco + ' ');
+  let duplicate = own.includes(deco);
+  // Some feeds include the term, section code and course name inside the same brackets.
+  if(!duplicate)duplicate=own.some(name=>{
+    if(!deco.endsWith(' '+name))return false;
+    const prefix=deco.slice(0,-name.length).trim();
+    return /\b\d{4}\b/.test(prefix) && /\b[a-z]{2,10} \d{2,6}\b/i.test(prefix);
+  });
+  if (!duplicate && CATALOG_CODE.test(m[2].trim()) && own.some(startsWith)) {
+    duplicate = !courses.some(c => String(c.id) !== String(item.courseId) && keysOf(c).some(startsWith));
+  }
+  return duplicate ? { base: m[1], tail: String(title).slice(m[1].length) } : null;
+}
+
 function fileSize(bytes) {
   if (bytes == null || !Number.isFinite(Number(bytes)) || bytes < 0) return '';
   const unit = bytes < 1024 ? 'byte' : bytes < 1024 ** 2 ? 'kilobyte' : 'megabyte';
@@ -202,15 +265,20 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
   }
   function pullReport() {
     if (!lastPull) return '';
-    const counts = [label('saved') + ' ' + lastPull.saved, label('unchanged') + ' ' + lastPull.unchanged];
+    const detail = lastPull.notes && lastPull.files ? [label('files') + ' ' + lastPull.files.saved, label('pullNotes') + ' ' + lastPull.notes.saved].join(' / ') : '';
+    const counts = [label('saved') + ' ' + lastPull.saved + (detail ? ' (' + detail + ')' : ''), label('unchanged') + ' ' + lastPull.unchanged];
     if (lastPull.skipped) counts.push(label('skipped') + ' ' + lastPull.skipped);
     if (lastPull.failed?.length) counts.push(label('failed') + ' ' + lastPull.failed.length);
-    const issues = [...(lastPull.warnings || []), ...(lastPull.failed || []).map(f => {
+    const retained=new Set((lastPull.retainedCopies || []).map(entry=>entry.message));
+    const warningsOnly=(lastPull.warnings || []).filter(w=>{
+      if (/ · \d+ 份附件已保留本地副本，暂时无法确认校方最新版。$/.test(w)) retained.add(w);
+      return !retained.has(w);
+    });
+    const issues = [...warningsOnly, ...(lastPull.failed || []).map(f => {
       const course = state.snapshot?.courses?.find(c => String(c.id) === String(f.courseId));
       return [course?.name, f.name, f.error].filter(Boolean).join(' · ');
     })];
-    const detail = lastPull.notes && lastPull.files ? [label('files') + ' ' + lastPull.files.saved, label('pullNotes') + ' ' + lastPull.notes.saved].join(' / ') : '';
-    return `<div class="cv-pull-result" role="status" data-pull-result><span class="cv-meta">${esc([lastPull.path || label('title'), ...counts].join(' · '))}${detail ? ` (${esc(detail)})` : ''}</span>${warnings(issues)}</div>`;
+    return '<div class="cv-pull-result" role="status" data-pull-result><span class="cv-meta">'+esc([lastPull.path || label('title'), ...counts].join(' · '))+'</span>'+[...retained].map(w=>'<p class="cv-meta">'+esc(w)+'</p>').join('')+warnings(issues)+'</div>';
   }
   function pullProgress(progress) {
     return [label('pulling'), progress?.total ? progress.done + '/' + progress.total : '', progress?.name].filter(Boolean).join(' · ');
@@ -229,9 +297,10 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
   function row(title, url, meta, action = '') {
     return `<li class="cv-row"><div class="cv-row-text"><div class="cv-title">${link(title, url)}</div>${meta ? `<div class="cv-meta">${esc(meta)}</div>` : ''}</div>${action}</li>`;
   }
-  function instructions(text, attachments = []) {
-    const files = attachments.filter(f => f.name && schoolLink(f.url));
-    return (text ? `<p class="cv-instructions">${esc(text)}</p>` : !files.length ? `<p class="cv-meta">${esc(label('noRequirements'))}</p>` : '') +
+  function instructions(text, attachments = [], parts = null) {
+    const files = (Array.isArray(attachments) ? attachments : []).filter(f => f && f.name && schoolLink(f.url));
+    const rich = Array.isArray(parts) && parts.length ? parts : null;
+    return (text || rich ? `<div class="cv-instructions">${richText(text, rich)}</div>` : !files.length ? `<p class="cv-meta">${esc(label('noRequirements'))}</p>` : '') +
       (files.length ? `<ul class="cv-attachment-list">${files.map(f => `<li>${link(f.name, f.url)}</li>`).join('')}</ul>` : '');
   }
   function canOpenSubmission(item) {
@@ -242,15 +311,53 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     const n = Math.round((d - start) / 86400000);
     return `<span class="cv-due${n <= 1 ? ' cv-due-soon' : n <= 3 ? ' cv-due-near' : ''}">${esc(n <= 0 ? label('today') : n === 1 ? label('tomorrow') : label('inDays').replace('{n}', n))}</span>`;
   }
+  // The online player for a module item, assignment or file: only for an unlocked item of the connected account.
+  function mediaAllowed(item) {
+    return !!(item && item.mediaUrl && item.id != null && state?.connected && !state.authError && !privateBlocked() && !lockedItem(item));
+  }
+  function mediaButton(courseId, kind, item) {
+    if (!mediaAllowed(item)) return '';
+    const name = item.title || item.name || '';
+    return button('play-media', mediaText('play'), '', `data-course="${esc(courseId)}" data-kind="${kind}" data-id="${esc(item.id)}" aria-label="${esc(name ? mediaText('playFor').replace('{title}', name) : mediaText('play'))}"`);
+  }
+  // Looked up again by identity when clicked (the list may have changed since it was drawn).
+  function mediaTarget(courseId, kind, id) {
+    const course = state?.snapshot?.courses?.find(c => String(c.id) === String(courseId));
+    const same = x => x && String(x.id) === String(id);
+    if (kind === 'file') return course?.files?.find(same) || null;
+    if (kind === 'module') {
+      for (const m of course?.modules || []) {
+        if (lockedItem(m)) continue;
+        const child = (m.items || []).find(same);
+        if (child) return child;
+      }
+      return null;
+    }
+    if (kind === 'assignment') {
+      const a = course?.assignments?.find(same) || null;
+      if (a && assignmentBlocked(courseId, a)) return null;
+      if (a?.mediaUrl) return a;
+      const r = reader;
+      if (r && !r.denied && r.assignment && String(r.assignment.courseId) === String(courseId) && String(r.assignment.id) === String(id) && r.data?.mediaUrl && !lockedItem(r.data))
+        return { id: r.assignment.id, mediaUrl: r.data.mediaUrl, title: r.data.title };
+    }
+    return null;
+  }
   function agenda() {
     const entries = upcoming(state);
+    const courses = state.snapshot?.courses || [];
     agendaRows = entries.slice(0, dateLimit);
     return `<section class="cv-block cv-agenda"><h2>${esc(label('upcoming'))}</h2>${entries.length
       ? `<ul class="cv-list">${agendaRows.map((item, index) => {
         const a = item.assignmentId != null ? findAssignment(item.courseId, item.assignmentId) : null;
         const quick = a && !assignmentBlocked(item.courseId, a) && canOpenSubmission(a) ? button('quick-submit', label('submitTask'), 'mod-cta cv-quick', `data-course="${esc(item.courseId)}" data-assignment="${esc(item.assignmentId)}"`) : '';
         // Every row opens in the reader (links stay links; a row with only a title and a time still opens).
-        const title = `<a href="${esc(schoolLink(item.url) || '#')}" data-cv-item="${index}">${esc(item.title || formatTime(item.date, item.allDay))}</a>`;
+        // A trailing "[course]" that repeats this row's course is hidden from view only; the full title stays for
+        // screen readers, as a tooltip, and in the reader.
+        const full = item.title || formatTime(item.date, item.allDay);
+        const deco = item.title ? courseDecoration(item.title, item, courses) : null;
+        const text = deco ? `${esc(deco.base)}<span class="cv-sr">${esc(deco.tail)}</span>` : esc(full);
+        const title = `<a href="${esc(schoolLink(item.url) || '#')}" data-cv-item="${index}"${deco ? ` title="${esc(full)}"` : ''}>${text}</a>`;
         return `<li class="cv-row">${daysLeft(item)}<div class="cv-row-text"><div class="cv-title">${title}</div><div class="cv-meta">${esc([formatTime(item.date, item.allDay), item.allDay ? label('allDay') : '', item.course].filter(Boolean).join(' · '))}</div></div>${quick}</li>`;
       }).join('')}</ul>${entries.length > dateLimit ? button('more-dates', label('more')) : ''}`
       : `<p class="cv-meta">${esc(label('noDates'))}</p>`}</section>`;
@@ -319,9 +426,14 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     const official = schoolLink(d?.url) || (r.assignment ? schoolLink('/courses/' + encodeURIComponent(r.assignment.courseId) + '/assignments/' + encodeURIComponent(r.assignment.id)) : '') || item.url;
     const canRetry = !r.loading && (r.error || !d || d.local || refreshable(d)) && (item.eventId != null || item.url);
     const note = readerNote(r), source = readerSource(d);
-    const body = !d ? '' : d.text ? `<div class="cv-reader-text">${esc(d.text)}</div>`
+    const parts = d ? d.parts : null;
+    const body = !d ? '' : d.text || parts ? `<div class="cv-reader-text">${richText(d.text, parts)}</div>`
       : `<div class="cv-reader-text"><span class="cv-meta">${esc(label(d.source === 'calendar' ? 'calendarNoBody' : d.source === 'snapshot' && r.assignment ? 'noRequirements' : 'emptyPage'))}</span></div>`;
     const canSave = state.connected && !privateBlocked() && !r.denied && d?.courseId != null;
+    const submit = assignment && canOpenSubmission(assignment) ? button('quick-submit', label(assignment.submitted ? 'resubmit' : 'submitTask'), 'mod-cta', `data-course="${esc(r.assignment.courseId)}" data-assignment="${esc(assignment.id)}"`) : '';
+    // The assignment's online player: from the saved list, else from the page the server returned (same IDs).
+    const mediaUrl = r.assignment && !r.denied && !(found && !assignment) && !lockedItem(d) ? assignment?.mediaUrl || d?.mediaUrl : '';
+    const media = mediaUrl ? mediaButton(r.assignment.courseId, 'assignment', { id: r.assignment.id, mediaUrl, title: d?.title || item.title }) : '';
     return `<section class="cv-block cv-reader" data-cv-reader aria-busy="${!!r.loading}"><div class="cv-reader-bar">${button('reader-back', '← ' + label('back'))}${official ? button('portal-url', label('inWindow'), '', `data-url="${esc(official)}"`) : ''}${canRetry ? button('reader-retry', label('retry')) : ''}</div>
       <h2>${esc(d?.title || item.title || '')}</h2>
       <p class="cv-meta">${esc([course?.name || item.course, when].filter(Boolean).join(' · '))}</p>
@@ -330,7 +442,7 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
       ${note ? `<p class="cv-feedback${r.error && r.error.kind !== 'auth' ? ' cv-error' : ''}" role="status">${esc(note)}</p>` : ''}
       ${body}
       ${files.length ? `<h3>${esc(label('files'))}</h3><ul class="cv-list">${files.map(f => `<li class="cv-row"><div class="cv-row-text"><div class="cv-title">${esc(f.name)}</div></div>${canSave && f.id != null ? button('open-attachment', label('saveOpen'), '', `data-course="${esc(d.courseId)}" data-file="${esc(f.id)}"`) : ''}</li>`).join('')}</ul>` : ''}
-      ${assignment && canOpenSubmission(assignment) ? `<div class="cv-reader-actions">${button('quick-submit', label(assignment.submitted ? 'resubmit' : 'submitTask'), 'mod-cta', `data-course="${esc(r.assignment.courseId)}" data-assignment="${esc(assignment.id)}"`)}</div>` : ''}
+      ${submit || media ? `<div class="cv-reader-actions">${media}${submit}</div>` : ''}
     </section>`;
   }
   // The vault folder this course lives in (its notes, slides, homework). A new folder is made when none fits.
@@ -348,12 +460,13 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
   function resource(item) {
     if (group === 'modules') {
       const children = item.items || [];
-      return `<li class="cv-module"><details data-keep="m-${esc(item.id)}"><summary>${esc(item.title)} <small>${children.length}</small></summary>${children.length ? `<ul class="cv-list">${children.map(child => row(child.title, child.url, '')).join('')}</ul>` : `<span class="cv-meta">${link(item.title, item.url)}</span>`}</details></li>`;
+      const moduleLocked = lockedItem(item);
+      return `<li class="cv-module"><details data-keep="m-${esc(item.id)}"><summary>${esc(item.title)} <small>${children.length}</small></summary>${children.length ? `<ul class="cv-list">${children.map(child => row(child.title, child.url, '', moduleLocked ? '' : mediaButton(selected, 'module', child))).join('')}</ul>` : `<span class="cv-meta">${link(item.title, item.url)}</span>`}</details></li>`;
     }
     if (group === 'files') {
       const saved = receipt?.course === selected && receipt.file === String(item.id);
-      const action = saved ? button('open-file', label('openFile')) :
-        state.connected ? button('download', label('save'), '', `data-file="${esc(item.id)}"`) : '';
+      const action = mediaButton(selected, 'file', item) + (saved ? button('open-file', label('openFile')) :
+        state.connected ? button('download', item.mediaUrl ? mediaText('saveLink') : label('save'), '', `data-file="${esc(item.id)}"`) : '');
       return row(item.name, item.url, [fileSize(item.size), formatTime(item.updatedAt), saved ? receipt.path : ''].filter(Boolean).join(' · '), action);
     }
     let meta = formatTime(item.at || item.startAt, item.allDay);
@@ -362,11 +475,12 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     let action = '';
     if (group === 'assignments') {
       const direct = !canOpenSubmission(item);
-      action = button('submission', label(direct ? 'origTask' : item.submitted ? 'resubmit' : 'submitTask'), '', `data-assignment="${esc(item.id)}"`);
+      action = (assignmentBlocked(selected, item) ? '' : mediaButton(selected, 'assignment', item)) +
+        button('submission', label(direct ? 'origTask' : item.submitted ? 'resubmit' : 'submitTask'), '', `data-assignment="${esc(item.id)}"`);
       if(openDelivery && state.accountKey)action+=button('delivery-check',getLang().startsWith('zh')?'交付检查':'Check delivery','',`data-assignment="${esc(item.id)}"`);
     }
     if (group === 'assignments') {
-      return `<li class="cv-row"><details class="cv-row-text" data-keep="a-${esc(selected)}-${esc(item.id)}"><summary><span class="cv-title">${esc(item.title)}</span><span class="cv-meta">${esc(meta)}</span></summary><div class="cv-details"><h3>${esc(label('assignmentDetails'))}</h3>${assignmentBlocked(selected, item) ? `<p class="cv-meta">${esc(label('readerRestricted'))}</p>` : instructions(item.description, item.attachments)}</div></details>${action}</li>`;
+      return `<li class="cv-row"><details class="cv-row-text" data-keep="a-${esc(selected)}-${esc(item.id)}"><summary><span class="cv-title">${esc(item.title)}</span><span class="cv-meta">${esc(meta)}</span></summary><div class="cv-details"><h3>${esc(label('assignmentDetails'))}</h3>${assignmentBlocked(selected, item) ? `<p class="cv-meta">${esc(label('readerRestricted'))}</p>` : instructions(item.description, item.attachments, item.parts)}</div></details>${action}</li>`;
     }
     return row(item.title, item.url, meta, action);
   }
@@ -383,14 +497,14 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
       ${state.connected && course.files?.length ? `<div class="cv-bulk">${button('download-course', label('courseDownload') + ' (' + course.files.length + ')')}</div>` : ''}
       ${bulkFailures.length ? warnings(bulkFailures) : ''}
       <div class="cv-groups">${GROUPS.filter(key => key === 'requirements' || course[key]?.length || key === group).map(key => `<button type="button" data-group="${key}" aria-pressed="${key === group}">${esc(label(key))}${key === 'requirements' ? '' : ` <small>${course[key]?.length || 0}</small>`}</button>`).join('')}</div>
-      ${group === 'requirements' ? instructions(course.requirements?.text, course.requirements?.attachments) : items.length ? `<ul class="cv-list">${items.slice(0, limit).map(resource).join('')}</ul>${items.length > limit ? button('more', label('more')) : ''}` : `<p class="cv-meta">${esc(label('empty'))}</p>`}</section>`;
+      ${group === 'requirements' ? instructions(course.requirements?.text, course.requirements?.attachments, course.requirements?.parts) : items.length ? `<ul class="cv-list">${items.slice(0, limit).map(resource).join('')}</ul>${items.length > limit ? button('more', label('more')) : ''}` : `<p class="cv-meta">${esc(label('empty'))}</p>`}</section>`;
   }
   function render() {
     if (!visible) return;
     const open = new Set([...root.querySelectorAll('details[data-keep][open]')].map(el => el.dataset.keep));
     const draft = root.querySelector('#cv-feed-input')?.value || '';
     const focus = document.activeElement;
-    const restore = root.contains(focus) && (focus.id || ['cv','group'].some(key => key in focus.dataset)) ? {id:focus.id, action:focus.dataset.cv, group:focus.dataset.group, file:focus.dataset.file} : null;
+    const restore = root.contains(focus) && (focus.id || ['cv','group'].some(key => key in focus.dataset)) ? {id:focus.id, action:focus.dataset.cv, group:focus.dataset.group, file:focus.dataset.file, item:focus.dataset.id, kind:focus.dataset.kind} : null;
     const header = `<header class="cv-head"><div class="cv-head-title"><h1>${esc(label('title'))}</h1>${state?.user ? `<div class="cv-meta">${esc(state.user)}</div>` : ''}</div>${button('portal', label('portal'))}</header>`;
     if (!state) {
       root.innerHTML = `<div class="cv-inner">${header}${feedback()}${failed ? button('refresh', label('retry')) : `<p>${esc(label('loading'))}</p>`}</div>`;
@@ -423,11 +537,24 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     const input = root.querySelector('#cv-feed-input'); if (input && draft) input.value = draft;
     if (restore) {
       const candidates = [...root.querySelectorAll('button,input,select')];
-      const target = candidates.find(el => restore.id ? el.id === restore.id : restore.group ? el.dataset.group === restore.group : el.dataset.cv === restore.action && el.dataset.file === restore.file);
+      const target = candidates.find(el => restore.id ? el.id === restore.id : restore.group ? el.dataset.group === restore.group : el.dataset.cv === restore.action && el.dataset.file === restore.file && el.dataset.id === restore.item && el.dataset.kind === restore.kind);
       target?.focus({preventScroll:true});
     }
     busyControls();
+    markScrollers();
   }
+  // A display formula wider than its panel scrolls by itself; then it can take keyboard focus to be scrolled.
+  let scrollerFrame = 0;
+  function markScrollers() {
+    cancelAnimationFrame(scrollerFrame);
+    scrollerFrame = requestAnimationFrame(() => {
+      for (const el of root.querySelectorAll('.cv-math-block')) {
+        if (el.scrollWidth > el.clientWidth + 1) el.tabIndex = 0; else el.removeAttribute('tabindex');
+      }
+    });
+  }
+  root.addEventListener('toggle', markScrollers, true);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (visible) markScrollers(); }).observe(root);
   function busyControls() {
     root.setAttribute('aria-busy', String(!!busy));
     // The reader's back/retry stay usable during a long sync or pull.
@@ -464,7 +591,7 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
       if (version === readVersion && visible && !quiet) { notice(error.message || label('error'), true); render(); }
     } finally { schedulePoll(); }
   }
-  async function perform(action, requestBody) {
+  async function perform(action, requestBody, context = {}) {
     if (busy) return;
     let actionError = '';
     busy = action; ++readVersion; notice(''); busyControls();
@@ -493,6 +620,16 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
         }
         if (action !== 'portal') { authUntil = Date.now() + 10 * 60_000; awaitWrite = !!requestBody?.submit; notice(label('waiting')); }
         updateState(await call('GET', 'status'));
+      } else if (action === 'play-media') {
+        // Opened by the desktop app, or the school's own player page on the school site. Nothing is saved, so no
+        // file receipt. An answer for an account that is no longer signed in is dropped.
+        if (!state?.connected || (state.accountKey ?? null) !== (context.owner ?? null)) return '';
+        if (!result?.opened) {
+          const url = schoolLink(result?.url);
+          if (!url) throw new Error(label('error'));
+          window.open(url, '_blank', 'noopener,noreferrer');
+        }
+        notice(mediaText('opened'));
       } else if (action === 'download') {
         receipt = {file: String(requestBody.fileId), course: String(requestBody.courseId), path: result.path};
         notice(label(result.unchanged ? 'unchanged' : 'saved') + ' · ' + result.path);
@@ -555,12 +692,14 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     if (ids) {
       const a = privateBlocked() ? null : findAssignment(ids.courseId, ids.id);
       if (a && assignmentBlocked(ids.courseId, a)) return null; // restricted or locked: nothing saved is shown
-      if (a && (a.description || a.attachments?.length || r.item.eventId == null)) return { title: a.title, text: a.description || '', attachments: Array.isArray(a.attachments) ? a.attachments : [], courseId: ids.courseId, assignmentId: String(a.id), dueAt: r.item.date || a.dueAt, source: 'snapshot', local: true };
+      const parts = a ? a.parts : null;
+      if (a && (a.description || parts || a.attachments?.length || r.item.eventId == null)) return { title: a.title, text: a.description || '', ...(parts ? { parts } : {}), attachments: Array.isArray(a.attachments) ? a.attachments : [], courseId: ids.courseId, assignmentId: String(a.id), dueAt: r.item.date || a.dueAt, source: 'snapshot', local: true };
     }
     if (r.item.eventId == null) return null;
     const ev = (state?.calendar?.events || []).find(e => e && e.id != null && String(e.id) === String(r.item.eventId));
     if (!ev) return null;
-    return { title: ev.title, text: ev.description || '', attachments: Array.isArray(ev.attachments) ? ev.attachments : [], source: 'calendar', local: true,
+    const parts = ev.parts;
+    return { title: ev.title, text: ev.description || '', ...(parts ? { parts } : {}), attachments: Array.isArray(ev.attachments) ? ev.attachments : [], source: 'calendar', local: true,
       ...(ev.courseId != null ? { courseId: String(ev.courseId) } : {}), ...(ev.assignmentId != null ? { assignmentId: String(ev.assignmentId) } : {}) };
   }
   // Restricted, missing or locked on the server: no saved text, attachments or submission action from now on.
@@ -658,6 +797,11 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     parked = null;
     const href = schoolLink(item.url), feed = item.eventId != null;
     const path = href ? new URL(href).pathname : '';
+    const media=!feed && /^\/courses\/(\d+)\/(modules\/items|files)\/(\d+)\/?$/.exec(path);
+    if(media){
+      const kind=media[2]==='files'?'file':'module';
+      if(mediaAllowed(mediaTarget(media[1],kind,media[3])))return void perform('play-media',{courseId:media[1],kind,id:media[3]},{owner:state.accountKey ?? null});
+    }
     // A file link: save it into the vault and open it in Graphite.
     const file = !feed && path.match(/^\/courses\/(\d+)\/files\/(\d+)/);
     if (file) return void saveAndOpen(file[1], file[2]);
@@ -696,6 +840,13 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     if (action === 'refresh') return void refresh();
     if (action === 'portal-url') return void perform('portal', { url: el.dataset.url });
     if (action === 'open-attachment') return void saveAndOpen(el.dataset.course, el.dataset.file);
+    if (action === 'play-media') {
+      // Sent by stable identity (course, kind, ID); the server finds the player itself, never a URL from here.
+      const { course, kind, id } = el.dataset;
+      const target = ['module', 'assignment', 'file'].includes(kind) ? mediaTarget(course, kind, id) : null;
+      if (mediaAllowed(target)) void perform('play-media', { courseId: String(course), kind, id: String(target.id) }, { owner: state.accountKey ?? null });
+      return;
+    }
     if (action === 'open-path') return void openFile(el.dataset.path).catch(error => { notice(error.message, true); render(); });
     if (action === 'quick-submit') {
       const course = state.snapshot?.courses?.find(c => String(c.id) === String(el.dataset.course));

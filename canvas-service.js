@@ -8,6 +8,8 @@ const { pullMaterials } = require('./canvas-pull');
 const { mirrorToCourses, guessLinks } = require('./canvas-mirror');
 const { moveCanvasFolder, rewriteLinks } = require('./canvas-migrate');
 const { courseContent } = require('./canvas-course-content');
+const { compactLegacyMath } = require('./canvas-math');
+const { playerUrl } = require('./canvas-media');
 const deadlines = require('./canvas-deadlines');
 const fsSync = require('node:fs');
 
@@ -44,9 +46,17 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
   async function ready() {
     if (data) return;
     const stored = (await storage?.load()) || {};
+    const restoreText=(item,key)=>{
+      if(item && !item.parts && typeof item[key]==='string') item[key]=compactLegacyMath(item[key]);
+    };
+    for(const course of stored.snapshot?.courses || []){
+      restoreText(course.requirements,'text');
+      for(const a of course.assignments || [])restoreText(a,'description');
+    }
     // Make existing subscriptions usable on the first launch after upgrading, even offline.
     if (Array.isArray(stored.calendar?.events)) {
       stored.calendar = { ...stored.calendar, events: stored.calendar.events.map(entry => ({ ...entry, ...calendarResource(entry.url) })) };
+      for(const entry of stored.calendar.events)restoreText(entry,'description');
     }
     data = stored;
   }
@@ -268,7 +278,12 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
       // A file linked from a page or an assignment (read in Graphite) may not be in the course's file list yet.
       const file=course?.files?.find(f=>String(f.id)===String(fileId)) || (course && /^\d+$/.test(String(fileId)) ? {id:String(fileId),name:''} : null);
       if (!file || !/^\d+$/.test(String(file.id))) throw error(404,'请先同步此课件。');
-      return session ? session.download(course,file) : desktop.downloadWeb(course,file);
+      const login=data.webSessionId, saved=await (session ? session.download(course,file) : desktop.downloadWeb(course,file));
+      if(playerUrl(saved?.mediaUrl) && data.webSessionId===login && data.webVerified) {
+        const current=data.snapshot?.courses?.find(c=>String(c.id)===String(courseId))?.files?.find(f=>String(f.id)===String(fileId));
+        if(current)current.mediaUrl=playerUrl(saved.mediaUrl);
+      }
+      return saved;
     }
     if (!data.auth) throw error(401,'请先连接交大 Canvas。');
     return api.download(courseId,fileId,data.snapshot||{});
@@ -357,6 +372,8 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
     await exclusive(ready);
     if (waitingForWebLogin() || data.webReconnect) throw error(401, '请先完成学校登录并核对账户。');
     const { resource, cached, date, calendarOnly, locked } = readerTarget(data, body);
+    const findSaved = state => state.snapshot?.courses?.find(c=>String(c.id)===resource.courseId)?.assignments?.find(a=>String(a.id)===resource.assignmentId);
+    const before=findSaved(data);
     const web = !!data.portalSyncEnabled, owner = deadlines.ownerOf(data);
     const denialKey = JSON.stringify([owner, data.webSessionId, resource.url]);
     if (calendarOnly || !(web ? data.webVerified : data.auth)) {
@@ -376,7 +393,7 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
         const page = await desktop.readWeb(resource.url, { identity: data.snapshot?.webIdentity, user: data.user });
         const cid = resource.courseId || new URL(resource.url).pathname.match(/^\/courses\/(\d+)/)?.[1] || '';
         const content = courseContent(page.html, cid);
-        live = { courseId: cid, title: page.title, text: content.text, attachments: content.attachments, dueAt: page.dueAt };
+        live = { courseId: cid, title: page.title, ...content, dueAt: page.dueAt };
       } else {
         live = await api.read(resource.url);
       }
@@ -395,6 +412,16 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
     }
     if (!sameReader()) throw changed();
     deniedReads.delete(denialKey);
+    if(before && !before.locked && (live.parts || before.parts || live.mediaUrl || before.mediaUrl) &&
+        (live.text!==before.description || JSON.stringify(live.parts)!==JSON.stringify(before.parts) || live.mediaUrl!==before.mediaUrl)){
+      await writeState(current=>{
+        if(!sameReader() || findSaved(current)!==before)return null;
+        const snapshot={...current.snapshot,courses:current.snapshot.courses.map(c=>String(c.id)!==resource.courseId ? c :
+          {...c,assignments:c.assignments.map(a=>a!==before?a:{...a,description:live.text,parts:live.parts,mediaUrl:live.mediaUrl,attachments:live.attachments})})};
+        return {...current,snapshot};
+      });
+      if(!sameReader())throw changed();
+    }
     return { ...live, ...resource, title: live.title || cached?.title || '',
       dueAt: (body.eventId != null && date) || live.dueAt || date, source: 'live' };
   }
@@ -504,6 +531,27 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
       if (waitingForWebLogin() || data.webReconnect) {
         const allowed=waitingForWebLogin() ? ['portal','web-connect','disconnect'] : ['portal','web-connect','disconnect','connect','sync'];
         if (!allowed.includes(action)) throw error(401,'请先完成学校登录并核对账户。');
+      }
+      if(action==='play-media'){
+        if(!view().connected)throw error(401,'请先连接 Canvas 后播放课程视频。');
+        const id=String(body.id || ''), cid=String(body.courseId || '');
+        if(!/^\d+$/.test(cid) || !/^\d+$/.test(id))throw error(400,'无效的课程资料编号。');
+        const course=data.snapshot?.courses?.find(c=>String(c.id)===cid);
+        const groups={module:course?.modules?.filter(m=>!m.locked).flatMap(m=>m.items || []),assignment:course?.assignments,file:course?.files};
+        const item=Object.hasOwn(groups,body.kind) && groups[body.kind]?.find(i=>String(i.id)===id);
+        const media=playerUrl(item?.mediaUrl);
+        if(!media || item.locked || item.hidden)throw error(404,'当前课程中没有这个可播放的视频。');
+        if(body.kind==='assignment'){
+          const url=SITE+'/courses/'+cid+'/assignments/'+id;
+          const denied=deniedReads.get(JSON.stringify([deadlines.ownerOf(data),data.webSessionId,url]));
+          if(denied)throw denied;
+        }
+        if(!desktop){
+          const route={module:'modules/items',assignment:'assignments',file:'files'}[body.kind];
+          return {url:SITE+'/courses/'+cid+'/'+route+'/'+id};
+        }
+        await desktop.openPortal(media);
+        return {opened:true};
       }
       if (action === 'portal') {
         let target;

@@ -7,6 +7,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { courseContent } = require('./canvas-course-content');
+const { playerUrl } = require('./canvas-media');
 const { submissionEvidence } = require('./canvas-submission');
 
 const ORIGIN = 'https://oc.sjtu.edu.cn';
@@ -222,7 +223,8 @@ function createCanvasApi({ fetch: fetchImpl = globalThis.fetch, accessToken, vau
             (!owner || !sub.user_id || sameId(sub.user_id,owner));
           const submitted = sub ? Boolean(sub.submitted_at || (!sub.missing && ['submitted', 'graded', 'pending_review'].includes(sub.workflow_state))) : null;
           const details = courseContent(x.locked_for_user ? '' : x.description, id);
-          return { ...resource(x, 'assignments'), description: details.text, attachments: details.attachments,
+          return { ...resource(x, 'assignments'), description: details.text, attachments: details.attachments, ...(details.parts ? {parts:details.parts} : {}),
+            ...(details.mediaUrl ? {mediaUrl:details.mediaUrl} : {}),
             dueAt: date(x.due_at), submitted, excused: Boolean(sub?.excused), submissionEvidence:submissionEvidence(matches ? sub : null),
             submittedAt: date(sub?.submitted_at), attempt: Number(sub?.attempt) || 0,
             allowedAttempts: x.allowed_attempts == null ? null : Number(x.allowed_attempts),
@@ -246,6 +248,7 @@ function createCanvasApi({ fetch: fetchImpl = globalThis.fetch, accessToken, vau
             const rows = Array.isArray(m.items) && m.items.length >= Number(m.items_count || 0) ? m.items
               : await list(route + 'modules/' + m.id + '/items');
             items = rows.filter(shown).map(x => ({ ...resource(x, 'modules/items'), type: String(x.type || ''),
+              ...(!x.content_details?.locked_for_user && !x.locked_for_user && m.state!=='locked' && playerUrl(x.external_url) ? {mediaUrl:playerUrl(x.external_url)} : {}),
               contentId: validId(x.content_id) ? String(x.content_id) : null, locked: Boolean(x.content_details?.locked_for_user || x.locked_for_user || m.state === 'locked') }));
           } catch (e) {
             warning('单元「' + title(m) + '」', e);
@@ -367,7 +370,7 @@ function createCanvasApi({ fetch: fetchImpl = globalThis.fetch, accessToken, vau
     if (value?.locked_for_user || value?.published === false) throw problem(403, 'forbidden', '学校暂未开放此内容。');
     const body = courseContent(value?.[field] || '', cid);
     return { url: u.href, courseId: cid, kind: kind || 'syllabus', title: String(value?.[titleField] || value?.title || value?.name || ''),
-      text: body.text, attachments: body.attachments, at: date(value?.posted_at || value?.updated_at || value?.created_at), dueAt: date(value?.due_at) };
+      ...body, at: date(value?.posted_at || value?.updated_at || value?.created_at), dueAt: date(value?.due_at) };
   }
   return { sync, download, read };
 }

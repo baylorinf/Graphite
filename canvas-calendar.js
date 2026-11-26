@@ -2,6 +2,7 @@
 // Canvas emits iCalendar events with an optional time zone, recurrence and cancellation.
 const ICAL = require('ical.js');
 const { courseContent } = require('./canvas-course-content');
+const { compactLegacyMath } = require('./canvas-math');
 const ORIGIN = 'https://oc.sjtu.edu.cn';
 const dayMs = 86400000;
 const invalid = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -186,8 +187,9 @@ function parseCalendar(text, now = Date.now()) {
         const resource = calendarResource(item.component.getFirstPropertyValue('url'));
         const html = item.component.getFirstPropertyValue('x-alt-desc');
         const rich = html ? courseContent(html, resource.courseId) : null;
-        const description = String(item.description || rich?.text || '').trim();
+        const description = rich?.parts ? rich.text : compactLegacyMath(String(item.description || rich?.text || '').trim());
         materials.set(item.component, { ...resource, ...(description ? { description } : {}),
+          ...(rich?.parts ? {parts:rich.parts} : {}),
           ...(resource.courseId && rich?.attachments.length ? { attachments: rich.attachments } : {}) });
       }
       events.push({ id: ev.uid + '/' + iso(originalMs, ev.startDate.isDate), title: String(item.summary || ''), startAt:iso(when,startDate.isDate),

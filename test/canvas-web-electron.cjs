@@ -9,6 +9,10 @@ const origin = 'https://oc.sjtu.edu.cn';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const incoming = Buffer.from('Synthetic worksheet\n');
 const feedUrl = origin + '/feeds/calendars/example_native_fixture.ics';
+const player='https://vshare.sjtu.edu.cn/play/12345678-1234-4000-8123-123456789abc';
+const handout=Buffer.from('<!doctype html><meta charset="utf-8"><h1>Offline lecture</h1><math><mfrac><mi>a</mi><mi>b</mi></mfrac></math>');
+// Four synthetic 16×16 VP8 frames, one second of video. No host network connection is needed.
+const movie=Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZ0ECFUmpZqAq17GDD0JATYCEVGVzdFdBhFRlc3REiYhAj0AAAAAAABZUrmubrpnXgQFzxYEBg4EBhoVWX1ZQOOCGsIEQuoEQH0O2dUC354EAo7CBAACAkAEAnQEqEAAQAALATCWgAnS6AAOYAP7uQx/ubHOLcFf/bQ//Wh/+tD/pQACjroEA+oCQAQCdASoQABAAAsBMJaACdLoAA5gA/u52f/FtI6FMh/8K1zD8w9hQAACjsoEB9ICwAQCdASoQABAAAsBMJaACdAEO/gLsAP74Ryo/9tD//20P//bQ/6jvBskU5IAAo5yBAu6AMAEAnQEqEAAQAALATCWkAANwAP73jAAA','base64');
 
 async function until(read, check, label, timeout=45000) {
   const end = Date.now()+timeout;
@@ -65,11 +69,13 @@ async function runElectron() {
     if(p==='/courses') return html('<table id="my_courses_table"><tbody><tr><td class="course-list-course-title-column">'+
       link('/courses/110','示例代数')+'</td></tr></tbody></table>');
     if(p==='/courses/110') return html('<h1>示例代数</h1>',
-      '<nav id="section-tabs">'+link('/courses/110/assignments','作业')+link('/courses/110/files','文件')+link('/courses/110/assignments/syllabus','课程大纲')+
+      '<nav id="section-tabs">'+link('/courses/110/assignments','作业')+link('/courses/110/files','文件')+link('/courses/110/modules','单元')+link('/courses/110/assignments/syllabus','课程大纲')+
       '<span class="section-tab-hidden">'+link('/courses/110/pages','未启用')+'</span></nav>');
     if(p==='/courses/110/assignments') return html('<ul><li class="assignment">'+link('/courses/110/assignments/310','矩阵作业')+
       ' <span class="due_date"><time datetime="2026-11-25T18:00:00+08:00">11 月 25 日 18:00</time></span></li></ul>');
-    if(p==='/courses/110/assignments/syllabus')return html('<section id="course_syllabus">每周完成习题。'+link('/courses/110/files/510','讲义.txt')+'</section>');
+    if(p==='/courses/110/assignments/syllabus')return html('<section id="course_syllabus">每周完成习题。'+link('/courses/110/files/510','讲义.txt')+'<math><mfrac><mi>u</mi><mi>v</mi></mfrac></math></section>');
+    if(p==='/courses/110/modules')return html('<ul><li class="context_module_item attachment">'+link('/courses/110/modules/items/701','Recording A')+'</li><li class="context_module_item external_url">'+link('/courses/110/modules/items/702','Recording B')+'</li></ul>');
+    if(p==='/courses/110/modules/items/702')return html('<script>location.replace("'+player+'")</script>');
     if(p==='/courses/110/assignments/310') return html('<div id="assignment_show"><h1>矩阵作业</h1><div class="description user_content">提交解答和图表。'+link('/files/511/download','题目.pdf')+'</div><div class="assignment-buttons"><button class="submit_assignment_link" onclick="document.querySelector(\'#submit_assignment\').hidden=false">Start Assignment</button></div></div><p class="assignment-submission-status">'+
       (submitted?'已提交':'Not yet submitted')+'</p><p class="due_date"><time datetime="2026-11-25T18:00:00+08:00">11 月 25 日 18:00</time></p>'+
       '<ul class="student-assignment-overview"><li><span class="title">Attempts</span><span class="value">'+attempt+'</span></li></ul>'+
@@ -79,7 +85,8 @@ async function runElectron() {
       (pledge?'<label><input type="checkbox" required>I agree</label>':'')+'<button id="submit_file_button" type="submit">Submit Assignment</button></form></div>');
     if(p==='/courses/110/files' && denyFiles) return html('<h1>Access Denied</h1><div class="ic-flash-error">You do not have permission.</div>');
     if(p==='/courses/110/files') return html('<ul><li>'+link('/courses/110/files/folder/week1','第 1 周')+'</li></ul>');
-    if(p==='/courses/110/files/folder/week1') return html('<p>'+link('/courses/110/files/folder/week1?preview=510','讲义.txt')+'</p>');
+    if(p==='/courses/110/files/folder/week1') return html('<p>'+link('/courses/110/files/folder/week1?preview=510','讲义.txt')+link('/courses/110/files/512','Lecture.htm')+'</p>');
+    if(p==='/courses/110/files/512')return html('<h1>Lecture.htm</h1>'+link('/courses/110/files/512/download','Download'));
     if(p==='/courses/110/files/510') return html('<h1>讲义.txt</h1>'+link('/courses/110/files/510/download','下载'));
     if(p==='/calendar') return html('<button id="calendar-feed-button" onclick="document.querySelector(\'#calendar_feed_box\').hidden=false">订阅源</button>'+
       '<div id="calendar_feed_box" hidden>'+link(feedUrl,'本课程日程')+'</div>');
@@ -90,14 +97,18 @@ async function runElectron() {
     protocolSessions.add(partition);
     partition.webRequest.onBeforeRequest((details,done)=>{
       const url=new URL(details.url);
-      const allow=details.url==='about:blank' || url.origin===origin;
+      const allow=details.url==='about:blank' || url.origin===origin || url.origin===new URL(player).origin;
       if(!allow) wrongHost.push(url.origin);
       done({cancel:!allow});
     });
     partition.protocol.handle('https',async req=>{
       const url=new URL(req.url);
+      if(url.href===player)return new Response('<video id="movie" muted controls preload="auto" src="/fixture.webm"></video>',{headers:{'Content-Type':'text/html'}});
+      if(url.origin===new URL(player).origin && url.pathname==='/fixture.webm')return new Response(movie,{headers:{'Content-Type':'video/webm','Content-Length':String(movie.length)}});
       if(url.origin!==origin) throw new Error('Test refused external origin');
       requests.push(url.pathname+url.search);
+      if(url.pathname==='/courses/110/modules/items/701')return Response.redirect(player,302);
+      if(url.pathname==='/courses/110/files/512/download')return new Response(handout,{headers:{'Content-Type':'text/html','Content-Disposition':'attachment; filename="Lecture.htm"','Content-Length':String(handout.length)}});
       if(url.pathname==='/courses/110/assignments/310/submissions' && req.method==='POST'){
         const payload=await req.formData();
         const attachments=await Promise.all(payload.getAll('attachment[]').map(async f=>({name:f.name,contents:await f.text()})));
@@ -155,7 +166,21 @@ async function runElectron() {
     assert.equal((await verify()).status,'unsubmitted');
     const [course]=s.snapshot.courses;
     assert.equal(course.name,'示例代数');assert.deepEqual(course.assignments.map(x=>[x.id,x.dueAt,x.submitted]),[['310','2026-11-25T10:00:00.000Z',false]]);
-    assert.deepEqual(course.files.map(x=>[x.id,x.name]),[['510','讲义.txt'],['511','题目.pdf']]);
+    assert.deepEqual(course.files.map(x=>[x.id,x.name]),[['510','讲义.txt'],['512','Lecture.htm'],['511','题目.pdf']]);
+    assert.deepEqual(course.modules[0].items.map(i=>i.mediaUrl),[player,player]);
+    assert(!course.warnings.some(w=>/ERR_ABORTED|Recording/.test(w)),course.warnings.join('\n'));
+    assert.deepEqual(course.requirements.parts.filter(p=>p.type==='math').map(p=>p.tex),['\\frac{u}{v}']);
+    assert.equal((await act('play-media',{kind:'module',courseId:'110',id:'701'})).opened,true);
+    const playing=testWindows.at(-1);
+    await until(()=>playing.webContents.getURL(),u=>u===player,'player navigation');
+    await until(()=>playing.webContents.executeJavaScript('document.querySelector("video")?.readyState'),n=>n>=2,'video ready');
+    await playing.webContents.executeJavaScript('document.querySelector("video").play()',true);
+    await until(()=>playing.webContents.executeJavaScript('document.querySelector("video").currentTime'),s=>s>0.15,'video time advance');
+    assert.equal(await playing.webContents.executeJavaScript('document.querySelector("video").videoWidth'),16);
+    playing.close();
+    const downloadedHtml=await act('download',{courseId:'110',fileId:'512'});
+    assert.match(downloadedHtml.path,/Canvas HTML\/Lecture\.htm$/);assert.deepEqual(await fs.promises.readFile(path.join(vault,downloadedHtml.path)),handout);
+    console.log('PASS genuine hidden Chromium redirects, 16×16 video playback, HTML attachment download and exact original bytes');
     assert(course.requirements.text.includes('每周完成习题'));assert.equal(course.requirements.attachments[0].id,'510');
     assert(course.assignments[0].description.includes('提交解答'));assert.equal(course.assignments[0].attachments[0].id,'511');
     assert.deepEqual(course.assignments[0].submissionTypes,['online_upload']);

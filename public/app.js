@@ -2406,7 +2406,8 @@ async function showFile(path, { push = true, at = '' } = {}) {
   const f = S.files.get(path) || (sourceFormat(path) && codeEditor.hasDraft(path) ? {path} : null);
   if (!f) return;
   // Study pages (.html) open as study tabs when the study-pages plugin is on.
-  if (fileKind(path) === 'html' && window.moStudy?.handles?.(path)) { window.moStudy.open(path); return; }
+  const courseHtml=/^(?:canvas\/|\.obsidian\/graphite\/canvas\/)|(?:^|\/)Canvas HTML\//i.test(path);
+  if (fileKind(path) === 'html' && !courseHtml && window.moStudy?.handles?.(path)) { window.moStudy.open(path); return; }
   // "page=12", or a paragraph "page=12&source=P12S3&fp=…" (summary links; see pdfview.js parseLocation).
   const loc = parseLocation(at);
   const page = loc?.page || 0;
@@ -2455,7 +2456,7 @@ async function showFile(path, { push = true, at = '' } = {}) {
   else if (kind === 'image') body.innerHTML = `<img class="fv-img" src="${src}" alt="${esc(fileName(path))}">`;
   else if (kind === 'video') body.innerHTML = `<video class="fv-media" src="${src}" controls preload="metadata"></video>`;
   else if (kind === 'audio') body.innerHTML = `<div class="fv-audio"><div class="fv-audio-name">${esc(fileName(path))}</div><audio src="${src}" controls preload="metadata"></audio></div>`;
-  else if (kind === 'html') body.innerHTML = `<iframe class="fv-frame" src="${src}" sandbox="allow-scripts allow-forms allow-popups" title="${esc(fileName(path))}"></iframe>`;
+  else if (kind === 'html') body.innerHTML = `<iframe class="fv-frame" src="${src}" sandbox="${courseHtml ? '' : 'allow-scripts allow-forms allow-popups'}" title="${esc(fileName(path))}"></iframe>`;
   else if (kind === 'text') {
     body.innerHTML = `<pre class="fv-text"></pre>`;
     try {
