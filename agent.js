@@ -28,7 +28,8 @@ module.exports = function createAgent(h) {
   const WIN = process.platform === 'win32';
   const low = s => (WIN ? s.toLowerCase() : s);
   const norm = p => p.replace(/\\/g, '/');
-  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const localDate = (ms = Date.now()) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const today = () => localDate();
   const MANIFEST = '.obsidian/plugins/claude-chat/imports.json';
   const INBOX = 'Claude Inbox.md'; // file name kept from earlier versions, so existing captures stay where they are
   // The study record folder and the read-only folders come from Study settings (set per job in handle()).
@@ -111,7 +112,7 @@ module.exports = function createAgent(h) {
           if (e.name.startsWith('.') || SKIP_FILE.test(e.name)) continue;
           if (e.isDirectory()) { if (!skipped(path.join(r.abs, e.name), run.sb)) out.push(e.name + '/'); continue; }
           const st = await fsp.stat(path.join(r.abs, e.name)).catch(() => null);
-          if (st) out.push(`${e.name}  (${Math.round(st.size / 1024)} KB, ${new Date(st.mtimeMs).toISOString().slice(0, 10)})`);
+          if (st) out.push(`${e.name}  (${Math.round(st.size / 1024)} KB, ${localDate(st.mtimeMs)})`);
           if (out.length >= 300) { out.push('… more not shown'); break; }
         }
         return out.join('\n') || '(empty)';
@@ -130,6 +131,7 @@ module.exports = function createAgent(h) {
       },
       async write_vault_file({ path: p, content }) {
         const { abs, rel } = writeTarget(p);
+        await realInVault(abs); // not through a link or junction that leads out of the vault
         content = String(content ?? '');
         if (!content.trim()) throw new Error('Empty content');
         return withFileLock(abs, async () => {
@@ -550,7 +552,7 @@ module.exports = function createAgent(h) {
           }
         }
       }
-      const c = { src: norm(file), name: path.basename(file), size: st.size, modified: new Date(st.mtimeMs).toISOString().slice(0, 10),
+      const c = { src: norm(file), name: path.basename(file), size: st.size, modified: localDate(st.mtimeMs),
         kind: NOTE_EXT.test(ext) ? 'note' : OFFICE.test(ext) ? 'convert' : 'copy', course: course || null, rel: rel || null, changed: !!prev };
       if (!course && ext === '.pdf') { const fp = await pdfText(file, 1); if (fp) c.firstPage = fp.slice(0, 300); }
       candidates.push(c);

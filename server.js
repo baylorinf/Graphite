@@ -9,7 +9,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const { createHash, randomUUID } = require('node:crypto');
-const { exec } = require('child_process');
+const { exec, execFile } = require('child_process');
 const { createFile } = require('./new-file');
 
 let VAULT = '', CONFIG_DIR = '', PLUGIN_DIR = '';
@@ -531,9 +531,11 @@ async function walk(dir, out, withContent) {
     const full = path.join(dir, e.name);
     if (e.isDirectory()) { out.folders.push(toRel(full)); await walk(full, out, withContent); }
     else if (e.isFile()) {
-      const st = await fsp.stat(full);
+      // A file can vanish between readdir and stat (a sync app's temporary copy): skip it, don't fail the list.
+      const st = await fsp.stat(full).catch(() => null);
+      if (!st) continue;
       const f = { path: toRel(full), mtime: st.mtimeMs, size: st.size };
-      if (withContent && isMd(e.name)) f.content = await fsp.readFile(full, 'utf8');
+      if (withContent && isMd(e.name)) { f.content = await fsp.readFile(full, 'utf8').catch(() => null); if (f.content === null) continue; }
       out.files.push(f);
     }
   }
@@ -1010,7 +1012,7 @@ async function api(req, res, u) {
     };
     const manifestBuf = await get('manifest.json');
     const manifest = JSON.parse(manifestBuf.toString('utf8'));
-    if (!/^[\w.-]+$/.test(manifest.id || '')) throw new HttpError(400, 'Invalid plugin id in manifest');
+    if (!/^[\w.-]+$/.test(manifest.id || '') || /^\.+$/.test(manifest.id)) throw new HttpError(400, 'Invalid plugin id in manifest');
     const mainJs = await get('main.js');
     const styles = await get('styles.css', true);
     const dir = path.join(PLUGIN_DIR, manifest.id);
@@ -1063,8 +1065,8 @@ async function api(req, res, u) {
     const rel = q.get('path') || '';
     const abs = rel ? inVault(rel) : VAULT;
     await fsp.mkdir(abs, { recursive: true });
-    const cmd = process.platform === 'win32' ? `explorer "${abs}"` : `${process.platform === 'darwin' ? 'open' : 'xdg-open'} "${abs}"`;
-    exec(cmd, () => {});
+    // execFile: the path is one argument, never read by a shell (a folder name can't run commands).
+    execFile(process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open', [abs], () => {});
     return send(res, 200, { ok: true });
   }
 
@@ -1133,12 +1135,18 @@ async function serveFile(res, abs, req, contentType) {
       const end = m[1] !== '' && m[2] !== '' ? Math.min(Number(m[2]), st.size - 1) : st.size - 1;
       if (start > end || start >= st.size) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); res.end(); return; }
       res.writeHead(206, { 'Content-Type': type, 'Content-Length': end - start + 1, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache' });
-      fs.createReadStream(abs, { start, end }).pipe(res);
+      streamFile(res, fs.createReadStream(abs, { start, end }));
       return;
     }
     res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache' });
-    fs.createReadStream(abs).pipe(res);
+    streamFile(res, fs.createReadStream(abs));
   } catch { send(res, 404, 'Not found', 'text/plain'); }
+}
+// A file that disappears or can't be read mid-way ends that one response; it must not crash the server.
+function streamFile(res, stream) {
+  stream.on('error', () => { if (!res.headersSent) send(res, 404, 'Not found', 'text/plain'); else res.destroy(); });
+  res.on('close', () => stream.destroy());
+  stream.pipe(res);
 }
 
 // Local agent frameworks (DeepSeek Harness, Codex CLI): detection and running, shared by the file jobs and AI jobs.
@@ -1248,6 +1256,8 @@ const server = http.createServer(async (req, res) => {
     if (!abs.startsWith(PUBLIC + path.sep)) throw new HttpError(404, 'Not found');
     return serveFile(res, abs);
   } catch (e) {
+    // Text that isn't valid JSON (usually a malformed request body) is a bad request, not a server failure.
+    if (!e.status && e instanceof SyntaxError) e.status = 400;
     if (!res.headersSent) send(res, e.status || 500, { error: e.message || String(e), ...(e.code ? { code: e.code } : {}), ...(Array.isArray(e.paths) ? {paths:e.paths} : {}), ...(e.openUrl ? { openUrl:e.openUrl } : {}), ...(e.framework ? { framework: e.framework, detail: e.detail || '' } : {}) });
     if (!e.status) console.error(e);
   }

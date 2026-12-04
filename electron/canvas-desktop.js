@@ -90,6 +90,19 @@ function createCanvasDesktop({ app, BrowserWindow, session, safeStorage, vault }
   const domainSession = session.fromPartition('persist:graphite-sjtu-' + key);
   domainSession.setPermissionRequestHandler((_content, _permission, callback) => callback(false));
   domainSession.setPermissionCheckHandler(() => false);
+  // Canvas and jAccount sign-ins are "session cookies" (no expiry date). Chromium keeps those only in memory, so
+  // every restart of Graphite signed the student out of the school site. Give the school's session cookies a
+  // 30-day date, so they are saved with this partition; the school still ends a session on its side as it likes,
+  // and "disconnect" clears them (clearStorageData).
+  const KEEP_COOKIE = 30 * 24 * 3600;
+  domainSession.cookies?.on('changed', (_e, c, _cause, removed) => {
+    const host = String(c.domain || '').replace(/^\./, '');
+    if (removed || !c.session || !(host === 'sjtu.edu.cn' || host.endsWith('.sjtu.edu.cn'))) return;
+    const details = { url: 'https://' + host + (c.path || '/'), name: c.name, value: c.value, path: c.path, secure: c.secure,
+      httpOnly: c.httpOnly, sameSite: c.sameSite, expirationDate: Date.now() / 1000 + KEEP_COOKIE, ...(c.hostOnly ? {} : { domain: c.domain }) };
+    // Write them to disk now: Graphite often ends with app.exit (updates, vault switch), which skips the usual flush.
+    domainSession.cookies.set(details).then(() => domainSession.cookies.flushStore()).catch(() => {});
+  });
   let portal, auth, login, lastDownload;
   const downloads = new Set();
   const webTransfers = new Map(), workers = new Set();

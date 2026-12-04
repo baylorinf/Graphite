@@ -133,7 +133,8 @@ export async function mountPdf(host, src, opts = {}) {
   let timer = 0;
   const ro = new ResizeObserver(() => {
     clearTimeout(timer);
-    timer = setTimeout(() => { if (!destroyed && FIT.has(viewer.currentScaleValue)) viewer.currentScaleValue = viewer.currentScaleValue; }, 60);
+    // Not while set aside (another tab in front): a zero-width pane would shrink every page.
+    timer = setTimeout(() => { if (!destroyed && container.isConnected && container.clientWidth > 0 && FIT.has(viewer.currentScaleValue)) viewer.currentScaleValue = viewer.currentScaleValue; }, 60);
   });
   ro.observe(container);
 
