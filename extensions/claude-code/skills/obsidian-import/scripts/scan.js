@@ -12,6 +12,8 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+// A file's modified date in local time (a UTC date would be the day before for early-morning files in Asia).
+const localDate = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // Settings: ~/.claude/graphite.json (or the file GRAPHITE_CONFIG points to). Graphite writes it from
 // Settings → Claude Code; graphite.example.json shows every field.
@@ -78,7 +80,7 @@ function consider(file, st, course, rel) {
   const ext = path.extname(file).toLowerCase();
   const kind = NOTE_EXT.test(ext) ? 'note' : /\.(pptx?|docx?)$/.test(ext) ? 'convert' : 'copy';
   const c = {
-    src: norm(file), name: path.basename(file), size: st.size, modified: new Date(st.mtimeMs).toISOString().slice(0, 10),
+    src: norm(file), name: path.basename(file), size: st.size, modified: localDate(st.mtimeMs),
     kind, course: course || null, rel: rel || null, changed: !!prev,
   };
   // For files outside the course folders, a peek at the first page helps decide what they are.

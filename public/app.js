@@ -2365,6 +2365,7 @@ function setView(name) {
   if (name !== 'file') codeEditor.close();
   leaveCustomTab();
   if (S.view === 'note' && name !== 'note') { offerCheckIfWritten(); S.openedContent = ed.value; }
+  if (name !== 'file' && S.filePath) parkPdf(); // while still shown, so its scroll position can be read
   S.view = name;
   if (name !== 'graph') stopGraph();
   $('#note-view').classList.toggle('hidden', name !== 'note');
@@ -2374,7 +2375,7 @@ function setView(name) {
   $('#file-view').classList.toggle('hidden', name !== 'file');
   $('#main').dataset.view = name;
   // Leaving the file view: stop any video or audio and unload the PDF.
-  if (name !== 'file' && S.filePath) { closePdf(); hideSelBar(); $('#file-view').innerHTML = ''; S.filePath = null; refreshRightPanel(); updateStatus(); }
+  if (name !== 'file' && S.filePath) { parkPdf(); hideSelBar(); $('#file-view').replaceChildren(); S.filePath = null; refreshRightPanel(); updateStatus(); }
   updateTopbar();
   if (name === 'graph' || name === 'review' || name === 'help') setTimeout(syncActiveTab, 0);
   PM.emitLayoutChange();
@@ -2427,7 +2428,7 @@ async function showFile(path, { push = true, at = '' } = {}) {
   }
   setView('file');
   codeEditor.close();
-  closePdf(); hideSelBar();
+  parkPdf(); hideSelBar();
   S.filePath = path;
   S.selectedFolder = null; // like opening a note: a new note now goes next to this file
   store.set('last', path); // reopen this file (not the previous note) next time the app starts
@@ -2435,6 +2436,10 @@ async function showFile(path, { push = true, at = '' } = {}) {
   const box = $('#file-view');
   const src = '/vault/' + encPath(path);
   const kind = fileKind(path);
+  if (unparkPdf(path)) { // still loaded from before: show it as it was, then go where the link asked
+    if (loc) { S.pdf.loc = loc.source ? loc : null; S.pdf.jumpPage = page; pdfJump(S.pdf); }
+    return showFileDone(path);
+  }
   box.innerHTML = `
     <div class="fv-bar">
       <span class="fv-name">${esc(fileName(path))}</span>
@@ -2496,6 +2501,9 @@ async function showFile(path, { push = true, at = '' } = {}) {
     catch (err) { toast(err.message); }
     b.disabled = false;
   });
+  showFileDone(path);
+}
+function showFileDone(path) {
   for (const el of $$('.tree-item.file')) el.classList.toggle('active', el.dataset.path === path);
   document.title = `${fileName(path)} - Graphite`;
   updateTopbar();
@@ -2583,6 +2591,38 @@ function closePdf() {
   if (!S.pdf) return;
   try { S.pdf.ctl?.destroy(); } catch { /* ignore */ }
   S.pdf = null;
+}
+// Leaving a loaded PDF (another tab, a note, another file) keeps it loaded: its whole view is set aside, so going
+// back shows it at once, at the same place and zoom, instead of a blank pane while the PDF loads again.
+// The last PDF_KEEP are kept; a PDF that changed on disk meanwhile is loaded again.
+const PDF_KEEP = 3, pdfParked = new Map(); // path → { nodes, token, mtime, scroll }
+function dropParkedPdf(path) {
+  const p = pdfParked.get(path);
+  if (!p) return;
+  pdfParked.delete(path);
+  try { p.token.ctl?.destroy(); } catch { /* ignore */ }
+}
+function parkPdf() {
+  const tok = S.pdf, box = $('#file-view');
+  if (!tok?.ctl || tok.path !== S.filePath) return closePdf();
+  dropParkedPdf(tok.path);
+  const sc = box.querySelector('.pdf-scroll');
+  pdfParked.set(tok.path, { nodes: [...box.childNodes], token: tok, mtime: S.files.get(tok.path)?.mtime, scroll: sc ? [sc.scrollTop, sc.scrollLeft] : null });
+  box.replaceChildren();
+  S.pdf = null;
+  while (pdfParked.size > PDF_KEEP) dropParkedPdf(pdfParked.keys().next().value);
+}
+function unparkPdf(path) {
+  const p = pdfParked.get(path);
+  if (!p) return false;
+  pdfParked.delete(path);
+  if (p.mtime !== S.files.get(path)?.mtime) { try { p.token.ctl?.destroy(); } catch { /* ignore */ } return false; }
+  const box = $('#file-view');
+  box.replaceChildren(...p.nodes);
+  S.pdf = p.token;
+  const sc = box.querySelector('.pdf-scroll');
+  if (sc && p.scroll) { sc.scrollTop = p.scroll[0]; sc.scrollLeft = p.scroll[1]; }
+  return true;
 }
 // Go where the last link asked: a source paragraph (scrolled into view and highlighted; its page when the PDF
 // changed and the paragraph is gone) or just a page. Old "#page=N" links take the page path unchanged.
@@ -3165,6 +3205,8 @@ async function closeTab(id, { activate = true } = {}) {
     if (!TABS.list.length) TABS.list.push(newTabObj());
     if (activate) await activateTab((TABS.list[i] || TABS.list[i - 1]).id);
   }
+  // A closed PDF no longer needs to stay loaded (unless another tab shows it).
+  if (tab.kind === 'path' && tab.path && !TABS.list.some(x => x.kind === 'path' && x.path === tab.path)) dropParkedPdf(tab.path);
   renderTabs(); persistTabs();
 }
 async function closeTabs(ids) {

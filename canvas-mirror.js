@@ -34,7 +34,8 @@ function guessLinks(courses, folders, codes = {}) {
     let hit = top.find(f => norm(f).length > 2 && name.includes(norm(f)));
     if (!hit) for (const [re, en] of KNOWN) if (re.test(c.name || '')) { hit = top.find(f => norm(f) === en); if (hit) break; }
     if (!hit) for (const [code, folder] of Object.entries(codes)) {
-      if (code.length > 1 && new RegExp('(^|[^a-z])' + code.toLowerCase() + '([^a-z]|$)').test(name) && top.includes(folder)) { hit = folder; break; }
+      // The code is the student's own text ("C++", "PD(H)"): match it literally, not as a pattern.
+      if (code.length > 1 && new RegExp('(^|[^a-z])' + code.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z]|$)').test(name) && top.includes(folder)) { hit = folder; break; }
     }
     if (hit) out[String(c.id)] = hit;
   }

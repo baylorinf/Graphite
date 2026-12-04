@@ -203,7 +203,7 @@ async function main() {
       if (process.env.SNIP_SHOTS) await p.screenshot({ path: path.join(process.env.SNIP_SHOTS, 'canvas.png') });
       assert.equal(await p.locator('#canvas-btn .badge.hidden').count(), 1, 'badge cleared once seen');
       // A Canvas link opens in Graphite's reader, not a browser.
-      await view.locator('.cv-agenda a[data-cv-read]').filter({ hasText: 'Homework 3' }).click();
+      await view.locator('.cv-agenda a[data-cv-item]').filter({ hasText: 'Homework 3' }).click();
       await view.locator('.cv-reader-text').filter({ hasText: 'Prove that T is injective.' }).waitFor();
       assert.equal(await p.evaluate(() => window.__opened || 0), 0, 'no browser window');
       await view.locator('[data-cv="reader-back"]').click();

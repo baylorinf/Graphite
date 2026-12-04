@@ -120,7 +120,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('file-open', () => this.renderChips()));
     this.registerDomEvent(document, 'selectionchange', () => setTimeout(() => this.refreshContext(), 50));
     this.registerInterval(window.setInterval(() => this.refreshContext(), 700));
-    this.register(() => { window.clearTimeout(this.timer); this.tabBtn?.remove(); this.pane?.remove(); this.findBtn?.remove(); this.connectBtn?.remove(); });
+    this.register(() => { this.stopped = true; window.clearTimeout(this.timer); this.tabBtn?.remove(); this.pane?.remove(); this.findBtn?.remove(); this.connectBtn?.remove(); });
   }
 
   engine() { return AIAPI()?.choice('chat') || CC; }
@@ -207,6 +207,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       if (changed) { this.renderAll(); if (this.pane.hidden) this.tabBtn.addClass('has-new'); }
       else this.renderPending();
     } catch (e) { console.warn('[claude-chat]', e); }
+    if (this.stopped) return; // turned off while this poll was running: no next one
     const waiting = this.msgs.some(m => m.reply == null);
     this.timer = window.setTimeout(() => this.poll(), waiting || !this.pane?.hidden ? 1200 : 4000);
   }
