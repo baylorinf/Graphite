@@ -59,6 +59,7 @@ async function main() {
     await ctx.route('**/*', r => (r.request().url().startsWith(origin + '/') ? r.continue() : r.abort()));
     await ctx.addInitScript(({ lang, use }) => {
       localStorage.setItem('mo:lang', JSON.stringify(lang));
+      localStorage.setItem('mo:labs', 'true'); // mock papers are an experimental tool
       localStorage.setItem('mo:ai', JSON.stringify({ keys: { deepseek: 'test-only' }, models: { deepseek: 'deepseek-flash' }, use: { check: 'off', quiz: 'off', chat: 'off', plan: 'deepseek', exam: 'deepseek', mock: 'deepseek', import: 'deepseek', inbox: 'off', ...use } }));
     }, { lang, use });
     const p = await ctx.newPage();

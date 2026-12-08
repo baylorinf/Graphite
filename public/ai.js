@@ -89,7 +89,7 @@ async function localRequest(v, task, payload, signal) {
   return res.json();
 }
 
-export const FEATURES = ['check', 'quiz', 'chat', 'plan', 'exam', 'mock', 'summary', 'format', 'connect', 'transcribe', 'code'];
+export const FEATURES = ['check', 'quiz', 'chat', 'brief', 'plan', 'exam', 'mock', 'summary', 'format', 'connect', 'transcribe', 'code'];
 export const openSettings = () => H?.openSettings('ai');
 export const CC = 'claude-code';
 export const CHAT_DIR = '.obsidian/plugins/claude-chat/chat';
@@ -160,7 +160,7 @@ export const setJobModel = (f, p, v) => {
 export const setBaseUrl = v => save({ baseUrl: v.trim() });
 // Jobs added later default to what Check uses.
 // The code assistant uses the chat's AI until one is chosen for it.
-export const choice = f => raw().use[f] || (f === 'code' && raw().use.chat ? raw().use.chat : null) || (['plan', 'exam', 'mock', 'format', 'connect', 'summary', 'transcribe'].includes(f) && raw().use.check && raw().use.check !== 'off' ? raw().use.check : CC);
+export const choice = f => raw().use[f] || (f === 'code' && raw().use.chat ? raw().use.chat : null) || (['brief', 'plan', 'exam', 'mock', 'format', 'connect', 'summary', 'transcribe'].includes(f) && raw().use.check && raw().use.check !== 'off' ? raw().use.check : CC);
 export const setChoice = (f, v) => { const r = raw(); save({ use: { ...r.use, [f]: v } }); };
 const hasProvider = p => (p === 'custom' ? !!raw().baseUrl : !!keyOf(p));
 
@@ -208,6 +208,7 @@ export function options(f) {
   for (const p of Object.keys(PROVIDERS)) out.push({ value: p, label: label(p, f) + (hasProvider(p) ? '' : ' ' + t('ai.needsKey')), ready: hasProvider(p) });
   if (f === 'check') out.push({ value: 'off', label: t('ai.offCheck'), ready: true });
   if (f === 'quiz') out.push({ value: 'off', label: t('ai.offQuiz'), ready: true });
+  if (f === 'brief') out.push({ value: 'off', label: t('ai.offBrief'), ready: true });
   return out;
 }
 
@@ -321,6 +322,8 @@ export async function studySettings(force = false) {
   studyCache = r;
   return r;
 }
+// The study record folder ("Claude Brain" unless Study settings name another), from the last settings read.
+export const studyFolder = () => studyCache?.profile?.brainFolder || 'Claude Brain';
 // The read-only folder (Study settings, as they are right now) that holds this vault path, or null. Read fresh
 // every time: it is checked just before an AI's change is written. If the settings can't be read, the last known
 // ones count (never "nothing is read-only" by default when they were known).

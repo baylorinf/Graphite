@@ -52,6 +52,7 @@ async function main() {
   const openRoot=async()=>{
     await win.loadURL(origin);
     await wait('!!document.querySelector(\'#tree [data-path="Evidence.md"]\')');
+    await js("localStorage.setItem('mo:labs','true');document.body.classList.remove('labs-off')"); // errata is an experimental tool
     await js('document.querySelector(\'#tree [data-path="Evidence.md"]\').click()');
     await js('document.querySelector(\'[data-cmd="mode-preview"]\')?.click()');
   };

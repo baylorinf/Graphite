@@ -112,6 +112,7 @@ export const COMMAND_HELP = {
   'start-review': ['review','review','review','Start the review session and rate each answer to schedule the next one.', '开始当日复习，答题后评分以安排下次复习。', 'spaced repetition review 间隔重复 到期'],
   'check-note': ['ai','topbar','note','See suggested fixes with reasons, then choose which ones to apply.', '查看对笔记的修改建议和理由，选择要应用的改动。', 'proofread mistakes spelling 校对 检查'],
   'tidy-format': ['ai','topbar','note','Preview changes that make this note match the format of its folder.', '参考同目录笔记的格式，先预览再应用整理建议。', 'format tidy formatting 排版 格式化'],
+  'daily-brief': ['ai','sidebar','','Once a day: new Canvas files, deadlines, due reviews and open confusions, ordered with a reason for each; every task waits for your click.', '每天一次：汇总 Canvas 新文件、截止日期、到期复习和未解决的困惑，排序并说明理由；每项任务都等你点击后才执行。', 'brief today agenda proactive 今日 简报 主动 智能体 计划'],
   'revision-plan': ['ai','review','ai','Choose an exam date, chapters and daily study time to generate a plan.', '选定考试日期、章节和每日学习时间，生成复习计划。', 'schedule study plan exam timetable 备考 规划'],
   'mock-paper': ['ai','review','ai','Generate a practice paper for a course and its selected scope.', '根据课程及选定范围生成模拟试卷。', 'practice test exam mock 模拟题 模拟卷'],
   'exam-analysis': ['ai','review','ai','Analyze a paper or page range and relate its questions to your course notes.', '分析整张试卷或指定页，并把题目与课程笔记联系起来。', 'analyze exam paper OCR 扫描 分析卷子'],

@@ -39,7 +39,7 @@ async function drive() {
     const fake=()=>({connected:true,accountKey:'fictional-owner',authMode:'token',canSubmit:true,canSubmitFiles:true,syncedAt:synced,snapshot:{courses:[{id:'9',name:'Course',assignments:[assignment],files:[]}]},courseLinks:{}});
     await p.route('**/api/canvas/status',r=>r.fulfill({json:fake()}));
     await p.route('**/api/canvas/submit',r=>{requests++;return r.fulfill({json:{assignmentId:'7',attempt:1,submittedAt:synced}});});
-    await p.locator('#tree [data-path="Report.md"]').waitFor();const origin=new URL(p.url()).origin;
+    await p.locator('#tree [data-path="Report.md"]').waitFor();await p.evaluate(()=>{localStorage.setItem('mo:labs','true');document.body.classList.remove('labs-off');});/* these tools are experimental (Settings → General) */const origin=new URL(p.url()).origin;
     const api=async(route,b)=>{const r=await fetch(origin+'/api/'+route,b?{method:'POST',headers:{'X-Vault':'1','Content-Type':'application/json'},body:JSON.stringify(b)}:{});const data=await r.json();assert(r.ok,JSON.stringify(data));return data;};
     await p.locator('#ribbon [data-cmd=delivery-check]').click();
     await ui('slot-label').first().waitFor();

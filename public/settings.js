@@ -135,6 +135,12 @@ function renderGeneral() {
   // The ribbon's language and theme buttons repeat these settings, so they are optional (off by default).
   new PM.Setting(content).setName(t('settings.ribbonExtras')).setDesc(t('settings.ribbonExtrasDesc'))
     .addToggle(tg => tg.setValue(!!H.store.get('ribbonExtras', false)).onChange(v => { H.store.set('ribbonExtras', v); H.applyRibbonExtras(); }));
+  new PM.Setting(content).setName(t('settings.briefAuto')).setDesc(t('settings.briefAutoDesc'))
+    .addToggle(tg => tg.setValue(H.store.get('briefAuto', true) !== false).onChange(v => H.store.set('briefAuto', v)))
+    .addButton(b => b.setButtonText(t('brief.title')).onClick(() => { closeSettings(); H.runCommand('daily-brief'); }));
+  // Tools still being tried out stay out of the way (palette, manual, ribbon, buttons) until turned on here.
+  new PM.Setting(content).setName(t('labs.title')).setDesc(t('labs.desc'))
+    .addToggle(tg => tg.setValue(H.labsOn()).onChange(v => { H.store.set('labs', v); H.applyLabs(); drawNav(); }));
   const vaultRow = new PM.Setting(content).setName(t('settings.vault')).setDesc(H.S.vault || '');
   // Desktop app only: switch to another vault folder (the app restarts on it).
   if (window.myobsidianDesktop) vaultRow.addButton(b => b.setButtonText(t('settings.switchVault')).onClick(() => window.myobsidianDesktop.chooseVault()));
@@ -278,6 +284,7 @@ function renderAI() {
   // 1. Which AI does each job
   content.createEl('h3', { cls: 'settings-sub', text: t('ai.jobs') });
   for (const f of AI.FEATURES) {
+    if (f === 'mock' && !H.labsOn()) continue; // mock papers are an experimental tool
     const s = new PM.Setting(content).setName(t('ai.job.' + f)).setDesc(t('ai.job.' + f + 'Desc'));
     const jm = jobModelRow(s, f);
     s.addDropdown(d => {
@@ -592,8 +599,13 @@ async function renderPlugins(token) {
         s.addExtraButton(b => b.setIcon('settings').setTooltip(t('settings.title')).onClick(() => show('plugin:' + id)));
       s.addToggle(tg => tg.setValue(PM.isEnabled(id)).onChange(async v => { if (v) await PM.enablePlugin(id); else await PM.disablePlugin(id); show('plugins'); }));
     }
-    new PM.Setting(content).setName(t('plugins.community')).setHeading();
   }
+  // Community plugins are an experimental tool: offered only with Experimental tools on (or once already in use).
+  if (!PM.pluginsOn() && !H.labsOn()) {
+    content.createEl('p', { cls: 'setting-note', text: t('labs.plugins') });
+    return;
+  }
+  if (builtin.length) new PM.Setting(content).setName(t('plugins.community')).setHeading();
   if (!PM.pluginsOn()) {
     const box = content.createDiv('settings-callout');
     box.createEl('h3', { text: t('plugins.restrictedTitle') });

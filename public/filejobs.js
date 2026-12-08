@@ -59,8 +59,10 @@ function openWindow(job, v, feature = job) {
   el.className = 'review-modal ai-tool fj-modal';
   el.innerHTML = `<div class="review-bg"></div><div class="review-box">
     <div class="review-head"><span class="review-title">${esc(t('fj.title.' + job))}</span><span class="review-progress"></span><button class="review-x">×</button></div>
-    <div class="review-card scroll fj-body"></div><div class="review-actions fj-actions"></div></div>`;
-  win = { el, ctl: new AbortController(), busy: true, v, feature, job, gen: 0 };
+    <div class="review-card scroll fj-body"></div>
+    <details class="fj-trace hidden" open><summary><span class="fj-trace-title"></span><span class="fj-trace-n muted"></span></summary><ol class="fj-trace-list"></ol></details>
+    <div class="review-actions fj-actions"></div></div>`;
+  win = { el, ctl: new AbortController(), busy: true, v, feature, job, gen: 0, trace: [], t0: Date.now() };
   el.querySelector('.review-bg').onclick = () => { if (!win?.busy) close(); };
   el.querySelector('.review-x').onclick = () => { if (win?.busy) win.ctl.abort(); else close(); };
   document.addEventListener('keydown', onKey, true);
@@ -144,8 +146,8 @@ function switchToManual() {
 }
 function working(title) {
   const body = win.el.querySelector('.fj-body'), actions = win.el.querySelector('.fj-actions');
-  win.busy = true; win.steps = [];
-  body.innerHTML = header(`<div class="check-busy"><span class="spinner"></span><span>${esc(title)}</span><span class="check-elapsed muted"></span></div><ul class="fj-steps"></ul>`);
+  win.busy = true;
+  body.innerHTML = header(`<div class="check-busy"><span class="spinner"></span><span>${esc(title)}</span><span class="check-elapsed muted"></span></div>`);
   const offerManual = win.job === 'import' && !win.manualRun && !win.applying;
   actions.innerHTML = `${offerManual ? `<button class="mod-button" data-a="manual">${esc(t('fj.manualScan'))}</button>` : ''}<button class="mod-button" data-a="stop">${esc(t('ai.stop'))}</button>`;
   actions.querySelector('[data-a=manual]')?.addEventListener('click', switchToManual);
@@ -154,17 +156,40 @@ function working(title) {
   const tick = setInterval(() => { const e = win?.el.querySelector('.check-elapsed'); if (!e) return clearInterval(tick); e.textContent = Math.round((Date.now() - t0) / 1000) + ' s'; }, 1000);
   return tick;
 }
+// The execution trace: every step the agent takes, by phase (perceive → plan → check → confirm → act → memory),
+// kept for the whole job so the student sees what was read, what was proposed, what Graphite checked and what it did.
+const PHASE = { framework: 'perceive', scan: 'perceive', list: 'perceive', read: 'perceive', tool: 'perceive', inbox: 'perceive',
+  think: 'plan', submit: 'plan', validate: 'check', check: 'check', await: 'confirm', confirmed: 'confirm',
+  copy: 'act', write: 'act', rollback: 'rollback', done: 'done' };
 function step(p) {
-  const ul = win?.el.querySelector('.fj-steps');
-  if (!ul) return;
+  if (!win?.trace) return;
   const label = p.step === 'framework' ? t('fj.started', { name: p.name, version: p.version || '' })
     : p.step === 'read' ? t('fj.read', { path: p.path }) : p.step === 'list' ? t('fj.list', { path: p.path })
       : p.step === 'tool' ? t('fj.tool', { path: p.path || p.tool }) : p.step === 'scan' ? t('fj.scan', { path: p.path })
         : p.step === 'copy' ? t('fj.copy', { i: p.i, n: p.n, path: p.path }) : p.step === 'write' ? t('fj.write', { path: p.path })
-          : p.step === 'think' ? t('fj.think', { n: p.turn }) : '';
+          : p.step === 'think' ? t('fj.think', { n: p.turn }) : p.step === 'inbox' ? t('tr.inbox', { n: p.n })
+            : p.step === 'submit' ? t('tr.submit') : p.step === 'validate' ? t('tr.validate', { kept: p.kept, proposed: p.proposed })
+              : p.step === 'check' ? t('tr.check') : p.step === 'await' ? t('tr.await', { n: p.n })
+                : p.step === 'confirmed' ? t('tr.confirmed', { n: p.n }) : p.step === 'rollback' ? t('tr.rollback', { n: p.n })
+                  : p.step === 'done' ? (p.failed ? t('tr.doneSome', { n: p.failed }) : t('tr.done')) : '';
   if (!label) return;
-  win.steps.push(label);
-  ul.innerHTML = win.steps.slice(-8).map(s => `<li>${esc(s)}</li>`).join('');
+  let phase = PHASE[p.step] || 'act';
+  // A write into the study record is the agent's memory.
+  const brain = AI.studyFolder();
+  if (p.step === 'write' && String(p.path || '').startsWith(brain + '/')) phase = 'memory';
+  win.trace.push({ phase, label, at: Date.now() - win.t0 });
+  drawTrace();
+}
+function drawTrace() {
+  const box = win?.el.querySelector('.fj-trace');
+  if (!box) return;
+  box.classList.toggle('hidden', !win.trace.length);
+  box.querySelector('.fj-trace-title').textContent = t('tr.title');
+  box.querySelector('.fj-trace-n').textContent = ' · ' + t('tr.steps', { n: win.trace.length });
+  const ol = box.querySelector('.fj-trace-list');
+  const stick = ol.scrollTop + ol.clientHeight >= ol.scrollHeight - 4;
+  ol.innerHTML = win.trace.map(x => `<li class="tr-${x.phase}"><span class="tr-phase">${esc(t('tr.phase.' + x.phase))}</span><span class="tr-text">${esc(x.label)}</span><span class="tr-at muted">${(x.at / 1000).toFixed(1)} s</span></li>`).join('');
+  if (stick) ol.scrollTop = ol.scrollHeight;
 }
 function fail(e) {
   if (!win) return;
@@ -286,6 +311,7 @@ async function apply(accept, acceptEdits, { destinations = null, manual = false 
   const me = win, gen = ++me.gen, current = () => win === me && me.gen === gen;
   me.ctl = new AbortController(); me.applying = true;
   const tick = working(t('fj.applying'));
+  step({ step: 'confirmed', n: (accept?.length || 0) + (acceptEdits?.length || 0) });
   let r;
   const payload = manual ? { phase: 'apply', planId: me.plan.planId, accept, destinations: destinations || {} } : { phase: 'apply', planId: me.plan.planId, accept, acceptEdits };
   try { r = await AI.agent(me.feature, me.job, payload, { onProgress: p => { if (current()) step(p); }, signal: me.ctl.signal, provider: me.v, graphite: manual && me.manualAsked }); }

@@ -71,6 +71,8 @@ const AI_SCHEMAS = {
     },
   },
   plan: { type: 'object', additionalProperties: false, required: ['title', 'markdown'], properties: { title: { type: 'string' }, markdown: { type: 'string' } } },
+  brief: { type: 'object', additionalProperties: false, required: ['headline', 'items'], properties: { headline: { type: 'string' },
+    items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'why'], properties: { id: { type: 'string' }, why: { type: 'string' } } } } } },
   exam: { type: 'object', additionalProperties: false, required: ['title', 'markdown', 'problems'], properties: { title: { type: 'string' }, markdown: { type: 'string' },
     problems: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['no', 'page', 'topic', 'question', 'myAnswer', 'mistake'],
       properties: { no: { type: 'string' }, page: { type: 'integer' }, topic: { type: 'string' }, question: { type: 'string' }, myAnswer: { type: 'string' }, mistake: { type: 'string' } } } } } },
@@ -110,6 +112,14 @@ If there are no mistakes, return an empty issues list.`,
 Write 3 to 8 questions that test understanding of the most important ideas in the note, not trivia.
 Use only what the note says. Write questions and answers in the note's own language (if unclear, use ${ui}).
 Answers are short: one or two sentences.`,
+  brief: ui => `You are the daily study planner inside Graphite, a student's notes app. Graphite has already gathered today's facts about the student: new course files, assignment deadlines, review questions and mistakes that are due, open confusions from their study record and their own next steps. Each fact is a candidate task with an id.
+Choose the 3 to 5 tasks that matter most today and put them in the order the student should do them:
+- An unsubmitted assignment due within about 48 hours comes first.
+- Prefer tasks that touch an open confusion, and say so when a new file, a review or a deadline is about the same topic.
+- Keep the total realistic for one day (the minutes are given).
+- Use only the ids given; never invent a task.
+For each chosen task, why: one short sentence in ${ui} that tells the student why it is at this place today (concrete: the deadline, the confusion, the number of due questions).
+headline: one sentence in ${ui} summing up today (for example the one thing that matters most).`,
   plan: ui => `You make day-by-day revision plans for a university student's exam, as a Markdown note for their notes app.
 The input gives the exam, today's date, the exam date, what is examined, minutes per day, and the notes in range with how well the student remembers each (from their quiz history: strength 0–100%, questions due, or not studied yet).
 - Cover every note in range. Put weak, due and not-yet-studied topics first; revisit them later (spaced review).
@@ -173,6 +183,7 @@ title: a short note title such as "<document name> summary".`,
 const AI_EXAMPLES = {
   check: { summary: 'One sentence about the note.', issues: [{ type: 'spelling', quote: 'exact words from the note', suggestion: 'corrected words', explanation: 'Why it was wrong.' }] },
   questions: { questions: [{ question: 'A question about the note?', answer: 'A short answer.' }] },
+  brief: { headline: 'Finish the data structures homework first; LA eigenvalues ties today together.', items: [{ id: 'T3', why: 'Due tomorrow at 23:59 and not submitted.' }, { id: 'T1', why: 'The new slides cover eigenvalues, your open confusion.' }] },
   plan: { title: 'Linear Algebra midterm revision plan', markdown: '---\ntags: [Revision plan]\ncreated: 2026.11.20\n---\n...' },
   exam: { title: 'Mock midterm analysis', markdown: '---\ntags: [Exam analysis]\ncreated: 2026.11.20\n---\n## Summary\n...', problems: [{ no: '1', page: 1, topic: 'Eigenvalues', question: 'Find the eigenvalues of A.', myAnswer: 'lambda = 2', mistake: 'Missed the repeated root.' }] },
   connect: { related: [{ title: 'Exact note title from the list', why: 'uses its definition of X' }] },
@@ -216,6 +227,10 @@ function tidyResult(task, out) {
   if (task === 'check') { out.summary = String(out.summary || ''); out.issues = Array.isArray(out.issues) ? out.issues : []; }
   else if (task === 'questions') out.questions = Array.isArray(out.questions) ? out.questions : [];
   else if (task === 'transcribe') { out.markdown = String(out.markdown || '').trim(); out.title = String(out.title || ''); if (!out.markdown) throw new SyntaxError('empty'); }
+  else if (task === 'brief') {
+    out.headline = String(out.headline || '');
+    out.items = (Array.isArray(out.items) ? out.items : []).filter(x => x && typeof x === 'object' && x.id).map(x => ({ id: String(x.id), why: String(x.why || '') })).slice(0, 8);
+  }
   else if (task === 'plan' || task === 'exam') {
     out.title = String(out.title || ''); out.markdown = String(out.markdown || ''); if (!out.markdown) throw new SyntaxError('empty');
     if (task === 'exam') out.problems = (Array.isArray(out.problems) ? out.problems : []).filter(x => x && typeof x === 'object').map(x => ({

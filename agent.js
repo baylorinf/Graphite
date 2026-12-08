@@ -198,6 +198,7 @@ module.exports = function createAgent(h) {
       onProgress: p => run.progress(p.step === 'read' || p.step === 'list' ? { ...p, path: shortPath(p.path) } : p),
     });
     run.reads = (run.reads || []).concat(out.reads || []);
+    if (out.result && typeof out.result === 'object') run.progress({ step: 'submit' });
     if (!out.result || typeof out.result !== 'object') throw Object.assign(new HttpError(502, 'no result'), { code: 'noResult', framework: run.fw });
     if (writes) { // write the proposed index edits with the same checks the model's own writes get
       const impl = tools(run);
@@ -234,6 +235,7 @@ module.exports = function createAgent(h) {
       for (const c of r.calls) {
         if (c.name === terminal) {
           if (c.bad) { results.push({ id: c.id, text: 'Error: the arguments were not valid JSON' }); continue; }
+          run.progress({ step: 'submit' });
           return c.args;
         }
         let text;
@@ -476,6 +478,7 @@ module.exports = function createAgent(h) {
       }
     } catch (e) {
       const kept = [];
+      run.progress({ step: 'rollback', n: undo.length });
       for (const item of undo.reverse()) {
         try {
           await withFileLock(item.abs,async()=>{
@@ -689,6 +692,7 @@ Write reasons, questions and the note in ${lang}.`;
       used.add(+it.id);
       items.push({ src: c.src, name: c.name, dest, kind: c.kind, course: c.course, size: c.size });
     }
+    run.progress({ step: 'validate', proposed: (Array.isArray(out.items) ? out.items : []).length, kept: items.length });
     const pick = (arr, f) => (Array.isArray(arr) ? arr : []).map(x => ({ c: shown[+x.id], x })).filter(o => o.c && !used.has(shown.indexOf(o.c))).map(f);
     const ignore = pick(out.ignore, o => ({ src: o.c.src, name: o.c.name, reason: String(o.x.reason || '') }));
     const questions = pick(out.questions, o => ({ src: o.c.src, name: o.c.name, question: String(o.x.question || '') }));
@@ -1250,7 +1254,9 @@ Then call submit_plan once. "shown" is the short link label, e.g. "投影 Projec
       items.push({ id: cap.id, fingerprint: cap.fingerprint, occurrence: cap.occurrence, copyCount: cap.copyCount,
         kind: cap.kind, quote: cap.quote.slice(0, 160), target: t.rel, mode: has ? 'append' : 'new', text: body, shown: String(it.shown || '') });
     }
-    return { job: 'inbox', items, edits: brain ? await checkEdits(out.edits,versions) : [], summary: String(out.summary || ''), total: caps.length };
+    const inboxEdits = brain ? await checkEdits(out.edits,versions) : [];
+    run.progress({ step: 'validate', proposed: (Array.isArray(out.items) ? out.items : []).length + (Array.isArray(out.edits) ? out.edits : []).length, kept: items.length + inboxEdits.length });
+    return { job: 'inbox', items, edits: inboxEdits, summary: String(out.summary || ''), total: caps.length };
   }
 
   function selectedCaptures(run, plan) {
@@ -1362,7 +1368,9 @@ Then call submit_plan with edits (each the whole new file) and a short summary i
     if (!hist.trim()) return { job: 'brain', empty: true, edits: [] };
     const versions = await studyRecordVersions();
     const out = await loop(run, { system: BRAIN_SYSTEM(run.langName), user: `Today: ${today()}\n\n<conversation>\n${hist}\n</conversation>`, toolNames: ['list_dir', 'read_file', 'submit_plan'], submit: BRAIN_SUBMIT, maxTurns: 14 });
-    return { job: 'brain', edits: await checkEdits(out.edits,versions), summary: String(out.summary || '') };
+    const brainEdits = await checkEdits(out.edits,versions);
+    run.progress({ step: 'validate', proposed: (Array.isArray(out.edits) ? out.edits : []).length, kept: brainEdits.length });
+    return { job: 'brain', edits: brainEdits, summary: String(out.summary || '') };
   }
   async function brainApply(run, plan) {
     const accept = acceptSet(run.body.acceptEdits ?? run.body.accept, plan.edits);
@@ -1464,9 +1472,11 @@ Then call submit_plan with edits (each the whole new file) and a short summary i
           plans.set(planId, { ...result, owner:fw || provider, vault:VAULT(), at: Date.now() });
           result = { ...result, planId, edits: (result.edits || []).map(({ content, base, ...e }) => e) };
           if (result.items) result.items = result.items.map(({text,...it})=>text ? {...it,preview:text.slice(0,600)} : it);
+          run.progress({ step: 'await', n: (result.items || []).length + (result.edits || []).length });
         }
       }
       if (fw) result = { ...result, framework: fw, reads: (run.reads || []).slice(0, 50) };
+      if (plan) run.progress({ step: 'done', failed: Array.isArray(result.failed) ? result.failed.length : 0 });
       line({ result });
     } catch (e) { line({ error: e.message || String(e), status: e.status || 500, ...(e.code ? { code: e.code } : {}), ...(e.framework ? { framework: e.framework, detail: e.detail || '' } : {}), ...(e.stage ? { stage: e.stage } : {}), ...(e.access ? {access:e.access} : {}), ...(e.recovery ? {recovery:e.recovery} : {}), ...(e.sourceFailures ? {failed:e.sourceFailures} : {}) }); }
     res.end();

@@ -73,6 +73,7 @@ async function main() {
     await ctx.addInitScript(({ lang, plugins }) => {
       localStorage.setItem('mo:lang', JSON.stringify(lang));
       if (plugins) localStorage.setItem('mo:pluginsOn', '1');
+      localStorage.setItem('mo:labs', 'true'); // mock papers are an experimental tool (Settings → General)
       localStorage.setItem('mo:ai', JSON.stringify({ keys: { deepseek: 'test-only' }, models: { deepseek: 'deepseek-flash' }, use: { check: 'deepseek', quiz: 'off', chat: 'claude-code', plan: 'deepseek', exam: 'deepseek', format: 'deepseek', connect: 'deepseek' } }));
     }, { lang, plugins });
     await ctx.route(origin + '/api/ai', async r => {

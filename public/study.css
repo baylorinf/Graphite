@@ -293,3 +293,53 @@
 .gdd-opt.is-on .aip-name { font-weight: 600; }
 .gdd-opt.is-disabled { opacity: .45; cursor: default; }
 .gdd-none { padding: 10px; color: var(--text-muted); font-size: 13px; }
+
+/* Execution trace of an agent job: what it read, proposed, what Graphite checked and did. */
+.fj-trace { margin: 0 16px 8px; border: 1px solid var(--border, var(--bg-3)); border-radius: 8px; background: var(--bg-2); font-size: 12px; }
+.fj-trace.hidden { display: none; }
+.fj-trace > summary { cursor: pointer; padding: 6px 10px; font-weight: 600; user-select: none; }
+.fj-trace-list { list-style: none; margin: 0; padding: 0 10px 8px; max-height: 190px; overflow: auto; }
+.fj-trace-list li { display: grid; grid-template-columns: 64px 1fr auto; gap: 8px; align-items: baseline; padding: 2px 0; }
+.fj-trace-list .tr-text { overflow-wrap: anywhere; }
+.fj-trace-list .tr-at { font-variant-numeric: tabular-nums; font-size: 11px; }
+.tr-phase { justify-self: start; padding: 0 6px; border-radius: 9px; font-size: 11px; line-height: 17px; color: #fff; background: #8a8f98; }
+.tr-perceive .tr-phase { background: #3584e4; }
+.tr-plan .tr-phase { background: #9141ac; }
+.tr-check .tr-phase { background: #2ec27e; }
+.tr-confirm .tr-phase { background: #e5a50a; }
+.tr-act .tr-phase { background: #1c71d8; }
+.tr-memory .tr-phase { background: #c061cb; }
+.tr-rollback .tr-phase { background: #e5534b; }
+.tr-done .tr-phase { background: #26a269; }
+
+/* Experimental tools off (Settings → General): their buttons are hidden everywhere. */
+.labs-off [data-lab], .labs-off [data-fv="errata"], .labs-off [data-cv="delivery-check"],
+.labs-off [data-cmd-run="mock-paper"], .labs-off .graph-card [data-a="wander"], .labs-off [data-a="wander"] { display: none !important; }
+
+/* Today's study brief */
+.brief-modal .review-box { width: min(720px, 94vw); }
+.brief-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 11.5px; margin-bottom: 8px; }
+.brief-step { padding: 1px 8px; border-radius: 10px; background: var(--bg-2); color: var(--text-muted); }
+.brief-step.past { color: var(--text-normal, inherit); }
+.brief-step.now { background: var(--accent, #7f6df2); color: #fff; font-weight: 600; }
+.brief-arrow { color: var(--text-muted); }
+.brief-sensed { font-size: 12.5px; margin: 0 0 10px; }
+.brief-h { font-size: 18px; margin: 4px 0 12px; }
+.brief-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.brief-item { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: start; padding: 10px 12px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--border); }
+.brief-item.is-urgent { box-shadow: inset 3px 0 0 #e5534b; }
+.brief-item.is-done, .brief-item.is-skipped { opacity: .55; }
+.brief-ico { font-size: 18px; line-height: 24px; text-align: center; }
+.brief-title { font-weight: 600; }
+.brief-detail { font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+.brief-why { font-size: 12.5px; margin-top: 4px; }
+.brief-why::before { content: '💡 '; }
+.brief-do { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 96px; }
+.brief-do .mod-button { font-size: 12px; padding: 3px 10px; }
+.brief-skip { opacity: .8; }
+.brief-min { font-size: 11px; text-align: center; }
+.brief-tag { font-size: 10.5px; font-weight: 500; padding: 0 6px; border-radius: 8px; background: var(--bg-3, var(--bg-2)); color: var(--text-muted); vertical-align: 1px; }
+.brief-tag.hot { background: #c061cb; color: #fff; }
+.brief-by { font-size: 12px; margin-top: 12px; display: flex; align-items: center; gap: 6px; }
+.brief-actions { align-items: center; }
+.brief-auto { margin-right: auto; font-size: 12.5px; display: flex; align-items: center; gap: 6px; }
