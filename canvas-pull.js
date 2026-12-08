@@ -61,8 +61,8 @@ async function saveNote(base, folder, name, item, text, locals, due, previous, w
       if(/(?<!\\)\$/.test(tex))return escapeText(tex);
       return p.display ? '\n\n$$\n'+tex+'\n$$\n\n' : '$'+tex+'$';
     }).join('');
-    lines.push(body,'');
-  } else if (text) lines.push(escapeText(text), '');
+    lines.push(markdownLists(body),'');
+  } else if (text) lines.push(markdownLists(escapeText(text)), '');
   for(const media of item.videos || (item.mediaUrl ? [{title:'在线观看课程视频',url:item.mediaUrl}] : [])){
     const url=playerUrl(media.url);
     if(url)lines.push('- ['+escapeText(media.title)+']('+url+')');
@@ -81,9 +81,16 @@ async function saveNote(base, folder, name, item, text, locals, due, previous, w
   const source = sourceLink(item.url);
   if (source) lines.push('[在 Canvas 查看]('+source+')', '');
   const bytes = Buffer.from(lines.join('\n')), digest=createHash('sha256').update(bytes).digest('hex');
+  // Early versions wrote this page without keeping a record of it, so a later pull found the name taken and saved a
+  // second copy ("<name> (2).md"). Such an old copy is moved to the vault's .trash and this note takes its name back;
+  // the second copy goes to the trash too if it is still exactly as we wrote it.
+  let legacy = await legacyNote(folder, name, item, source);
+  // …unless it is the note we keep track of and the student has changed it since.
+  if (legacy && previous?.path && path.resolve(base, previous.path) === legacy &&
+      await fingerprint(base, previous.path) !== previous.digest) legacy = null;
   // Keep references to earlier generated notes stable. An app-edited note is
   // protected by the same lock and last-byte check as the normal vault editor.
-  if (previous?.path && path.dirname(path.resolve(base,previous.path)) === folder && path.extname(previous.path)==='.md') {
+  if (!legacy && previous?.path && path.dirname(path.resolve(base,previous.path)) === folder && path.extname(previous.path)==='.md') {
     const target=path.join(base,previous.path);
     if (await fingerprint(base,previous.path) === digest) return {...previous,digest,unchanged:true};
     if (previous.owned && writer) {
@@ -98,12 +105,46 @@ async function saveNote(base, folder, name, item, text, locals, due, previous, w
       } catch(e) {if(e!==conflict)throw e;}
     }
   }
+  if (legacy) await toTrash(base, legacy);
   const tmp = path.join(folder,'.canvas-part-' + randomUUID());
   try {
     await fsp.writeFile(tmp, bytes, {flag:'wx',mode:0o600});
     const saved = await publish(tmp,folder,name,digest,bytes.length);
-    return { path:path.relative(base,saved.target).split(path.sep).join('/'), owned:!saved.unchanged,digest,unchanged:saved.unchanged };
+    const rel = path.relative(base,saved.target).split(path.sep).join('/');
+    if (legacy && previous?.path && previous.path !== rel && path.extname(previous.path)==='.md' &&
+        path.dirname(path.resolve(base,previous.path)) === folder && await fingerprint(base,previous.path) === previous.digest)
+      await toTrash(base, path.join(base,previous.path));
+    return { path:rel, owned:!saved.unchanged,digest,unchanged:saved.unchanged };
   } finally { await fsp.unlink(tmp).catch(()=>{}); }
+}
+
+// Plain-text bullets from the school page become Markdown list items.
+const markdownLists = s => s.replace(/(^|\n)[ \t]*•[ \t]*/g, '$1- ');
+
+// An old generated note at <folder>/<name>: no front matter, starts with this page's title and links to this very
+// Canvas page. Notes the student wrote never look like that, so nothing of theirs is moved.
+async function legacyNote(folder, name, item, source) {
+  if (!source) return null;
+  const file = path.join(folder, name);
+  let text;
+  try { if (!(await fsp.lstat(file)).isFile()) return null; text = await fsp.readFile(file, 'utf8'); } catch { return null; }
+  if (text.startsWith('---') || !text.startsWith('# ' + escapeText(item.title) + '\n')) return null;
+  return text.includes('[在 Canvas 查看](' + source + ')') ? file : null;
+}
+async function toTrash(base, file) {
+  const trash = path.join(base, '.trash');
+  await fsp.mkdir(trash, { recursive: true });
+  const ext = path.extname(file), stem = path.basename(file, ext);
+  for (let n = 1; n <= 1000; n++) {
+    const target = path.join(trash, n === 1 ? stem + ext : `${stem} ${n}${ext}`);
+    try { await fsp.link(file, target); await fsp.unlink(file); return target; }
+    catch (e) {
+      if (e.code === 'EEXIST') continue;
+      if (['ENOTSUP','EOPNOTSUPP','EPERM','EXDEV','ENOSYS'].includes(e.code)) { await fsp.copyFile(file, target, fs.constants.COPYFILE_EXCL); await fsp.unlink(file); return target; }
+      throw e;
+    }
+  }
+  return null;
 }
 
 // Files as downloaded go to the hidden store (.obsidian/graphite/canvas/<Course (id)>/); `place` files them into
@@ -220,4 +261,4 @@ async function pullMaterials({ vault, courses, download, previous={}, previousNo
   return {result,cache,noteCache};
 }
 
-module.exports = { pullMaterials };
+module.exports = { pullMaterials, saveNote };
