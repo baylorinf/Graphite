@@ -405,6 +405,10 @@ export function removeItem(id) { clearMistakeDraft(id); setItem(id, null); setCa
 export function setDue(id, day) { const c = state.cards[id]; if (c) setCard(id, { ...c, due: day }); }
 export const dueOf = id => state?.cards?.[id]?.due ?? null;
 const shortName = p => String(p || '').split('/').pop().replace(/\.(md|pdf|docx?|pptx?)$/i, '');
+// A heading path as plain text for the "from" line: links show their text ([[a#b|p. 2]] → p. 2, [t](u) → t), not code.
+export const plainHeading = s => String(s || '')
+  .replace(/!?\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_, target, alias) => alias || shortName(target.split('#')[0]) || target)
+  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
 const imgMd = p => `![](/vault/${String(p).split('/').map(encodeURIComponent).join('/')})`;
 function itemCard(id, v) {
   const where = v.src ? `${shortName(v.src)}${v.page ? ' p.' + v.page : ''}` : t('mist.noSource');
@@ -517,7 +521,8 @@ export function todaysQueue() {
 }
 // A check on one note: its new and due questions first, then the rest (up to 8).
 export function noteQueue(path) {
-  const d = today(), cards = cardsFor(path);
+  // A note's own questions, plus the cards and mistakes made from it (for a PDF those are its only ones).
+  const d = today(), cards = [...cardsFor(path), ...itemCards().filter(c => c.path === path)];
   const pri = c => (!state.cards[c.id] ? 0 : state.cards[c.id].due <= d ? 1 : 2);
   return [...cards].sort((a, b) => pri(a) - pri(b) || a.line - b.line).slice(0, 8);
 }
@@ -618,7 +623,7 @@ function showCard() {
   // Mistakes and PDF cards link back to the exact page of their source.
   el.querySelector('.review-source').innerHTML = card.kind === 'mistake' || card.kind === 'card'
     ? `<span class="review-kind">${escapeHtml(t(card.kind === 'mistake' ? 'mist.kind' : 'pcard.kind'))}</span> ${card.path ? `<a href="#" class="review-goto" data-path="${escapeHtml(card.path)}" data-page="${card.page || 0}">${escapeHtml(t('mist.backTo', { where: card.note }))}</a>` : ''}`
-    : `<a href="#" data-open="${escapeHtml(card.path)}">${escapeHtml(t('review.fromNote', { note: card.note }))}</a>${card.section && card.kind !== 'note' ? ` <span class="review-section">› ${escapeHtml(card.section)}</span>` : ''}`;
+    : `<a href="#" data-open="${escapeHtml(card.path)}">${escapeHtml(t('review.fromNote', { note: card.note }))}</a>${card.section && card.kind !== 'note' ? ` <span class="review-section">› ${escapeHtml(plainHeading(card.section))}</span>` : ''}`;
   el.querySelector('.review-goto')?.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const { path, page } = ev.currentTarget.dataset; consultSource(s, path, +page); });
   H.renderInto(el.querySelector('.review-q'), card.q, card.path, 1);
   // A mistake: answer it again first (written down), then compare with your old answer.
@@ -692,7 +697,7 @@ export async function checkNote(path) {
   if (!path) return;
   await reloadReview(); // start from what every window has saved
   const note = path.split('/').pop().replace(/\.md$/i, '');
-  const ai = H.aiQuestions?.();
+  const ai = /\.md$/i.test(path) && H.aiQuestions?.(); // AI questions are written from a note's text, not a PDF's
   if (ai) {
     const f = H.S.files.get(path), content = H.getNoteText(path);
     const key = hash(content);
