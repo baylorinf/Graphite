@@ -208,6 +208,7 @@ const TASK_FIELDS = {
   questions: ['brainFolder', 'noteLanguage', 'about'],
   check: ['noteLanguage', 'about'],
   plan: ['courses', 'brainFolder', 'noteLanguage', 'about'],
+  brief: ['courses', 'about'],
   exam: ['courses', 'brainFolder', 'noteLanguage', 'about'],
   mock: ['courses', 'brainFolder', 'noteLanguage', 'about'],
   format: ['readOnlyFolders', 'noteLanguage'],

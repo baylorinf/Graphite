@@ -26,7 +26,7 @@ async function drive(){
   try{
     p=await e.firstWindow();p.setDefaultTimeout(7000);
     await p.locator('#tree [data-path="Practice.md"]').waitFor();
-    await p.evaluate(value=>localStorage.setItem('mo:lang',JSON.stringify(value)),lang);
+    await p.evaluate(value=>{localStorage.setItem('mo:lang',JSON.stringify(value));localStorage.setItem('mo:labs','true');},lang); // these tools are experimental (Settings → General)
     const ui=name=>p.getByTestId('gp-'+name);
     const state=()=>p.evaluate(async()=> (await fetch('/api/practice-agents/state')).json());
     const open=async()=>{await p.locator('#ribbon [data-cmd=worked-practice]').click();await ui('topic').waitFor();};

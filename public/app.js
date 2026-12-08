@@ -24,6 +24,7 @@ import { createErrata } from '/errata-ui.js';
 import { createLocalTools } from '/local-tools-ui.js';
 import { createPracticeUI } from '/practice-ui.js';
 import { createMaterialUI } from '/material-ui.js';
+import * as BRIEF from '/brief.js';
 import { createReferencePane } from '/reference.js';
 import { createCanvasView } from '/canvas-view.js';
 import { canvasText } from '/canvas-strings.js';
@@ -1775,16 +1776,16 @@ async function newCodeFile() {
    Commands & shortcuts
    ===================================================================== */
 const COMMANDS = [
-  {id:'material-sources',name:'Assignment source finder',get label(){return localLabel('材料研习台 · 作业溯源','Material Lab · Assignment sources');},run:()=>materialUI.open('sources')},
-  {id:'material-coverage',name:'Lecture and note coverage',get label(){return localLabel('笔记查漏','Lecture and note coverage');},run:()=>materialUI.open('coverage')},
-  {id:'material-oral',name:'Oral rehearsal',get label(){return localLabel('答辩抽练','Oral rehearsal');},run:()=>materialUI.open('oral')},
-  {id:'worked-practice',name:'Worked-example fading',get label(){return localLabel('例题渐隐','Worked-example fading');},run:()=>practiceUI.open('practice')},
-  {id:'confidence-review',name:'Confidence calibration',get label(){return localLabel('把握度复盘','Confidence calibration');},run:()=>practiceUI.open('calibration')},
-  { id:'delivery-check',name:'Assignment delivery check',get label(){return localLabel('作业交付检查','Assignment delivery check');},run:()=>localTools.open('delivery') },
-  { id:'counterexample-coach',name:'Counterexample coach',get label(){return localLabel('反例教练','Counterexample coach');},run:()=>localTools.open('coach') },
-  { id:'schedule-conflicts',name:'Study time scheduling',get label(){return localLabel('时间冲突调度','Study time scheduling');},run:()=>localTools.open('schedule') },
-  { id: 'errata-sources', name: 'Tracked lecture sources', get label() { return errata.labels().paletteTracked; }, run: () => errata.openTracked() },
-  { id: 'errata-track', name: 'Track a lecture paragraph', get label() { return errata.labels().paletteTrack; }, run: () => errata.openTrack(errataContext()) },
+  {id:'material-sources',lab:true,name:'Assignment source finder',get label(){return localLabel('材料研习台 · 作业溯源','Material Lab · Assignment sources');},run:()=>materialUI.open('sources')},
+  {id:'material-coverage',lab:true,name:'Lecture and note coverage',get label(){return localLabel('笔记查漏','Lecture and note coverage');},run:()=>materialUI.open('coverage')},
+  {id:'material-oral',lab:true,name:'Oral rehearsal',get label(){return localLabel('答辩抽练','Oral rehearsal');},run:()=>materialUI.open('oral')},
+  {id:'worked-practice',lab:true,name:'Worked-example fading',get label(){return localLabel('例题渐隐','Worked-example fading');},run:()=>practiceUI.open('practice')},
+  {id:'confidence-review',lab:true,name:'Confidence calibration',get label(){return localLabel('把握度复盘','Confidence calibration');},run:()=>practiceUI.open('calibration')},
+  { id:'delivery-check',lab:true,name:'Assignment delivery check',get label(){return localLabel('作业交付检查','Assignment delivery check');},run:()=>localTools.open('delivery') },
+  { id:'counterexample-coach',lab:true,name:'Counterexample coach',get label(){return localLabel('反例教练','Counterexample coach');},run:()=>localTools.open('coach') },
+  { id:'schedule-conflicts',lab:true,name:'Study time scheduling',get label(){return localLabel('时间冲突调度','Study time scheduling');},run:()=>localTools.open('schedule') },
+  { id: 'errata-sources', lab: true, name: 'Tracked lecture sources', get label() { return errata.labels().paletteTracked; }, run: () => errata.openTracked() },
+  { id: 'errata-track', lab: true, name: 'Track a lecture paragraph', get label() { return errata.labels().paletteTrack; }, run: () => errata.openTrack(errataContext()) },
   { id: 'sjtu-canvas', name: 'SJTU Canvas courses, files and deadlines', run: () => openCustomTab('sjtu-canvas', 'courses', {here:true}) },
   { id:'new-code-file', name:'Create a code file', run:newCodeFile },
   { id:'mode-study', name:'Study mode', run: () => setAppMode('study') },
@@ -1834,11 +1835,12 @@ const COMMANDS = [
   { id: 'start-review', name: 'Start today’s review', run: () => RV.startDailyReview() },
   { id: 'check-note', name: 'Check this note for mistakes', kbd: 'Ctrl+Shift+E', available: () => !!S.current, run: async () => { if (S.dirty) await saveNow(); CK.checkNote(S.current); } },
   { id: 'tidy-format', name: 'Tidy this note\'s format to match its folder', kbd: 'Ctrl+Shift+Y', available: () => !!S.current, run: () => SA.tidyFormat(S.current) },
+  { id: 'daily-brief', name: "Today's study brief", run: () => BRIEF.openBrief() },
   { id: 'revision-plan', name: 'Make an exam revision plan', run: () => SA.planDialog() },
   { id: 'find-course-files', name: 'Find new course files on this computer', run: () => FJ.runFileJob('import', 'import') },
   { id: 'find-course-files-manual', name: 'Find new course files (Graphite scan only, no AI)', run: () => FJ.runFileJob('import', 'import', { manual: true }) },
   { id: 'file-inbox', name: 'File my captures into my notes', run: () => FJ.runFileJob('inbox', 'inbox') },
-  { id: 'mock-paper', name: 'Make a mock paper', run: () => SA.mockDialog() },
+  { id: 'mock-paper', lab: true, name: 'Make a mock paper', run: () => SA.mockDialog() },
   { id: 'summarize-pdf', name: 'Summarize this PDF', available: () => S.view === 'file' && /\.pdf$/i.test(S.filePath || ''), run: () => SUM.summaryDialog(S.filePath) },
   { id: 'exam-analysis', name: 'Analyse an exam paper', run: () => SA.examDialog(S.view === 'file' && /\.pdf$/i.test(S.filePath || '') ? S.filePath : (S.current || '')) },
   { id: 'quiz-note', name: 'Quiz yourself on this note', kbd: 'Ctrl+Shift+K', available: () => !!S.current, run: async () => { if (S.dirty) await saveNow(); RV.checkNote(S.current); } },
@@ -1847,11 +1849,14 @@ const COMMANDS = [
   { id: 'study-settings', name: 'Open study settings', run: () => openSettings('study') },
   { id: 'feature-handbook', name: 'Search the feature manual', run: async () => { if (!(S.view === 'help' && S.helpPage === 'guide')) await showHelp('guide'); HB.focus(); } },
   { id: 'ai-settings', name: 'Choose who does each AI job', run: () => openSettings('ai') },
-  { id: 'reload-plugins', name: 'Reload plugins', run: async () => { await PM.reloadAll(); refreshSettings(); } },
+  { id: 'reload-plugins', lab: true, name: 'Reload plugins', run: async () => { await PM.reloadAll(); refreshSettings(); } },
 ];
 // Returns false when the command does not exist or is not available right now.
 const noteCommands = new Set(['duplicate','delete','insert-date','insert-time','insert-table','insert-callout','insert-math','tidy-format','check-note','quiz-note','toggle-mode','mode-source','mode-split','mode-preview']);
-const commandAvailable = c => !!c && !(codeEditor.activePath && noteCommands.has(c.id)) && (!c.available || c.available());
+// Experimental tools (Settings → General) are hidden unless turned on: the palette, the manual and the ribbon.
+const labsOn = () => !!store.get('labs', false);
+function applyLabs() { document.body.classList.toggle('labs-off', !labsOn()); }
+const commandAvailable = c => !!c && !(c.lab && !labsOn()) && !(codeEditor.activePath && noteCommands.has(c.id)) && (!c.available || c.available());
 const runCommand = id => {
   const c = COMMANDS.find(x => x.id === id);
   if (!commandAvailable(c)) return false;
@@ -2824,7 +2829,7 @@ $('#help-tabs').addEventListener('click', e => { const b = e.target.closest('[da
 // The manual's search: live commands (translated name, shortcut, available now?) plus the guide's sections.
 let helpGuide = null;
 const HB = mountHandbook($('#help-find'), {
-  commands: () => COMMANDS.filter(c => c.id !== 'palette').map(c => ({ id: c.id, name: c.name, label: c.label || t('cmd.' + c.id), kbd: c.kbd || '', available: commandAvailable(c) })),
+  commands: () => COMMANDS.filter(c => c.id !== 'palette' && !(c.lab && !labsOn())).map(c => ({ id: c.id, name: c.name, label: c.label || t('cmd.' + c.id), kbd: c.kbd || '', available: commandAvailable(c) })),
   guide: () => helpGuide,
   update: () => { if (S.view === 'help' && S.helpPage === 'guide') { if (HB.active()) drawHandbook(); else showHelp('guide'); } },
 });
@@ -2895,7 +2900,10 @@ const host = {
   changeLanguage, applyTheme, showHelp,
   conflictFiles,
   checkUpdates, installUpdate,
-  store, onReviewChange, applyRibbonExtras,
+  store, onReviewChange, applyRibbonExtras, applyLabs, labsOn,
+  canvasStatus: () => canvasWorkspace.status(),
+  openFile: async path => { await sync(); await openInTab(path, { where: 'new', keep: true }); },
+  summarize: path => SUM.summaryDialog(path),
   checkNote: p => CK.checkNote(p),
   // The quiz asks Claude for extra questions when AI is set up and the Review setting allows it.
   aiQuestions: () => (AI.choice('quiz') !== 'off' ? (task, payload, o) => AI.request('quiz', task, payload, o) : null),
@@ -3519,12 +3527,14 @@ async function boot() {
   SA.initStudyAI(host);
   SUM.initSummary(host);
   FJ.initFileJobs(host);
+  BRIEF.initBrief(host);
   STUDY.initStudy(host);
   SNIP.initSnip(host);
   setLang(store.get('lang', null) || detectLang());
   applyI18n();
   for (const el of $$('[data-icon]')) el.innerHTML = icon(el.dataset.icon);
   applyRibbonExtras();
+  applyLabs();
   applyTheme();
   const app = $('#app');
   for (const side of ['left', 'right']) if (store.get(side + '-collapsed', false)) app.classList.add(side + '-collapsed');
@@ -3570,6 +3580,8 @@ async function boot() {
     if (orphans.length) closeTabs(orphans);
   }, 4000);
   if (S.current) { renderPreview(); PM.emitFileOpen(S.current); }
+  // Today's study brief, once a day, after Canvas and the review data have had a moment to load.
+  setTimeout(() => BRIEF.maybeAutoOpen().catch(console.error), 3500);
 }
 
 /* =====================================================================

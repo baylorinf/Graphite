@@ -24,15 +24,16 @@
 <body>
 <div id="app">
   <nav id="ribbon">
-    <button data-cmd="delivery-check" data-icon="list" data-i18n-title="cmd.delivery-check"></button>
-    <button data-cmd="worked-practice" data-icon="cap" data-i18n-title="cmd.worked-practice"></button>
-    <button data-cmd="material-sources" data-icon="search" data-i18n-title="cmd.material-sources"></button>
+    <button data-lab data-cmd="delivery-check" data-icon="list" data-i18n-title="cmd.delivery-check"></button>
+    <button data-lab data-cmd="worked-practice" data-icon="cap" data-i18n-title="cmd.worked-practice"></button>
+    <button data-lab data-cmd="material-sources" data-icon="search" data-i18n-title="cmd.material-sources"></button>
     <div id="app-mode" class="app-mode" role="group" hidden><button type="button" data-mode="study" aria-pressed="true" class="is-active"></button><button type="button" data-mode="code" aria-pressed="false"></button></div>
     <button data-cmd="toggle-left" data-icon="sidebarLeft" data-i18n-title="ribbon.toggleLeft"></button>
     <button data-cmd="quick-switcher" data-icon="switcher" data-i18n-title="ribbon.quickSwitcher" data-kbd="Ctrl+O"></button>
     <button data-cmd="graph" data-icon="graph" data-i18n-title="ribbon.graph" data-kbd="Ctrl+G"></button>
     <button data-cmd="daily" data-icon="calendar" data-i18n-title="ribbon.daily" data-kbd="Alt+D"></button>
     <button data-cmd="random" data-icon="dice" data-i18n-title="ribbon.random"></button>
+    <button id="brief-btn" data-cmd="daily-brief" data-icon="spark" data-i18n-title="cmd.daily-brief"></button>
     <button id="review-btn" data-cmd="review" data-icon="brain" data-i18n-title="ribbon.review" data-kbd="Alt+R"></button>
     <button data-cmd="palette" data-icon="terminal" data-i18n-title="ribbon.palette" data-kbd="Ctrl+P"></button>
     <div class="spacer"></div>
@@ -146,7 +147,7 @@
         <label data-i18n-title="graph.regionsTitle"><input type="checkbox" id="g-regions"> <span data-i18n="graph.regions"></span></label>
         <label data-i18n-title="graph.assocTitle"><input type="checkbox" id="g-assoc"> <span data-i18n="graph.associations"></span></label>
         <label data-i18n-title="graph.memoryTitle"><input type="checkbox" id="g-memory"> <span data-i18n="graph.memory"></span></label>
-        <button id="g-wander" data-i18n="graph.wander" data-i18n-title="graph.wanderTitle"></button>
+        <button id="g-wander" data-lab data-i18n="graph.wander" data-i18n-title="graph.wanderTitle"></button>
         <button data-cmd="graph-fit" data-i18n="graph.fit"></button>
         <button data-cmd="graph" data-i18n="graph.close"></button>
       </div>

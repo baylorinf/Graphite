@@ -20,7 +20,7 @@ async function main() {
   const browser = await chromium.launch({headless:true,executablePath:process.env.GRAPHITE_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--disable-background-networking']});
   try {
     const ctx = await browser.newContext({locale:'en',viewport:{width:1200,height:830}});
-    await ctx.addInitScript(()=>localStorage.setItem('mo:lang',JSON.stringify('en')));
+    await ctx.addInitScript(()=>{localStorage.setItem('mo:lang',JSON.stringify('en'));localStorage.setItem('mo:labs','true');}); // errata is an experimental tool
     await ctx.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
     const p = await ctx.newPage(); p.setDefaultTimeout(8000);
     p.on('pageerror',e=>console.error('Renderer:',e.message));

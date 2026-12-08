@@ -18,6 +18,7 @@ async function main(){
   try{
     p=await app.firstWindow();p.setDefaultTimeout(8000);
     await p.waitForFunction(()=>window.app?.commands);
+    await p.evaluate(()=>{localStorage.setItem('mo:labs','true');document.body.classList.remove('labs-off');}); // Material Lab is an experimental tool (Settings → General)
     await p.route('https://**/*',r=>r.abort());
     const ui=s=>p.getByTestId('ml-'+s);
     const open=async tab=>{await p.evaluate(tab=>window.app.commands.executeCommandById('material-'+tab),tab);await ui('dialog').waitFor();};
