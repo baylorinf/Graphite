@@ -22,7 +22,7 @@ function courseContent(html, courseId) {
     const { node, closing } = stack.pop();
     const tag = node.name;
     if (closing) {
-      if (block.has(tag)) text.push('\n');
+      if (block.has(tag) && tag !== 'li') text.push('\n'); // the next item, or the list's end, breaks the line
       else if (tag === 'td' || tag === 'th') text.push('\t');
       continue;
     }
@@ -35,7 +35,12 @@ function courseContent(html, courseId) {
     if (hidden.has(tag)) continue;
     if (node.type === 'text') { text.push(node.data.replace(/\s+/g,' ')); continue; }
     if (block.has(tag)) text.push('\n');
-    if (tag === 'li') text.push('• ');
+    // List items keep their kind: numbered in an <ol> ("2. "), bulleted otherwise ("• ", a Markdown "- " in notes).
+    if (tag === 'li') {
+      const parent = node.parent, items = parent?.children?.filter(n => n.name === 'li') || [];
+      const start = Number.parseInt(parent?.attribs?.start, 10);
+      text.push(parent?.name === 'ol' ? `${(Number.isFinite(start) ? start : 1) + items.indexOf(node)}. ` : '• ');
+    }
     if (tag === 'img' && node.attribs.alt) text.push(node.attribs.alt);
     if (tag === 'a' || tag === 'img') {
       const attr = node.attribs;

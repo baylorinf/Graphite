@@ -154,3 +154,39 @@ test('an authenticated web submission invokes the official form once and reuses 
   assert.deepEqual(a,b);assert.equal(times,1);
   await assert.rejects(svc.handle('POST','submit',{...body,type:'online_text_entry'}),e=>e.status===403);
 });
+
+test('keeps numbered and bulleted lists apart and writes them as Markdown lists',async t=>{
+  const html='<p>第 <math><mi>x</mi></math> 题</p><ol start="3"><li>证明 A</li><li>证明 B</li></ol><ul><li>备注</li></ul>';
+  const d=courseContent(html,'7');
+  const vault=await fs.mkdtemp(path.join(os.tmpdir(),'graphite-list-'));
+  t.after(()=>fs.rm(vault,{recursive:true,force:true}));
+  const { saveNote }=require('../canvas-pull');
+  const item={title:'作业',url:origin+'/courses/7/assignments/1',parts:d.parts};
+  const r=await saveNote(vault,vault,'作业 (1).md',item,d.text,new Map(),'',null,null);
+  const md=await fs.readFile(path.join(vault,r.path),'utf8');
+  assert.match(md,/\n3\. 证明 A\n4\. 证明 B\n/); assert.match(md,/\n- 备注/); assert.doesNotMatch(md,/•/);
+});
+
+test('an old generated note and its second copy give way to one note under the plain name',async t=>{
+  const vault=await fs.mkdtemp(path.join(os.tmpdir(),'graphite-legacy-'));
+  t.after(()=>fs.rm(vault,{recursive:true,force:true}));
+  const { saveNote }=require('../canvas-pull');
+  const url=origin+'/courses/7/assignments/1', item={title:'第7次作业',url};
+  const old='# 第7次作业\n\n截止时间：截止时间 11月6日 11月6日\n\nx\n\>\n0\n\n[在 Canvas 查看]('+url+')\n';
+  await fs.writeFile(path.join(vault,'第7次作业 (1).md'),old);
+  const mine='# 第7次作业\n\n我的笔记\n';                                  // a note the student wrote is never moved
+  await fs.writeFile(path.join(vault,'第8次作业 (2).md'),mine);
+  const first=await saveNote(vault,vault,'第7次作业 (1).md',item,'旧',new Map(),'',null,null);
+  assert.equal(first.path,'第7次作业 (1).md');                           // taken back from the old note
+  assert.equal(await fs.readFile(path.join(vault,'.trash','第7次作业 (1).md'),'utf8'),old);
+  // A vault from before the fix: the old note came back (e.g. synced) and the record points at "(2)".
+  await fs.rename(path.join(vault,first.path),path.join(vault,'第7次作业 (1) (2).md'));
+  await fs.writeFile(path.join(vault,'第7次作业 (1).md'),old);
+  const prev={...first,path:'第7次作业 (1) (2).md'};
+  const second=await saveNote(vault,vault,'第7次作业 (1).md',item,'新',new Map(),'',prev,null);
+  assert.equal(second.path,'第7次作业 (1).md');
+  assert.match(await fs.readFile(path.join(vault,second.path),'utf8'),/^---\ngraph: hide/);
+  await assert.rejects(fs.access(path.join(vault,'第7次作业 (1) (2).md')));
+  assert.equal((await fs.readdir(path.join(vault,'.trash'))).length,3);
+  assert.equal(await fs.readFile(path.join(vault,'第8次作业 (2).md'),'utf8'),mine);
+});

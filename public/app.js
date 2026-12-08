@@ -491,6 +491,49 @@ function renderMath(tex, display) {
   } catch (e) { return `<span class="math-error">${esc(e.message)}</span>`; }
 }
 
+// Where the $…$ formula that opens at src[i] closes, or -1. A "$" inside braces belongs to the formula
+// ("\text{（$n$ 偶）}"), and so does an escaped "\$". Like Obsidian, "$5 and $10" is not maths: no space just inside
+// the $ signs, no digit right after the closing one, and no line break.
+function inlineMathEnd(src, i) {
+  if (src[i] !== '$' || src[i + 1] === '$' || !/\S/.test(src[i + 1] || '')) return -1;
+  for (let j = i + 1, depth = 0; j < src.length; j++) {
+    const ch = src[j];
+    if (ch === '\n') return -1;
+    if (ch === '\\') { j++; continue; }
+    if (ch === '{') depth++;
+    else if (ch === '}') depth = Math.max(0, depth - 1);
+    else if (ch === '$' && depth === 0) return /\s/.test(src[j - 1]) || /\d/.test(src[j + 1] || '') ? -1 : j;
+  }
+  return -1;
+}
+
+// GFM splits a table row at every "|", even one inside a formula ("$|x|$", "$\|v\|$"). In table rows the bars
+// inside $…$ are written as \vert / \Vert first, which KaTeX draws the same. Fenced code is left alone.
+function protectTableMath(body) {
+  if (!body.includes('|') || !body.includes('$')) return body;
+  let fence = null;
+  return body.split('\n').map(line => {
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; return line; }
+    if (fence || !/^\s*\|.*\|\s*$/.test(line)) return line;
+    let out = '';
+    for (let i = 0; i < line.length; i++) {
+      if (line[i] === '\\') { out += line.slice(i, i + 2); i++; continue; }
+      if (line[i] === '`') { const e = line.indexOf('`', i + 1); if (e > i) { out += line.slice(i, e + 1); i = e; continue; } }
+      const display = line.startsWith('$$', i), end = display ? line.indexOf('$$', i + 2) : inlineMathEnd(line, i);
+      if (end > i) {
+        const open = display ? 2 : 1, close = display ? end + 2 : end + 1;
+        const bar = name => (_, next) => '\\' + name + (/[A-Za-z]/.test(next) ? ' ' : ''); // "\vert x", "\vert)"
+        const tex = line.slice(i + open, close - open).replace(/\\\|(?=([\s\S]?))/g, bar('Vert')).replace(/\|(?=([\s\S]?))/g, bar('vert'));
+        out += line.slice(i, i + open) + tex + line.slice(close - open, close);
+        i = close - 1; continue;
+      }
+      out += line[i];
+    }
+    return out;
+  }).join('\n');
+}
+
 marked.use({
   gfm: true,
   breaks: true,
@@ -515,8 +558,8 @@ marked.use({
       tokenizer(src) {
         let m = /^\$\$((?:\\[\s\S]|[^$])+?)\$\$/.exec(src);
         if (m) return { type: 'mathInline', raw: m[0], tex: m[1], display: true };
-        m = /^\$(?=\S)((?:\\[\s\S]|[^\\$\n])+?)\$(?!\d)/.exec(src);
-        if (m && !/\s$/.test(m[1])) return { type: 'mathInline', raw: m[0], tex: m[1], display: false };
+        const end = inlineMathEnd(src, 0);
+        if (end > 0) return { type: 'mathInline', raw: src.slice(0, end + 1), tex: src.slice(1, end), display: false };
       },
       renderer: t => renderMath(t.tex, t.display),
     },
@@ -610,7 +653,7 @@ function renderInto(el, text, from, depth = 0) {
   const { fm, body } = splitFrontmatter(text);
   const prev = renderCtx; renderCtx = { from };
   let html;
-  try { html = marked.parse(body); } catch (e) { html = `<pre>${esc(e.message)}</pre>`; }
+  try { html = marked.parse(protectTableMath(body)); } catch (e) { html = `<pre>${esc(e.message)}</pre>`; }
   finally { renderCtx = prev; }
   el.innerHTML = (depth === 0 && fm && Object.keys(fm).length ? renderProps(fm) : '') + html;
   postProcess(el, from, depth);
