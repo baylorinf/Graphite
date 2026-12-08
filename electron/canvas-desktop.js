@@ -70,6 +70,15 @@ function createCanvasDesktop({ app, BrowserWindow, session, safeStorage, vault }
   const file = path.join(app.getPath('userData'), 'canvas', key + '.bin');
   const storage = {
     async load() {
+      // A save cut off by a crash or power loss leaves "<store>.<uuid>.tmp" behind; one older than an hour is no
+      // save in progress, so it goes.
+      const dir = path.dirname(file), prefix = path.basename(file) + '.';
+      for (const name of await fsp.readdir(dir).catch(() => []))
+        if (name.startsWith(prefix) && name.endsWith('.tmp')) {
+          const stale = path.join(dir, name);
+          const st = await fsp.stat(stale).catch(() => null);
+          if (st?.isFile() && Date.now() - st.mtimeMs > 3600e3) await fsp.rm(stale, { force: true }).catch(() => {});
+        }
       let bytes;
       try { bytes = await fsp.readFile(file); } catch (e) { if (e.code === 'ENOENT') return {}; throw e; }
       try { return JSON.parse((await safeStorage.decryptStringAsync(bytes)).result); }
