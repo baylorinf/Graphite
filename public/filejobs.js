@@ -90,7 +90,7 @@ async function ccJob(job) {
   if (!on) {
     // Not connected: say exactly how, and let them check again here (not back to the same choice).
     body.innerHTML = who(false) + `<p>${esc(t('fj.ccHow1'))}</p>
-      <div class="fj-phrase"><code>${esc(CONNECT_PHRASE)}</code><button class="mod-button" data-a="copy">${esc(t('fj.copy'))}</button></div>
+      <div class="fj-phrase"><code>${esc(CONNECT_PHRASE)}</code><button class="mod-button" data-a="copy">${esc(t('fj.copyPhrase'))}</button></div>
       <p class="muted">${esc(t('fj.ccHow2'))}</p>`;
     actions.innerHTML = `<button class="mod-button mod-cta" data-a="again">${esc(t('fj.ccAgain'))}</button><button class="mod-button" data-a="settings">${esc(t('fj.otherAi'))}</button><button class="mod-button" data-a="close">${esc(t('review.close'))}</button>`;
     body.querySelector('[data-a=copy]').onclick = async () => { try { await navigator.clipboard.writeText(CONNECT_PHRASE); } catch { await window.myobsidianDesktop?.copyText?.(CONNECT_PHRASE); } H.toast(t('fj.copied')); };
