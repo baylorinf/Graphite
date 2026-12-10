@@ -28,21 +28,17 @@
     <button data-lab data-cmd="worked-practice" data-icon="cap" data-i18n-title="cmd.worked-practice"></button>
     <button data-lab data-cmd="material-sources" data-icon="search" data-i18n-title="cmd.material-sources"></button>
     <div id="app-mode" class="app-mode" role="group" hidden><button type="button" data-mode="study" aria-pressed="true" class="is-active"></button><button type="button" data-mode="code" aria-pressed="false"></button></div>
-    <button data-cmd="toggle-left" data-icon="sidebarLeft" data-i18n-title="ribbon.toggleLeft"></button>
-    <button data-cmd="quick-switcher" data-icon="switcher" data-i18n-title="ribbon.quickSwitcher" data-kbd="Ctrl+O"></button>
-    <button data-cmd="graph" data-icon="graph" data-i18n-title="ribbon.graph" data-kbd="Ctrl+G"></button>
-    <button data-cmd="daily" data-icon="calendar" data-i18n-title="ribbon.daily" data-kbd="Alt+D"></button>
-    <button data-cmd="random" data-icon="dice" data-i18n-title="ribbon.random"></button>
-    <button id="brief-btn" data-cmd="daily-brief" data-icon="checklist" data-i18n-title="cmd.daily-brief"></button>
-    <button id="review-btn" data-cmd="review" data-icon="brain" data-i18n-title="ribbon.review" data-kbd="Alt+R"></button>
-    <button data-cmd="palette" data-icon="terminal" data-i18n-title="ribbon.palette" data-kbd="Ctrl+P"></button>
+    <button id="brief-btn" data-cmd="daily-brief" data-icon="checklist" data-i18n-title="cmd.daily-brief" data-short="brief"></button>
+    <button id="review-btn" data-cmd="review" data-icon="brain" data-i18n-title="ribbon.review" data-kbd="Alt+R" data-short="review"></button>
+    <button id="canvas-btn" data-cmd="sjtu-canvas" data-icon="landmark" data-i18n-title="cmd.sjtu-canvas" data-short="canvas"></button>
+    <button data-cmd="quick-switcher" data-icon="switcher" data-i18n-title="ribbon.quickSwitcher" data-kbd="Ctrl+O" data-short="open"></button>
+    <button data-cmd="graph" data-icon="graph" data-i18n-title="ribbon.graph" data-kbd="Ctrl+G" data-short="graph"></button>
     <div class="spacer"></div>
-    <button id="update-btn" class="hidden" data-cmd="install-update" data-icon="download"></button>
-    <button id="canvas-btn" data-cmd="sjtu-canvas" data-icon="landmark" data-i18n-title="cmd.sjtu-canvas"></button>
-    <button data-cmd="help" data-icon="help" data-i18n-title="ribbon.help" data-kbd="F1"></button>
+    <button id="update-btn" class="hidden" data-cmd="install-update" data-icon="download" data-short="update"></button>
+    <button data-cmd="help" data-icon="help" data-i18n-title="ribbon.help" data-kbd="F1" data-short="help"></button>
     <button data-cmd="language" data-icon="globe" data-i18n-title="ribbon.language"></button>
     <button data-cmd="toggle-theme" data-icon="moon" data-i18n-title="ribbon.theme"></button>
-    <button data-cmd="settings" data-icon="gear" data-i18n-title="ribbon.settings" data-kbd="Ctrl+,"></button>
+    <button data-cmd="settings" data-icon="gear" data-i18n-title="ribbon.settings" data-kbd="Ctrl+," data-short="settings"></button>
   </nav>
 
   <aside id="left">

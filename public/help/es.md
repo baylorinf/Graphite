@@ -8,7 +8,7 @@ Graphite es una aplicación para tomar notas conectadas entre sí. Cada nota es 
 
 Graphite entra en Canvas SJTU con tu propio jAccount, lee los cursos que puedes ver, guarda los materiales en tu bóveda, muestra las fechas de entrega y te deja entregar tareas sin salir de la aplicación. No hace falta ninguna clave de API, y tu contraseña solo se escribe en la página de acceso de la universidad.
 
-**1. Entrar.** Haz clic en el **botón de Canvas** (un edificio) de la cinta inferior izquierda, o abre una pestaña nueva y elige Canvas SJTU, y luego en **Acceder con jAccount**. Termina el acceso en la página de la universidad (contraseña o código QR); la ventana se cierra sola. Mientras indica que está esperando, no hay que pulsar nada más.
+**1. Entrar.** Haz clic en el **botón de Canvas** (un edificio) de la cinta izquierda, o abre una pestaña nueva y elige Canvas SJTU, y luego en **Acceder con jAccount**. Termina el acceso en la página de la universidad (contraseña o código QR); la ventana se cierra sola. Mientras indica que está esperando, no hay que pulsar nada más.
 
 **2. Lectura de los cursos.** Graphite lee tus cursos uno a uno en segundo plano y la barra de sincronización muestra el progreso (por ejemplo «3/6»). Puedes seguir trabajando, y cada curso aparece en cuanto se ha leído. Con la aplicación abierta, la lista de cursos se actualiza cada 15 minutos; pulsa **Sincronizar** para hacerlo ya.
 

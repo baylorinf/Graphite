@@ -181,7 +181,6 @@ module.exports = class ClaudeCapturePlugin extends Plugin {
     // Remember the latest selection so clicking the ribbon button (which can clear it) still works.
     this.registerDomEvent(document, 'selectionchange', () => this.rememberSelection());
 
-    this.addRibbonIcon('sparkles', T('Send to Graphie (Ctrl+Shift+L)'), () => this.openCapture());
     this.addCommand({
       id: 'capture', name: T('Send selection to Graphie'),
       hotkeys: [{ modifiers: ['Mod', 'Shift'], key: 'L' }],

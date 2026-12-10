@@ -72,11 +72,11 @@ body {
 #app {
   background: var(--canvas) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   padding: 8px 8px 8px 0;
-  grid-template-columns: 52px var(--left-w) 8px minmax(0, 1fr) 8px var(--right-w);
+  grid-template-columns: 62px var(--left-w) 8px minmax(0, 1fr) 8px var(--right-w);
 }
-#app.left-collapsed { grid-template-columns: 52px 0 0 minmax(0, 1fr) 8px var(--right-w); }
-#app.right-collapsed { grid-template-columns: 52px var(--left-w) 8px minmax(0, 1fr) 0 0; }
-#app.left-collapsed.right-collapsed { grid-template-columns: 52px 0 0 minmax(0, 1fr) 0 0; }
+#app.left-collapsed { grid-template-columns: 62px 0 0 minmax(0, 1fr) 8px var(--right-w); }
+#app.right-collapsed { grid-template-columns: 62px var(--left-w) 8px minmax(0, 1fr) 0 0; }
+#app.left-collapsed.right-collapsed { grid-template-columns: 62px 0 0 minmax(0, 1fr) 0 0; }
 #left, #right, #main {
   background: var(--bg-2); border: 1px solid var(--border-soft); border-radius: var(--radius);
   box-shadow: var(--panel-shadow); overflow: hidden;
@@ -202,3 +202,14 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 #review-btn .badge { background: var(--accent); box-shadow: 0 0 0 2px var(--canvas); }
 .markdown .tag, .chip { border-radius: 999px; }
 .markdown hr { border: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--border), transparent); }
+
+/* Study page picker: the course folder under each page's name. */
+.suggestion-item .suggestion-note { font-size: 12px; color: var(--text-faint); margin-top: 2px; }
+
+/* Ribbon: a short name under each icon, so nobody has to hover to learn what a button does. */
+#ribbon { width: 62px; align-items: center; gap: 4px; }
+#ribbon button[data-label], #ribbon button.plugin-ribbon[data-label] { width: 54px; height: auto; min-height: 48px; padding: 6px 2px 5px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+#ribbon button[data-label]::after { content: attr(data-label); font-size: 10.5px; line-height: 1.15; color: inherit;
+  max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ribbon button[data-label]:not(:hover):not(.active):not([aria-pressed="true"]) { color: var(--text-muted); }

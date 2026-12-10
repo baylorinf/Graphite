@@ -103,6 +103,9 @@ const ROWS = [
   ['✦ {n} waiting for Graphie', '✦ {n} en attente pour Graphie', '✦ {n} esperando a Graphie', '✦ Graphie 待ち {n} 件', '✦ Graphie 대기 {n}개', '✦ {n} 条等待 Graphie', '✦ {n} 則等待 Graphie'],
   // Study tabs
   ['Study pages (switch between note and study tab)', 'Pages d’étude (basculer entre la note et l’onglet d’étude)', 'Páginas de estudio (cambiar entre la nota y la pestaña de estudio)', '学習ページ（ノートと学習タブを切り替え）', '학습 페이지 (노트와 학습 탭 전환)', '学习页（在笔记和学习页之间切换）', '學習頁（在筆記和學習頁之間切換）'],
+  ['Study pages', 'Pages d’étude', 'Páginas de estudio', '学習ページ', '학습 페이지', '学习页', '學習頁'],
+  ['Open a study page…', 'Ouvrir une page d’étude…', 'Abrir una página de estudio…', '学習ページを開く…', '학습 페이지 열기…', '打开学习页…', '開啟學習頁…'],
+  ['Find a study page…', 'Rechercher une page d’étude…', 'Buscar una página de estudio…', '学習ページを検索…', '학습 페이지 찾기…', '查找学习页…', '尋找學習頁…'],
   ['Switch between the note and the study tab', 'Basculer entre la note et l’onglet d’étude', 'Cambiar entre la nota y la pestaña de estudio', 'ノートと学習タブを切り替え', '노트와 학습 탭 전환', '在笔记和学习页之间切换', '在筆記和學習頁之間切換'],
   ['Open {page}', 'Ouvrir {page}', 'Abrir {page}', '{page} を開く', '{page} 열기', '打开 {page}', '開啟 {page}'],
   ['Save for Graphie to explain or file (Ctrl+Shift+L)', 'Garder pour que Graphie l’explique ou le classe (Ctrl+Maj+L)', 'Guardar para que Graphie lo explique o archive (Ctrl+Mayús+L)', 'Graphie に説明・整理してもらうために保存 (Ctrl+Shift+L)', 'Graphie가 설명하거나 정리하도록 저장 (Ctrl+Shift+L)', '保存给 Graphie 讲解或整理 (Ctrl+Shift+L)', '儲存給 Graphie 講解或整理 (Ctrl+Shift+L)'],
