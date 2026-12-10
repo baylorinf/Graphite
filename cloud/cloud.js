@@ -36,9 +36,11 @@ const GUEST_DAYS = Number(env.GRAPHITE_GUEST_DAYS) || 2;
 const SESSION_DAYS = 30;
 const VAULT_LIMIT = (Number(env.GRAPHITE_VAULT_MB) || 300) * 1024 * 1024;
 const AI = { provider: env.GRAPHITE_AI_PROVIDER || '', key: env.GRAPHITE_AI_KEY || '', model: env.GRAPHITE_AI_MODEL || '', baseUrl: env.GRAPHITE_AI_BASE_URL || '' };
-// The server's own AI is a fallback for visitors without a key of their own. To keep one person from using up the
-// whole key, each account gets this many fallback AI requests a day (0 = no limit). Counted per account, not per IP.
+// The server's own AI is a fallback for visitors without a key of their own. Two caps keep one person (or a crowd of
+// guests) from using up the whole key: this many fallback AI requests a day per account, and this many for the whole
+// site (either can be 0 = no cap). Counted when a request is accepted, per account and per day.
 const AI_DAILY_LIMIT = Math.max(0, Math.floor(Number(env.GRAPHITE_AI_DAILY_LIMIT) || 0));
+const AI_GLOBAL_DAILY_LIMIT = Math.max(0, Math.floor(Number(env.GRAPHITE_AI_GLOBAL_DAILY_LIMIT) || 0));
 const JA = { id: env.JACCOUNT_CLIENT_ID || '', secret: env.JACCOUNT_CLIENT_SECRET || '', redirect: env.JACCOUNT_REDIRECT_URI || '' };
 const jaccountOn = () => !!(JA.id && JA.secret && JA.redirect);
 const SECURE = env.GRAPHITE_HTTPS === '1';
@@ -173,12 +175,8 @@ const serverAi = () => (AI.key || (AI.provider === 'custom' && AI.baseUrl) ? { p
 // The page learns who is signed in before the app starts (client.js reads it synchronously).
 const clientTag = u => `<script>window.GRAPHITE_CLOUD=${JSON.stringify({ uid: u.id, user: publicUser(u), ai: serverAi(), jaccount: jaccountOn() }).replace(/</g, '\\u003c')}</script><script src="/cloud/client.js"></script>`;
 async function proxy(req, res, u) {
-  const w = await worker(u.id);
-  w.last = Date.now();
-  u.seen = Date.now();
-  const writes = req.method !== 'GET' && req.method !== 'HEAD';
-  if (writes && /^\/api\/(file|upload|folder|rename)\b/.test(req.url) && await overQuota(u.id)) return send(res, 413, { error: `Your notes are over ${Math.round(VAULT_LIMIT / 1048576)} MB on this server` });
-  if (writes) sizeCache.delete(u.id);
+  // The AI fallback is settled before the account's Graphite is started: a request that is refused (wrong provider,
+  // no server model, daily cap reached) should not cost a worker.
   const headers = { ...req.headers, host: 'localhost' };
   delete headers.cookie; delete headers['x-app-token'];
   delete headers['x-forwarded-for']; delete headers['x-real-ip'];
@@ -196,23 +194,36 @@ async function proxy(req, res, u) {
     const base = s => String(s || '').trim().replace(/\/+$/, '');
     if (b.framework || b.provider !== AI.provider || (AI.provider === 'custom' && base(b.baseUrl) !== base(AI.baseUrl))) return send(res, 400, { error: 'The server model only answers with its own settings. Choose it again in Settings → AI.' });
     if (!AI.key && !(AI.provider === 'custom' && AI.baseUrl)) return send(res, 400, { error: '服务器没有配置共享模型，请在“设置 → AI”里填自己的 API 密钥。/ The server has no shared AI model; add your own API key in Settings → AI.' });
-    if (AI_DAILY_LIMIT > 0) {
-      // Per-account daily cap on the server's fallback model; yesterday's counters are dropped as we go.
+    if (AI_DAILY_LIMIT > 0 || AI_GLOBAL_DAILY_LIMIT > 0) {
+      // Daily caps on the server's fallback model; yesterday's counters are dropped as we go.
       const today = new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD in the server's timezone
       for (const k of Object.keys(aiUsage)) if (!k.startsWith(today + ':')) delete aiUsage[k];
+      const allKey = today + ':*';
+      const usedAll = Number(aiUsage[allKey]) || 0;
+      if (AI_GLOBAL_DAILY_LIMIT > 0 && usedAll >= AI_GLOBAL_DAILY_LIMIT) return send(res, 429, {
+        error: '今天全站共享的 AI 额度用完了，可以在“设置 → AI”里填自己的 API 密钥，或明天再试。 / The site-wide shared AI is used up for today; add your own API key in Settings → AI, or try tomorrow.',
+        code: 'aiQuota', scope: 'global'
+      });
       const mine = today + ':' + u.id;
       const used = Number(aiUsage[mine]) || 0;
-      if (used >= AI_DAILY_LIMIT) return send(res, 429, {
+      if (AI_DAILY_LIMIT > 0 && used >= AI_DAILY_LIMIT) return send(res, 429, {
         error: `今天服务器提供的 AI 次数用完了（每个账号每天 ${AI_DAILY_LIMIT} 次），可以在“设置 → AI”里填自己的 API 密钥，或明天再试。 / The shared AI is used up for today (${AI_DAILY_LIMIT} per account per day); add your own API key in Settings → AI, or try tomorrow.`,
-        code: 'aiQuota', limit: AI_DAILY_LIMIT
+        code: 'aiQuota', scope: 'account', limit: AI_DAILY_LIMIT
       });
       aiUsage[mine] = used + 1;
+      aiUsage[allKey] = usedAll + 1;
       await persist();
     }
     if (AI.key) headers['x-ai-key'] = AI.key;
     headers['content-length'] = String(body.length);
     delete headers['transfer-encoding'];
   }
+  const w = await worker(u.id);
+  w.last = Date.now();
+  u.seen = Date.now();
+  const writes = req.method !== 'GET' && req.method !== 'HEAD';
+  if (writes && /^\/api\/(file|upload|folder|rename)\b/.test(req.url) && await overQuota(u.id)) return send(res, 413, { error: `Your notes are over ${Math.round(VAULT_LIMIT / 1048576)} MB on this server` });
+  if (writes) sizeCache.delete(u.id);
   const isPage = req.method === 'GET' && /^\/(index\.html)?(\?.*)?$/.test(req.url);
   if (isPage) { delete headers['if-none-match']; delete headers['if-modified-since']; delete headers['accept-encoding']; }
   const up = http.request({ host: '127.0.0.1', port: w.port, method: req.method, path: req.url, headers }, r => {
@@ -384,7 +395,8 @@ server.headersTimeout = 60e3;
   await fsp.mkdir(path.join(DATA, 'vaults'), { recursive: true });
   users = load(USERS); sessions = load(SESSIONS); aiUsage = load(AIUSAGE);
   if (!fs.existsSync(SAMPLE)) throw new Error('Sample vault not found: ' + SAMPLE);
-  const aiNote = AI.key || (AI.provider === 'custom' && AI.baseUrl) ? `${AI.provider} ${AI.model}${AI_DAILY_LIMIT > 0 ? ` (fallback, ${AI_DAILY_LIMIT}/account/day)` : ' (fallback, no daily limit)'}` : 'visitors bring their own key';
+  const aiCaps = [AI_DAILY_LIMIT ? `${AI_DAILY_LIMIT}/account/day` : '', AI_GLOBAL_DAILY_LIMIT ? `${AI_GLOBAL_DAILY_LIMIT}/site/day` : ''].filter(Boolean).join(', ');
+  const aiNote = AI.key || (AI.provider === 'custom' && AI.baseUrl) ? `${AI.provider} ${AI.model} (fallback${aiCaps ? ', ' + aiCaps : ', no cap'})` : 'visitors bring their own key';
   server.listen(PORT, HOST, () => console.log(`Graphite web: http://${HOST}:${PORT}  data: ${DATA}  AI: ${aiNote}  jAccount: ${jaccountOn() ? 'on' : 'off'}`));
 })().catch(e => { console.error(e); process.exit(1); });
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { for (const uid of [...workers.keys()]) stopWorker(uid); process.exit(0); });

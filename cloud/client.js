@@ -47,9 +47,11 @@
       const d = await r.clone().json().catch(() => ({}));
       if (d.code === 'aiQuota' && !quotaNotice) {
         quotaNotice = true;
-        const msg = T(
-          `今天服务器提供的 AI 次数用完了（每个账号每天 ${d.limit} 次）。\n可以在“设置 → AI”里填自己的 API 密钥，或明天再试。`,
-          `The shared AI is used up for today (${d.limit} per account per day).\nAdd your own API key in Settings → AI, or try tomorrow.`);
+        const msg = d.scope === 'global'
+          ? T('今天全站共享的 AI 额度用完了，可以在“设置 → AI”里填自己的 API 密钥，或明天再试。',
+            'The site-wide shared AI is used up for today; add your own API key in Settings → AI, or try tomorrow.')
+          : T(`今天服务器提供的 AI 次数用完了（每个账号每天 ${d.limit} 次）。\n可以在“设置 → AI”里填自己的 API 密钥，或明天再试。`,
+            `The shared AI is used up for today (${d.limit} per account per day).\nAdd your own API key in Settings → AI, or try tomorrow.`);
         setTimeout(() => alert(msg), 0);
       }
     }
