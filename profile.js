@@ -236,7 +236,7 @@ function promptBlock(task, p, file) {
   if (f.readOnlyFolders?.length) lines.push(`- Read-only vault folders (never write or propose changes there): ${f.readOnlyFolders.join(', ')}`);
   if (f.brainFolder) lines.push(`- The student's study record folder in the vault: ${f.brainFolder}`);
   if (f.studyPagesFolder) lines.push(`- Study pages (.html) are in each course's "${f.studyPagesFolder}" folder`);
-  if (f.chatLanguage) lines.push(`- Usual chat language: ${f.chatLanguage}`);
+  if (f.chatLanguage) lines.push(`- Usual chat language (only when a question's own language is unclear): ${f.chatLanguage}`);
   if (f.readingLanguages) lines.push(`- Reads: ${f.readingLanguages}`);
   if (f.noteLanguage) lines.push(`- Language of their notes: ${f.noteLanguage}${NOTE_TASKS.has(task) ? ' (write the note you produce in it)' : ''}`);
   if (!lines.length) return '';
