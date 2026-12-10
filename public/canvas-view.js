@@ -287,6 +287,13 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     if (!list.length) return '';
     return `<details class="cv-warnings"><summary>${esc(label('partial'))} (${list.length})</summary><ul>${list.map(value => `<li>${esc(value)}</li>`).join('')}</ul></details>`;
   }
+  // Web version: paste an access token made in Canvas settings (there is no school sign-in window on a server).
+  function tokenForm() {
+    return `<form class="cv-token" data-cv-token><p id="cv-token-help">${esc(label('tokenHelp'))}</p>
+      <label for="cv-token-input">${esc(label('tokenLabel'))}</label>
+      <div class="cv-feed-row"><input id="cv-token-input" type="password" autocomplete="off" spellcheck="false" required aria-describedby="cv-token-help"><button class="mod-button mod-cta" type="submit">${esc(label('tokenConnect'))}</button></div>
+      <div class="cv-actions"><a class="mod-button" href="https://oc.sjtu.edu.cn/profile/settings" target="_blank" rel="noopener noreferrer">${esc(label('tokenOpen'))}</a></div></form>`;
+  }
   function calendarForm() {
     const feed = state.calendar;
     return `<details class="cv-feed" data-keep="feed"><summary>${esc(label('feed'))}${feed ? ` <small>${esc(label('feedActive'))}</small>` : ''}</summary>
@@ -519,14 +526,15 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
         ? `<span>${esc(label('disconnectQ'))}</span>${button('confirm-disconnect', logoutLabel)}${button('cancel-disconnect', label('cancel'))}`
         : button('disconnect', logoutLabel)}</div>` : '';
     // Sign in, sign out and the API option sit in one row, not as a full-width bar with a button under it.
-    const authActions = [!connected && !state.authPending && !state.syncing ? button(state.portalSupported ? 'web-connect' : state.configured ? 'connect' : 'login-portal', label('login'), 'mod-cta') : '',
+    const tokenMode = state.tokenSupported && !state.portalSupported;
+    const authActions = [!connected && !state.authPending && !state.syncing && !tokenMode ? button(state.portalSupported ? 'web-connect' : state.configured ? 'connect' : 'login-portal', label('login'), 'mod-cta') : '',
       logout, state.configured && state.portalSupported && (!connected || state.authMode === 'web') ? button('connect', label('apiConnect')) : ''].join('');
     root.innerHTML = `<div class="cv-inner">${header}${feedback()}
       <div class="cv-context">
       ${state.authError ? `<p class="cv-feedback cv-error" role="alert">${esc(state.authError)}</p>` : ''}
       ${state.authPending && !state.syncing && (!connected || awaitWrite) && !authUntil ? `<p class="cv-meta">${esc(label('waiting'))}</p>` : ''}
-      ${!connected ? `<p>${esc(label(state.syncing ? 'syncRunning' : state.authPending ? 'waiting' : state.portalSupported ? 'webHelp' : state.configured ? 'authHint' : 'browserHelp'))}</p>
-      ` : ''}${authActions ? `<div class="cv-auth">${authActions}</div>` : ''}
+      ${!connected && !tokenMode ? `<p>${esc(label(state.syncing ? 'syncRunning' : state.authPending ? 'waiting' : state.portalSupported ? 'webHelp' : state.configured ? 'authHint' : 'browserHelp'))}</p>
+      ` : ''}${!connected && tokenMode ? tokenForm() : ''}${connected && state.authMode === 'token' && confirmDisconnect ? `<p class="cv-meta">${esc(label('tokenForget'))}</p>` : ''}${authActions ? `<div class="cv-auth">${authActions}</div>` : ''}
       ${summaryReceipt ? `<p class="cv-feedback" data-cv-receipt>${esc(summaryReceipt)}</p>` : ''}
       ${pendingVerification ? `<div class="cv-bar"><span class="cv-meta">${esc(pendingVerification.title)}</span>${button('verify-submission',label('verify'))}</div>` : ''}
       ${state.lastDownload ? `<div class="cv-bar"><span class="cv-meta">${esc(label('latestFile'))} · ${esc(state.lastDownload)}</span>${button('open-latest', label('openFile'))}</div>` : ''}
@@ -900,6 +908,13 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     if (e.target.id === 'cv-course') { reader = null; parked = null; ++readerSeq; selected = e.target.value; group = 'files'; limit = STEP; bulkFailures = []; notice(''); render(); }
   });
   root.addEventListener('submit', e => {
+    if (e.target.matches('[data-cv-token]')) {
+      e.preventDefault();
+      const input = root.querySelector('#cv-token-input'), token = input.value.trim();
+      // Then read the courses and pull their files straight away, as the desktop does after signing in.
+      if (token) void perform('token-connect', {token}).then(err => { if (!err && state?.connected) void perform('pull'); });
+      return;
+    }
     if (!e.target.matches('[data-cv-form]')) return;
     e.preventDefault();
     const url = root.querySelector('#cv-feed-input').value.trim();

@@ -246,7 +246,7 @@ function render(me, g, items, headline, check, aiState) {
   const body = me.el.querySelector('.brief-body'), actions = me.el.querySelector('.brief-actions');
   const s = g.sources, m = memory().days[todayKey()] || { done: [], skipped: [] };
   const sensed = [
-    s.canvas ? t('brief.src.canvas', { files: s.canvas.files, due: s.canvas.due }) : AI.WEB ? null : t('brief.src.noCanvas'), // the web version has no Canvas
+    s.canvas ? t('brief.src.canvas', { files: s.canvas.files, due: s.canvas.due }) : t('brief.src.noCanvas'),
     s.review ? t('brief.src.review', { n: s.review.due + s.review.fresh, m: s.review.mistakes }) : '',
     s.brain ? t('brief.src.brain', { n: s.brain.confusions }) : t('brief.src.noBrain'),
   ].filter(Boolean);

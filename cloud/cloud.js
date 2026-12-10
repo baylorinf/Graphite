@@ -63,6 +63,20 @@ function persist() {
 }
 const vaultOf = uid => path.join(DATA, 'vaults', uid);
 const homeOf = uid => path.join(DATA, 'homes', uid);
+// The server's own secret (made once, kept in the data folder). Each account's process gets only a key derived
+// from it for that account, to encrypt its saved Canvas token.
+let SECRET;
+function canvasKey(uid) {
+  if (!SECRET) {
+    const f = path.join(DATA, 'secret.key');
+    try { SECRET = fs.readFileSync(f); } catch {
+      fs.mkdirSync(DATA, { recursive: true });
+      SECRET = crypto.randomBytes(32);
+      fs.writeFileSync(f, SECRET, { mode: 0o600, flag: 'wx' });
+    }
+  }
+  return crypto.createHmac('sha256', SECRET).update('canvas:' + uid).digest('hex');
+}
 const newId = (n = 18) => crypto.randomBytes(n).toString('base64url');
 const nameKey = n => String(n || '').trim().toLowerCase();
 const findByName = n => Object.values(users).find(u => u.username && nameKey(u.username) === nameKey(n));
@@ -125,7 +139,7 @@ function worker(uid) {
     cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     // A short environment: none of this server's settings (the AI key, jAccount secret) reach a vault process.
     // Windows (for trying it locally) can't start a program without its system folders.
-    env: { PATH: env.PATH, HOME: homeOf(uid), USERPROFILE: homeOf(uid), LANG: env.LANG || 'C.UTF-8', NODE_ENV: 'production', GRAPHITE_CLOUD: '1',
+    env: { PATH: env.PATH, HOME: homeOf(uid), USERPROFILE: homeOf(uid), LANG: env.LANG || 'C.UTF-8', NODE_ENV: 'production', GRAPHITE_CLOUD: '1', GRAPHITE_CANVAS_KEY: canvasKey(uid),
       ...(process.platform === 'win32' ? { SystemRoot: env.SystemRoot, windir: env.windir, TEMP: env.TEMP, TMP: env.TMP, ComSpec: env.ComSpec } : {}) },
   });
   w = { child, port: 0, last: Date.now() };

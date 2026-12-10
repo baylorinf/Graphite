@@ -52,7 +52,7 @@ class HttpError extends Error { constructor(status, msg) { super(msg); this.stat
 // Web version (cloud.js runs one of these per account): nothing that reaches this computer's own files,
 // programs or network on a visitor's behalf.
 const CLOUD = process.env.GRAPHITE_CLOUD === '1';
-const CLOUD_BLOCKED = ['reveal', 'check-folders', 'local-ai', 'fetch', 'plugins/install', 'plugins/community', 'claude-kit', 'sync-info', 'office-pdf', 'canvas'];
+const CLOUD_BLOCKED = ['reveal', 'check-folders', 'local-ai', 'fetch', 'plugins/install', 'plugins/community', 'claude-kit', 'sync-info', 'office-pdf'];
 
 /* ---------- AI: check a note for mistakes, write quiz questions, chat ----------
    Providers: Anthropic (Claude, official SDK) and any OpenAI-compatible API (OpenAI, Google Gemini, DeepSeek,

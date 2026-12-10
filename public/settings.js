@@ -123,7 +123,7 @@ function heading(text) { content.createEl('h2', { cls: 'settings-h', text }); }
 
 function renderGeneral() {
   heading(t('settings.general'));
-  if (!AI.WEB) new PM.Setting(content).setName(t('cmd.sjtu-canvas')).setDesc(t('canvas.settings')).addButton(button => {
+  new PM.Setting(content).setName(t('cmd.sjtu-canvas')).setDesc(t('canvas.settings')).addButton(button => {
     button.buttonEl.id = 'settings-canvas-open';
     button.setButtonText(t('canvas.open')).onClick(() => { closeSettings(); H.runCommand('sjtu-canvas'); });
   });
