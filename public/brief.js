@@ -246,7 +246,7 @@ function render(me, g, items, headline, check, aiState) {
   const body = me.el.querySelector('.brief-body'), actions = me.el.querySelector('.brief-actions');
   const s = g.sources, m = memory().days[todayKey()] || { done: [], skipped: [] };
   const sensed = [
-    s.canvas ? t('brief.src.canvas', { files: s.canvas.files, due: s.canvas.due }) : t('brief.src.noCanvas'),
+    s.canvas ? t('brief.src.canvas', { files: s.canvas.files, due: s.canvas.due }) : AI.WEB ? null : t('brief.src.noCanvas'), // the web version has no Canvas
     s.review ? t('brief.src.review', { n: s.review.due + s.review.fresh, m: s.review.mistakes }) : '',
     s.brain ? t('brief.src.brain', { n: s.brain.confusions }) : t('brief.src.noBrain'),
   ].filter(Boolean);
@@ -254,13 +254,12 @@ function render(me, g, items, headline, check, aiState) {
   const by = aiState === 'busy' ? `<span class="spinner"></span> ${esc(t('brief.aiBusy', { who: AI.label(AI.choice('brief'), 'brief') }))}`
     : aiState === 'done' ? esc(t('brief.byAi', { who: AI.label(AI.choice('brief'), 'brief'), kept: check.kept, proposed: check.proposed }))
       : aiState === 'failed' ? `<span class="mod-warning">${esc(t('brief.aiFailed'))}</span> <span class="muted">${esc(check.error || '')}</span>`
-        : esc(t('brief.byRules'));
+        : esc(t(aiUsable() && items.length <= 1 ? 'brief.byRulesOne' : 'brief.byRules'));
   if (!items.length) {
-    body.innerHTML = `<div class="brief-flow">${flow('perceive')}</div><p class="brief-sensed muted">${esc(t('brief.sensed'))} ${esc(sensed.join(' · '))}</p>
+    body.innerHTML = `<p class="brief-sensed muted">${esc(t('brief.sensed'))} ${esc(sensed.join(' · '))}</p>
       <div class="review-done"><div class="review-done-icon">✔</div><h2>${esc(t('brief.nothing'))}</h2></div>`;
   } else {
-    body.innerHTML = `<div class="brief-flow">${flow(aiState === 'busy' ? 'plan' : 'confirm')}</div>
-      <p class="brief-sensed muted">${esc(t('brief.sensed'))} ${esc(sensed.join(' · '))}</p>
+    body.innerHTML = `      <p class="brief-sensed muted">${esc(t('brief.sensed'))} ${esc(sensed.join(' · '))}</p>
       <h2 class="brief-h">${esc(headline || t('brief.headline', { n: items.length, min: minutes }))}</h2>
       <ol class="brief-list">${items.map((c, i) => {
         const done = m.done.includes(c.id), skipped = m.skipped.includes(c.id);
@@ -290,11 +289,6 @@ function render(me, g, items, headline, check, aiState) {
   actions.querySelector('[data-a=ai]').onclick = () => { close(); H.openSettings('ai'); };
   body.querySelectorAll('[data-do]').forEach(b => b.onclick = () => act(items[+b.closest('[data-i]').dataset.i], b.dataset.do));
   body.querySelectorAll('[data-skip]').forEach(b => b.onclick = () => { remember(todayKey(), { skipped: [items[+b.dataset.skip].id] }); render(me, g, items, headline, check, aiState); });
-}
-function flow(at) {
-  const steps = ['perceive', 'plan', 'check', 'confirm', 'act', 'memory'];
-  const k = steps.indexOf(at);
-  return steps.map((s, i) => `<span class="brief-step${i < k ? ' past' : i === k ? ' now' : ''}">${esc(t('tr.phase.' + s))}</span>`).join('<span class="brief-arrow">→</span>');
 }
 function buttons(c) {
   const b = (what, label, cta) => `<button class="mod-button${cta ? ' mod-cta' : ''}" data-do="${what}">${esc(label)}</button>`;

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>特征值与特征向量 · 复习页</title>
+<style>
+  :root { --bg: #fbfbfc; --card: #fff; --text: #1f2329; --muted: #646a73; --line: #e4e6ea; --accent: #7c4dff; --soft: #f3efff; --ok: #1f9d55; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #17181b; --card: #1f2126; --text: #e7e9ec; --muted: #9aa1ab; --line: #2e3138; --soft: #2a2540; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.7 "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  h2 { font-size: 19px; margin: 30px 0 10px; padding-left: 10px; border-left: 4px solid var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 10px 0; }
+  .key { background: var(--soft); border-color: transparent; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+  .grid .card { margin: 0; }
+  .grid b { display: block; margin-bottom: 4px; }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin: 10px 0; }
+  summary { cursor: pointer; padding: 12px 16px; font-weight: 600; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "＋"; color: var(--accent); margin-right: 8px; }
+  details[open] summary::before { content: "－"; }
+  details > div { padding: 0 16px 14px; }
+  .steps { counter-reset: s; padding-left: 0; list-style: none; }
+  .steps li { counter-increment: s; position: relative; padding-left: 34px; margin: 8px 0; }
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: 2px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; display: grid; place-items: center; }
+  .warn { border-left: 4px solid #e5534b; }
+  .check { display: flex; align-items: center; gap: 10px; }
+  .check input { width: 20px; height: 20px; accent-color: var(--ok); }
+  .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 8px; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .2s; }
+</style>
+</head>
+<body>
+<main>
+  <h1>特征值与特征向量</h1>
+  <p class="sub">线性代数 · 第 5 讲复习页 · 约 15 分钟</p>
+
+  <div class="card key">
+    <b>一句话：</b>若非零向量 $\mathbf{v}$ 满足 $A\mathbf{v}=\lambda\mathbf{v}$，
+    则 $\lambda$ 是 $A$ 的特征值，$\mathbf{v}$ 是对应的特征向量——
+    $A$ 作用在 $\mathbf{v}$ 上只做伸缩，不改方向。
+  </div>
+
+  <h2>三件要记住的事</h2>
+  <div class="grid">
+    <div class="card"><b>怎么求 $\lambda$</b>解特征方程 $\det(A-\lambda I)=0$。</div>
+    <div class="card"><b>怎么求 $\mathbf{v}$</b>对每个 $\lambda$，解 $(A-\lambda I)\mathbf{v}=\mathbf{0}$ 的非零解。</div>
+    <div class="card"><b>两个检查</b>$\sum_i\lambda_i=\operatorname{tr}A$，$\prod_i\lambda_i=\det A$。</div>
+  </div>
+
+  <h2>标准流程</h2>
+  <ol class="steps">
+    <li>写出 $A-\lambda I$，展开行列式得到特征多项式。</li>
+    <li>求根得到全部特征值（注意重根及其代数重数）。</li>
+    <li>每个特征值代回去解齐次方程组，得到特征子空间的一组基。</li>
+    <li>用迹和行列式核对结果。</li>
+  </ol>
+
+  <h2>例题</h2>
+  <div class="card">
+    $A=\begin{pmatrix}2&1\\1&2\end{pmatrix}$，求特征值与特征向量。
+  </div>
+  <details>
+    <summary>先自己算，再点开看答案</summary>
+    <div>
+      <p>$\det(A-\lambda I)=(2-\lambda)^2-1=(\lambda-1)(\lambda-3)$，所以 $\lambda_1=1,\ \lambda_2=3$。</p>
+      <p>$\lambda=1$：$\mathbf{v}_1=(1,-1)^{\mathsf T}$；$\lambda=3$：$\mathbf{v}_2=(1,1)^{\mathsf T}$。</p>
+      <p>核对：$1+3=4=\operatorname{tr}A$，$1\times3=3=\det A$。✔</p>
+    </div>
+  </details>
+
+  <h2>易错点</h2>
+  <div class="card warn">特征向量必须<b>非零</b>；零向量永远满足 $A\mathbf{v}=\lambda\mathbf{v}$，但不算。</div>
+  <div class="card warn">代数重数 $\ge$ 几何重数。重根不一定有足够多的线性无关特征向量，这正是“能否对角化”的关键。</div>
+
+  <h2>自测清单</h2>
+  <div class="card" id="todo">
+    <label class="check"><input type="checkbox"> 能说出特征值的几何意义</label>
+    <label class="check"><input type="checkbox"> 会求 $2\times2$、$3\times3$ 矩阵的特征值</label>
+    <label class="check"><input type="checkbox"> 会用迹和行列式检查答案</label>
+    <label class="check"><input type="checkbox"> 能解释代数重数与几何重数的区别</label>
+    <div class="bar"><i id="bar"></i></div>
+  </div>
+</main>
+<script>
+  const boxes = [...document.querySelectorAll('#todo input')];
+  const key = 'eigen-review-checks';
+  try { JSON.parse(localStorage.getItem(key) || '[]').forEach((v, i) => { if (boxes[i]) boxes[i].checked = v; }); } catch {}
+  const update = () => {
+    document.getElementById('bar').style.width = (boxes.filter(b => b.checked).length / boxes.length * 100) + '%';
+    try { localStorage.setItem(key, JSON.stringify(boxes.map(b => b.checked))); } catch {}
+  };
+  boxes.forEach(b => b.addEventListener('change', update));
+  update();
+</script>
+</body>
+</html>

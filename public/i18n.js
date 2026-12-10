@@ -1530,7 +1530,7 @@ for (const [code, [stop, stopped, timeout, slow]] of Object.entries({
 // ---- AI for every job: Claude Code or any API model; revision plans, exam analysis, tidy format ----
 const AI2 = {
   en: {
-    'ai.intro2': 'Choose which AI does each job. "Claude Code" uses the Claude window on this computer and needs no key, but only works while that window is connected. API models work any time with your own key.',
+    'ai.intro3': 'Choose which AI does each job. Out of the box Graphite uses DeepSeek: the DeepSeek API for quick jobs (checking, questions, plans) and DeepSeek Harness on this computer for jobs that read and file your notes (chat, importing, tidying). Both use the same DeepSeek key. You can switch any job to another API or to Claude Code.', 'ai.introWeb': 'Choose which AI does each job. The web version uses the server’s model unless you add an API key of your own.', 'ai.intro2': 'Choose which AI does each job. "Claude Code" uses the Claude window on this computer and needs no key, but only works while that window is connected. API models work any time with your own key.',
     'ai.jobs': 'Which AI does each job', 'ai.cc': 'Claude Code (this computer, no key)', 'ai.off': 'Off', 'ai.offCheck': 'Basic check only (no AI)', 'ai.offQuiz': 'Off (built-in questions only)',
     'ai.job.check': 'Check for mistakes', 'ai.job.checkDesc': 'The 🔎 button: finds wrong facts, spelling and grammar.',
     'ai.job.quiz': 'Quiz questions', 'ai.job.quizDesc': 'Extra questions written by AI when you quiz yourself on a note.',
@@ -1543,7 +1543,7 @@ const AI2 = {
     'ai.keys': 'API keys (optional)', 'ai.keysDesc': 'Add a key for any provider you want to use. "Test the key" also loads the provider’s current model list.',
     'ai.privacy2': 'Keys are stored only on this computer, never in the vault. When a job uses an API model, only the note or paper for that job is sent, and only to that provider, which bills you for it.',
     'ai.ready': 'ready · {model}', 'ai.notSet': 'no key', 'ai.baseUrl': 'Base URL', 'ai.customDesc': 'Any OpenAI-compatible API (OpenRouter, a local Ollama at http://localhost:11434/v1, …).',
-    'ai.key': 'API key', 'ai.keyOptional': 'key (optional)', 'ai.modelsFound': '{n} models available.', 'ai.modelDesc2': 'Pick from the list or type a model name.', 'ai.modelPh': 'model name',
+    'ai.key': 'API key', 'ai.keyOptional': 'key (optional)', 'ai.serverKey': 'Using the server\'s model (nothing to fill in)', 'ai.webOnlyApi': 'The web version uses API models only. Claude Code and other local agents run on your own computer: use the Graphite desktop app for them.', 'ai.modelsFound': '{n} models available.', 'ai.modelDesc2': 'Pick from the list or type a model name.', 'ai.modelPh': 'model name',
     'ai.noKeyFor': '{provider} has no API key yet (Settings → AI).', 'ai.isOff': 'AI is turned off for this job.', 'ai.switch': 'Which AI checks this note', 'ai.usedFor': 'AI',
     'ai.questionsMoved': 'Choose which AI writes quiz questions (or turn it off) in Settings → AI.',
     'ai.working': '{model} is working on it…', 'ai.workingCC': 'Claude Code is working on it (see your Claude window)…', 'ai.stop': 'Stop', 'ai.stopped': 'Stopped.',
@@ -1695,7 +1695,7 @@ const AI2 = {
     'format.apply': '적용', 'format.changedMeanwhile': 'AI가 작업하는 동안 노트가 바뀌었습니다. 다시 실행하세요.', 'format.applied': '서식을 정리했습니다.',
   },
   'zh-CN': {
-    'ai.intro2': '为每项工作选择用哪个 AI。「Claude Code」使用这台电脑上的 Claude 窗口，不需要密钥，但只有在它连接时才能用。API 模型用你自己的密钥，随时可用。',
+    'ai.intro3': '选择每项工作用哪个 AI。Graphite 默认使用 DeepSeek：检查、出题、复习计划这类即时任务走 DeepSeek API；对话、导入、整理笔记这类需要读写笔记的任务，走本机的 DeepSeek Harness。两者共用同一个 DeepSeek 密钥。每项工作都可以换成其他 API 或 Claude Code。', 'ai.introWeb': '选择每项工作用哪个 AI。网页版默认使用服务器提供的模型，也可以填写你自己的 API 密钥。', 'ai.intro2': '为每项工作选择用哪个 AI。「Claude Code」使用这台电脑上的 Claude 窗口，不需要密钥，但只有在它连接时才能用。API 模型用你自己的密钥，随时可用。',
     'ai.jobs': '每项工作用哪个 AI', 'ai.cc': 'Claude Code（本机，无需密钥）', 'ai.off': '关闭', 'ai.offCheck': '只做基础检查（不用 AI）', 'ai.offQuiz': '关闭（只用内置题目）',
     'ai.job.check': '检查错误', 'ai.job.checkDesc': '🔎 按钮：找出事实、拼写和语法错误。',
     'ai.job.quiz': '测验题', 'ai.job.quizDesc': '用笔记做测验时，由 AI 额外出题。',
@@ -1708,7 +1708,7 @@ const AI2 = {
     'ai.keys': 'API 密钥（可选）', 'ai.keysDesc': '为想用的服务商添加密钥。点「测试密钥」还会载入它当前的模型列表。',
     'ai.privacy2': '密钥只保存在这台电脑上，不会存入仓库。某项工作用 API 模型时，只会把这项工作的笔记或试卷发给这一家服务商，费用由它收取。',
     'ai.ready': '可用 · {model}', 'ai.notSet': '无密钥', 'ai.baseUrl': '接口地址', 'ai.customDesc': '任何兼容 OpenAI 的 API（OpenRouter、本地 Ollama http://localhost:11434/v1 等）。',
-    'ai.key': 'API 密钥', 'ai.keyOptional': '密钥（可选）', 'ai.modelsFound': '共有 {n} 个模型可用。', 'ai.modelDesc2': '从列表里选，或输入模型名称。', 'ai.modelPh': '模型名称',
+    'ai.key': 'API 密钥', 'ai.keyOptional': '密钥（可选）', 'ai.serverKey': '正在使用服务器提供的模型（无需填写）', 'ai.webOnlyApi': '网页版只能使用 API 模型。Claude Code 等本地智能体运行在你自己的电脑上，请在 Graphite 桌面版中使用。', 'ai.modelsFound': '共有 {n} 个模型可用。', 'ai.modelDesc2': '从列表里选，或输入模型名称。', 'ai.modelPh': '模型名称',
     'ai.noKeyFor': '{provider} 还没有 API 密钥（设置 → AI）。', 'ai.isOff': '这项工作的 AI 已关闭。', 'ai.switch': '用哪个 AI 检查这篇笔记', 'ai.usedFor': 'AI',
     'ai.questionsMoved': '在 设置 → AI 中选择由哪个 AI 出测验题（或关闭）。',
     'ai.working': '{model} 正在处理…', 'ai.workingCC': 'Claude Code 正在处理（可在 Claude 窗口里看到）…', 'ai.stop': '停止', 'ai.stopped': '已停止。',
@@ -1728,7 +1728,7 @@ const AI2 = {
     'format.apply': '应用', 'format.changedMeanwhile': 'AI 处理期间笔记有改动，请重新整理一次。', 'format.applied': '格式已整理。',
   },
   'zh-TW': {
-    'ai.intro2': '為每項工作選擇用哪個 AI。「Claude Code」使用這台電腦上的 Claude 視窗，不需要金鑰，但只有在它連線時才能用。API 模型用你自己的金鑰，隨時可用。',
+    'ai.intro3': '選擇每項工作用哪個 AI。Graphite 預設使用 DeepSeek：檢查、出題、複習計畫這類即時任務走 DeepSeek API；對話、匯入、整理筆記這類需要讀寫筆記的任務，走本機的 DeepSeek Harness。兩者共用同一個 DeepSeek 金鑰。每項工作都可以換成其他 API 或 Claude Code。', 'ai.introWeb': '選擇每項工作用哪個 AI。網頁版預設使用伺服器提供的模型，也可以填寫你自己的 API 金鑰。', 'ai.intro2': '為每項工作選擇用哪個 AI。「Claude Code」使用這台電腦上的 Claude 視窗，不需要金鑰，但只有在它連線時才能用。API 模型用你自己的金鑰，隨時可用。',
     'ai.jobs': '每項工作用哪個 AI', 'ai.cc': 'Claude Code（本機，無需金鑰）', 'ai.off': '關閉', 'ai.offCheck': '只做基本檢查（不用 AI）', 'ai.offQuiz': '關閉（只用內建題目）',
     'ai.job.check': '檢查錯誤', 'ai.job.checkDesc': '🔎 按鈕：找出事實、拼字和文法錯誤。',
     'ai.job.quiz': '測驗題', 'ai.job.quizDesc': '用筆記做測驗時，由 AI 額外出題。',
@@ -1741,7 +1741,7 @@ const AI2 = {
     'ai.keys': 'API 金鑰（可選）', 'ai.keysDesc': '為想用的服務商新增金鑰。按「測試金鑰」還會載入它目前的模型列表。',
     'ai.privacy2': '金鑰只儲存在這台電腦上，不會存入儲存庫。某項工作用 API 模型時，只會把這項工作的筆記或試卷傳給這一家服務商，費用由它收取。',
     'ai.ready': '可用 · {model}', 'ai.notSet': '無金鑰', 'ai.baseUrl': '介面位址', 'ai.customDesc': '任何相容 OpenAI 的 API（OpenRouter、本機 Ollama http://localhost:11434/v1 等）。',
-    'ai.key': 'API 金鑰', 'ai.keyOptional': '金鑰（可選）', 'ai.modelsFound': '共有 {n} 個模型可用。', 'ai.modelDesc2': '從列表裡選，或輸入模型名稱。', 'ai.modelPh': '模型名稱',
+    'ai.key': 'API 金鑰', 'ai.keyOptional': '金鑰（可選）', 'ai.serverKey': '正在使用伺服器提供的模型（無需填寫）', 'ai.webOnlyApi': '網頁版只能使用 API 模型。Claude Code 等本機智慧體在你自己的電腦上執行，請在 Graphite 桌面版中使用。', 'ai.modelsFound': '共有 {n} 個模型可用。', 'ai.modelDesc2': '從列表裡選，或輸入模型名稱。', 'ai.modelPh': '模型名稱',
     'ai.noKeyFor': '{provider} 還沒有 API 金鑰（設定 → AI）。', 'ai.isOff': '這項工作的 AI 已關閉。', 'ai.switch': '用哪個 AI 檢查這篇筆記', 'ai.usedFor': 'AI',
     'ai.questionsMoved': '在 設定 → AI 中選擇由哪個 AI 出測驗題（或關閉）。',
     'ai.working': '{model} 正在處理…', 'ai.workingCC': 'Claude Code 正在處理（可在 Claude 視窗裡看到）…', 'ai.stop': '停止', 'ai.stopped': '已停止。',
@@ -2835,6 +2835,7 @@ for (const [k, v] of Object.entries({
   'brief.doOpen': ['Open', '打开', '開啟'],
   'brief.doCanvas': ['Open assignment', '打开作业', '開啟作業'],
   'brief.doReview': ['Start review', '开始复习', '開始複習'],
+  'brief.byRulesOne': ['Only one thing to do today, so there is nothing to rank.', '今天只有一件事，不需要排序。', '今天只有一件事，不需要排序。'],
   'brief.byRules': ['Ordered by Graphite’s own rules (no AI). Choose an AI for “Today’s brief” in Settings → AI to have it ordered and explained.', '按 Graphite 内置规则排序（未使用 AI）。在 设置 → AI 为「今日学习简报」选择模型后，可由 AI 排序并说明理由。', '按 Graphite 內建規則排序（未使用 AI）。在 設定 → AI 為「今日學習簡報」選擇模型後，可由 AI 排序並說明理由。'],
   'brief.aiBusy': ['{who} is ordering today’s tasks…', '{who} 正在为今天的任务排序…', '{who} 正在為今天的任務排序…'],
   'brief.byAi': ['Ordered by {who}. Graphite checked the answer: kept {kept} of {proposed} tasks (only tasks Graphite gathered).', '由 {who} 排序。Graphite 已校验：保留 {kept}/{proposed} 项（只允许 Graphite 收集到的任务）。', '由 {who} 排序。Graphite 已校驗：保留 {kept}/{proposed} 項（只允許 Graphite 收集到的任務）。'],

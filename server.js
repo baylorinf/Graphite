@@ -49,6 +49,10 @@ const MIME = {
 };
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+// Web version (cloud.js runs one of these per account): nothing that reaches this computer's own files,
+// programs or network on a visitor's behalf.
+const CLOUD = process.env.GRAPHITE_CLOUD === '1';
+const CLOUD_BLOCKED = ['reveal', 'check-folders', 'local-ai', 'fetch', 'plugins/install', 'plugins/community', 'claude-kit', 'sync-info', 'office-pdf', 'canvas'];
 
 /* ---------- AI: check a note for mistakes, write quiz questions, chat ----------
    Providers: Anthropic (Claude, official SDK) and any OpenAI-compatible API (OpenAI, Google Gemini, DeepSeek,
@@ -805,6 +809,7 @@ async function savePluginRelease(dir, files) {
 
 async function api(req, res, u) {
   const route = u.pathname.slice('/api/'.length), m = req.method, q = u.searchParams;
+  if (CLOUD && CLOUD_BLOCKED.some(r => route === r || route.startsWith(r + '/'))) throw Object.assign(new HttpError(403, 'This needs the Graphite desktop app'), { code: 'cloud' });
   if (route.startsWith('material-lab/')) {
     const action=route.slice('material-lab/'.length), lang=q.get('lang')||'en';
     if(action==='state'&&m==='GET')return send(res,200,await materialLab(action,{},lang));
