@@ -796,10 +796,16 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
         await exclusive(ready);
         if (activePull || data.autoMirror === false || !view().connected || waitingForWebLogin()) return;
         if (data.portalSyncEnabled && !desktop?.syncWeb) return;
+        pulledSinceStart = true;
         await runPull(null, true);
       } catch { /* shown on the next manual pull */ }
     };
-    const first = setTimeout(autoPull, 120000); first.unref?.();
+    // The first pull waits until you are signed in: two minutes after start, or the first minute after you sign in
+    // later (before, a sign-in after the two minutes left new files and note fixes waiting for hours).
+    let pulledSinceStart = false;
+    const first = setInterval(() => { if (pulledSinceStart) clearInterval(first); else void autoPull(); }, 60000);
+    first.unref?.();
+    const start = setTimeout(autoPull, 120000); start.unref?.();
     const every = setInterval(autoPull, autoPullMs); every.unref?.();
   }
   if(desktop?.syncWeb) {
