@@ -213,3 +213,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 #ribbon button[data-label]::after { content: attr(data-label); font-size: 10.5px; line-height: 1.15; color: inherit;
   max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #ribbon button[data-label]:not(:hover):not(.active):not([aria-pressed="true"]) { color: var(--text-muted); }
+
+/* Number boxes in Settings (new questions per day): wide enough for three digits, no wider. */
+input.setting-number { width: 5.5em; text-align: right; }
