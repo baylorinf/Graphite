@@ -383,7 +383,48 @@ async function account(req, res, url, u) {
     delete u.jaccount; await persist();
     return send(res, 200, { ok: true });
   }
+  // Import into the desktop app. The account makes a link (good for 15 minutes); the desktop app lists the notes
+  // through it and copies them one by one. The link opens this account's vault only, read-only, and nothing else.
+  if (r === 'export-link' && m === 'POST') {
+    if (!u) throw Object.assign(new Error('Not signed in'), { status: 401 });
+    for (const [k, v] of exportLinks) if (v.until < Date.now()) exportLinks.delete(k);
+    const code = newId(18);
+    exportLinks.set(code, { uid: u.id, until: Date.now() + 15 * 60e3 });
+    const scheme = env.GRAPHITE_HTTPS === '1' ? 'https' : 'http';
+    return send(res, 200, { link: scheme + '://' + req.headers.host + '/cloud/export/' + code, minutes: 15 });
+  }
+  const ex = /^export\/([A-Za-z0-9_-]{16,40})\/(list|file)$/.exec(r);
+  if (ex && m === 'GET') {
+    const link = exportLinks.get(ex[1]);
+    if (!link || link.until < Date.now()) { throttle(req); return send(res, 404, { error: '导入链接已失效，请在网页版重新生成 / This import link has expired' }); }
+    const root = vaultOf(link.uid);
+    if (ex[2] === 'list') return send(res, 200, { files: await exportList(root) });
+    const rel = String(url.searchParams.get('path') || '');
+    const parts = rel.split('/');
+    if (!rel || parts.some(p => !p || p === '.' || p === '..' || p.startsWith('.')) || rel.includes('\\')) return send(res, 400, { error: 'Bad path' });
+    const file = path.join(root, ...parts);
+    const st = await fsp.lstat(file).catch(() => null);
+    if (!st || !st.isFile()) return send(res, 404, { error: 'Not found' });
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-store' });
+    return fs.createReadStream(file).pipe(res);
+  }
   return send(res, 404, { error: 'Not found' });
+}
+const exportLinks = new Map(); // code -> { uid, until }
+// Every note and file in a vault (no hidden folders such as .obsidian), with its size and content hash.
+async function exportList(root, rel = '') {
+  const out = [];
+  for (const e of await fsp.readdir(path.join(root, rel), { withFileTypes: true }).catch(() => [])) {
+    if (e.name.startsWith('.')) continue;
+    const p = rel ? rel + '/' + e.name : e.name;
+    if (e.isDirectory()) out.push(...await exportList(root, p));
+    else if (e.isFile()) {
+      const full = path.join(root, p), hash = crypto.createHash('sha256');
+      await new Promise((ok, bad) => fs.createReadStream(full).on('data', c => hash.update(c)).on('end', ok).on('error', bad));
+      out.push({ path: p, size: (await fsp.stat(full)).size, sha256: hash.digest('hex') });
+    }
+  }
+  return out;
 }
 
 const server = http.createServer(async (req, res) => {

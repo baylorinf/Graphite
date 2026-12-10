@@ -68,6 +68,7 @@
       "extensions/**",
       "frameworks.js",
       "profile.js",
+      "web-import.js",
       "public/**",
       "build/icon.png",
       "package.json",

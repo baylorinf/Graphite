@@ -75,7 +75,8 @@
     #g-account-pop .err { color: #d4380d; font-size: 12.5px; min-height: 16px; }
     #g-account-pop .row { display: flex; gap: 8px; }
     #g-account-pop .row button { flex: 1 1 0; min-width: 0; }
-    #g-account-pop section > button { width: 100%; }`;
+    #g-account-pop section > button { width: 100%; }
+    #g-account-pop section p { margin: 4px 0 8px; font-size: 12.5px; color: var(--text-muted, #666); line-height: 1.5; }`;
   document.head.appendChild(css);
 
   /* ---------- the Account button and panel ---------- */
@@ -103,6 +104,9 @@
         <input id="ga-p" type="password" autocomplete="new-password" placeholder="${T('新密码（至少 8 位）', 'New password (8+)')}">
         <div class="err" id="ga-err"></div><button data-act="password">${T('保存', 'Save')}</button></section>`}
       ${C.jaccount && !u.guest ? `<section><b>jAccount</b><div class="row">${u.jaccount ? `<button data-act="unbind">${T('解除绑定', 'Unlink')}</button>` : `<button data-act="bind">${T('绑定 jAccount', 'Link jAccount')}</button>`}</div></section>` : ''}
+      <section><b>${T('导入到桌面版', 'Import into the desktop app')}</b>
+        <p>${T('生成一条 15 分钟内有效的链接，在桌面版“设置 → 通用 → 从网页版导入”里粘贴，就能把这里的笔记复制到电脑上。不会覆盖电脑上已有的文件。', 'Makes a link that works for 15 minutes. Paste it in the desktop app under Settings → General → Import from the web version to copy these notes to your computer. Nothing there is overwritten.')}</p>
+        <div id="ga-link"></div><button data-act="export">${T('生成导入链接', 'Make an import link')}</button></section>
       <section class="row"><button data-act="logout">${T('退出登录', 'Sign out')}</button><button data-act="close">${T('关闭', 'Close')}</button></section>`;
   }
   function openPop() {
@@ -118,6 +122,14 @@
       const err = m => { const el = pop.querySelector('#ga-err'); if (el) el.textContent = m; };
       try {
         if (act === 'close') return closePop();
+        if (act === 'export') {
+          const d = await post('/cloud/export-link');
+          const box = pop.querySelector('#ga-link');
+          box.innerHTML = `<input readonly id="ga-link-input"><p class="hint">${T('已复制。15 分钟内有效，只能读取你的笔记。', 'Copied. Works for 15 minutes and can only read your notes.')}</p>`;
+          const input = box.querySelector('input'); input.value = d.link; input.select();
+          try { await navigator.clipboard.writeText(d.link); } catch { box.querySelector('.hint').textContent = T('请复制上面的链接。15 分钟内有效。', 'Copy the link above. It works for 15 minutes.'); }
+          return;
+        }
         if (act === 'logout') { await post('/cloud/logout'); location.href = '/cloud/login'; return; }
         if (act === 'bind') { location.href = '/cloud/jaccount/start?bind=1'; return; }
         if (act === 'unbind') { await post('/cloud/jaccount/unbind'); C.user.jaccount = null; pop.innerHTML = panel(); return; }
