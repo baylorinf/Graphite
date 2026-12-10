@@ -104,7 +104,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     this.useNote = true;
     this.useSel = true;
 
-    this.addRibbonIcon('message-circle', T('Chat with Graphie'), () => this.show());
+    this.addRibbonIcon('message-circle', T('Chat with Graphie'), () => this.show()).dataset.short = 'graphie';
     this.addCommand({ id: 'open', name: T('Open the Graphie chat'), callback: () => this.show() });
     this.addCommand({ id: 'new', name: T('Start a new Graphie chat'), callback: () => this.newChat() });
     this.addCommand({ id: 'find-files', name: T('Find new course files on this computer'), callback: () => this.findFiles() });

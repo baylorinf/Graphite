@@ -153,7 +153,7 @@ async function main() {
     await test('tabs: × stays inside its own tab and closes that tab (6 and 16 tabs, 1000 px, both sidebars, zoom, hover, keyboard)', async () => {
       await p.setViewportSize({ width: 1000, height: 800 });
       if (await p.evaluate(() => document.getElementById('app').classList.contains('right-collapsed'))) await p.locator('[data-cmd="toggle-right"]').first().click();
-      if (await p.evaluate(() => document.getElementById('app').classList.contains('left-collapsed'))) await p.locator('[data-cmd="toggle-left"]').first().click();
+      if (await p.evaluate(() => document.getElementById('app').classList.contains('left-collapsed'))) await p.keyboard.press('Control+Backslash');
       const count = () => p.locator('#tabbar .tab').count();
       for (const [n, zoom] of [[6, 1], [16, 1], [16, 1.25]]) {
         await p.evaluate(z => { document.documentElement.style.zoom = String(z); }, zoom);

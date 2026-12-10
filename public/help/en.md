@@ -8,7 +8,7 @@ Graphite is a note-taking app for linked thinking. Every note is a plain Markdow
 
 Graphite signs in to SJTU Canvas with your own jAccount, reads the courses you can see, files the course materials into your vault, and shows deadlines and lets you submit work without leaving the app. No API key is needed, and your school password is only ever typed on the school's own sign-in page.
 
-**1. Sign in.** Click the **Canvas button** (a building) in the bottom-left ribbon, or open a new tab and choose SJTU Canvas, then click **Sign in with jAccount**. Finish signing in on the school page that opens (password or QR code); the window closes by itself. While it says it is waiting, there is nothing else to click.
+**1. Sign in.** Click the **Canvas button** (a building) in the left ribbon, or open a new tab and choose SJTU Canvas, then click **Sign in with jAccount**. Finish signing in on the school page that opens (password or QR code); the window closes by itself. While it says it is waiting, there is nothing else to click.
 
 **2. Reading your courses.** Graphite then reads your courses one by one in the background, and the sync bar shows progress (for example "Syncing… 3/6"). You can keep working meanwhile, and each course appears as soon as it has been read. While the app is open the course list refreshes every 15 minutes; click **Sync now** to refresh at once.
 

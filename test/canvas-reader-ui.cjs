@@ -177,7 +177,7 @@ async function main() {
     await p.locator('#tree .file[data-path="'+handout+'"]').click();
     const frame=p.locator('#file-view iframe');await frame.waitFor();
     assert.equal(await frame.getAttribute('sandbox'),'');
-    assert.equal(JSON.parse(await fs.readFile(path.join(pluginDir,'manifest.json'),'utf8')).version,'1.2.3');
+    assert.equal(JSON.parse(await fs.readFile(path.join(pluginDir,'manifest.json'),'utf8')).version,'1.2.4');
     assert.deepEqual(await p.evaluate(()=>[window.moStudy.handles('Geometry/Canvas HTML/Week 1.htm'),window.moStudy.handles('Study page.html')]),[false,true]);
     await frame.contentFrame().getByRole('heading',{name:'Offline handout'}).waitFor();
     await frame.contentFrame().getByRole('cell',{name:'第一周'}).waitFor();

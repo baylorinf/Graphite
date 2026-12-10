@@ -123,7 +123,7 @@
 #ribbon .app-mode button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* the sidebars keep their grid cells (zero wide) so the editor area stays in its own column */
 /* the ribbon keeps its study width (graphite.css), so nothing on the left moves when switching */
-body.mode-code #app { grid-template-columns: 52px 0 0 minmax(0, 1fr) 0 0 !important; }
+body.mode-code #app { grid-template-columns: 62px 0 0 minmax(0, 1fr) 0 0 !important; }
 body.mode-code #left, body.mode-code .resizer[data-resize="left"], body.mode-code #right, body.mode-code .resizer[data-resize="right"] { visibility: hidden; overflow: hidden; pointer-events: none; }
 
 /* the code assistant column */

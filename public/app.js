@@ -69,6 +69,18 @@ const store = {
   set(k, v) { try { localStorage.setItem('mo:' + k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
 
+// Files the student opened (notes, PDFs, study pages), newest first: the quick switcher and the study page
+// picker start from these instead of from whatever changed on disk last.
+const recentOpened = {
+  list: () => store.get('recentOpened', []).filter(p => S.files.has(p)),
+  add(p) { if (!p) return; store.set('recentOpened', [p, ...store.get('recentOpened', []).filter(x => x !== p)].slice(0, 40)); },
+};
+window.moRecent = recentOpened;
+// What the quick switcher lists before you type: notes, PDFs and study pages, not audio, pictures or the
+// Claude Brain's own files. Typing a file extension (".mp3") still finds anything.
+const SWITCHER_KINDS = /\.(md|pdf|html?|docx?|pptx?|xlsx?|txt)$/i;
+const switcherListed = p => SWITCHER_KINDS.test(p) && !p.split('/').some(x => x.startsWith('.')) && !p.startsWith('Claude Brain/');
+
 const icon = name => `<svg class="i" viewBox="0 0 24 24">${ICON[name] || ''}</svg>`;
 
 function toast(msg) {
@@ -1244,6 +1256,7 @@ async function openNote(path, { push = true, heading = '' } = {}) {
     if (S.history[S.hIdx] !== path) { S.history.push(path); S.hIdx = S.history.length - 1; }
   }
   store.set('last', path);
+  recentOpened.add(path);
   $('#empty-state').classList.add('hidden');
   $('#doc').classList.remove('hidden');
   $('#title').value = baseName(path);
@@ -1718,12 +1731,21 @@ function quickSwitcher() {
     hint: esc(t('qs.hint')),
     items: q => {
       const res = [];
-      for (const f of S.files.values()) {
+      const any = /\.\w*$/.test(q.trim());
+      if (!q.trim()) {
+        // Before typing: what you opened lately, then the notes changed most recently.
+        const seen = new Set();
+        for (const p of recentOpened.list()) if (switcherListed(p)) { seen.add(p); res.push({ f: S.files.get(p), label: isMd(p) ? baseName(p) : fileName(p), r: { score: 0, idx: [] } }); }
+        const more = [...S.files.values()].filter(f => isMd(f.path) && switcherListed(f.path) && !seen.has(f.path)).sort((a, b) => b.mtime - a.mtime);
+        for (const f of more.slice(0, Math.max(0, 30 - res.length))) res.push({ f, label: baseName(f.path), r: { score: 0, idx: [] } });
+      } else for (const f of S.files.values()) {
+        if (!any && !SWITCHER_KINDS.test(f.path)) continue;
         const label = isMd(f.path) ? baseName(f.path) : fileName(f.path);
-        const r = fuzzy(q, label) || (q && fuzzy(q, f.path) ? { score: -50, idx: [] } : null);
-        if (r) res.push({ f, label, r });
+        const r = fuzzy(q, label) || (fuzzy(q, f.path) ? { score: -50, idx: [] } : null);
+        // Notes first, then other files; the brain's and hidden files last.
+        if (r) res.push({ f, label, r: { ...r, score: r.score + (isMd(f.path) ? 10 : 0) - (switcherListed(f.path) || any ? 0 : 40) } });
       }
-      if (!q) res.sort((a, b) => b.f.mtime - a.f.mtime); else res.sort((a, b) => b.r.score - a.r.score);
+      if (q.trim()) res.sort((a, b) => b.r.score - a.r.score);
       const items = res.slice(0, 50).map(({ f, label, r }) => ({ html: hl(label, r.idx), detail: dirName(f.path), run: () => openInTab(f.path, { where: 'auto' }) }));
       if (q.trim() && !res.some(x => x.label.toLowerCase() === q.trim().toLowerCase()))
         items.push({ html: `<span class="muted">${esc(t('qs.create'))}</span> ${esc(q.trim())}`, run: v => openLink(v.trim()) });
@@ -1862,7 +1884,7 @@ const COMMANDS = [
   { id: 'language', name: 'Change language', run: () => chooseLanguage() },
   { id: 'check-updates', name: 'Check for updates', available: () => !!window.myobsidianDesktop?.checkUpdates, run: () => checkUpdates(true) },
   { id: 'install-update', name: 'Install update', available: () => !!S.update?.available, run: () => installUpdate() },
-  { id: 'toggle-left', name: 'Toggle left sidebar', run: () => toggleSide('left') },
+  { id: 'toggle-left', name: 'Toggle left sidebar', kbd: 'Ctrl+\\', run: () => toggleSide('left') },
   { id: 'toggle-right', name: 'Toggle right sidebar', run: () => toggleSide('right') },
   { id: 'toggle-theme', name: 'Toggle light / dark theme', run: () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') },
   { id: 'collapse-all', name: 'Collapse all folders', run: () => { S.collapsed = new Set(S.folders); store.set('collapsed', [...S.collapsed]); renderTree(); } },
@@ -2029,6 +2051,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'F1') { e.preventDefault(); runCommand('help'); return; }
   if (mod && !e.shiftKey && e.key === ',') { e.preventDefault(); openSettings(); return; }
   if (e.key === 'Escape' && S.view === 'help') { showNoteView(); return; }
+  if (mod && !e.shiftKey && e.key === '\\') { e.preventDefault(); toggleSide('left'); return; }
   if (mod && !e.shiftKey && k === 'o') { e.preventDefault(); quickSwitcher(); }
   else if (mod && !e.shiftKey && k === 'p') { e.preventDefault(); palette(); }
   else if (mod && !e.shiftKey && k === 's') { e.preventDefault(); if (S.view === 'file' && codeEditor.activePath) codeEditor.save(); else saveNow().then(retryDrafts); }
@@ -2479,6 +2502,7 @@ async function showFile(path, { push = true, at = '' } = {}) {
   parkPdf(); hideSelBar();
   S.filePath = path;
   S.selectedFolder = null; // like opening a note: a new note now goes next to this file
+  recentOpened.add(path);
   store.set('last', path); // reopen this file (not the previous note) next time the app starts
   refreshRightPanel(); updateStatus();
   const box = $('#file-view');
@@ -2937,6 +2961,14 @@ const host = {
     b.title = title || '';
     b.className = 'plugin-ribbon';
     $('#ribbon .spacer').before(b);
+    // A built-in plugin names its button (data-short) right after this returns: label it, and put the study
+    // pages next to Review rather than at the end.
+    queueMicrotask(() => {
+      if (!b.dataset.short) return;
+      b.dataset.label = t('ribbon.short.' + b.dataset.short);
+      b.setAttribute('aria-label', b.title);
+      if (b.dataset.short === 'study') $('#review-btn')?.after(b);
+    });
     return b;
   },
   openSettings, closeSettings,

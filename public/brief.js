@@ -142,10 +142,13 @@ export async function gather() {
   return { cands, sources };
 }
 function when(at, lang) {
-  const d = new Date(at), hours = (at - Date.now()) / 3600000;
+  const d = new Date(at);
   const time = d.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
-  if (hours < 24 && d.getDate() === new Date().getDate()) return t('brief.today', { time });
-  if (hours < 48) return t('brief.tomorrow', { time });
+  // "Today" and "tomorrow" by the local calendar, not by hours left: 47 hours from 09:00 is the day after tomorrow.
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((day(d) - day(new Date())) / 86400000);
+  if (days === 0) return t('brief.today', { time });
+  if (days === 1) return t('brief.tomorrow', { time });
   return d.toLocaleDateString(lang, { weekday: 'short', month: 'numeric', day: 'numeric' }) + ' ' + time;
 }
 

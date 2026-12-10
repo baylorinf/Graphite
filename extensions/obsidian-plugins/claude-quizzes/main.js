@@ -12,7 +12,7 @@ const T = (s, v = {}) => (window.graphiteT ? window.graphiteT(s, v) : String(s).
 // Ctrl+Tab / Ctrl+Shift+Tab switch tabs; middle-click closes a tab. Opening a note returns to the note tab.
 // Answers stay in the page's own storage, are mirrored to data.json, and scores are written to
 // "Claude Brain/quiz-results.md" so Claude can see them. Everything is local; no API key.
-const { Plugin, Notice, MarkdownView, Menu, moment } = require('obsidian');
+const { Plugin, Notice, MarkdownView, Menu, moment, FuzzySuggestModal } = require('obsidian');
 
 const RESULTS = 'Claude Brain/quiz-results.md';
 
@@ -97,7 +97,8 @@ module.exports = class ClaudeQuizzesPlugin extends Plugin {
     this.tabs = []; // { page, frame } — the tabs themselves are in the app's tab bar
     this.active = null; // page id of the study tab in front, or null when the note is in front
 
-    this.addRibbonIcon('graduation-cap', T('Study pages (switch between note and study tab)'), () => this.ribbon());
+    this.addRibbonIcon('graduation-cap', T('Study pages'), () => this.pick()).dataset.short = 'study';
+    this.addCommand({ id: 'pick', name: T('Open a study page…'), callback: () => this.pick() });
     this.addCommand({ id: 'toggle', name: T('Switch between the note and the study tab'), callback: () => this.ribbon() });
     for (const page of PAGES) this.addCommand({ id: 'open-' + page.id, name: T('Open {page}', { page: page.title }), callback: () => this.openTab(page.id) });
 
@@ -151,6 +152,33 @@ module.exports = class ClaudeQuizzesPlugin extends Plugin {
   }
 
   // The 🎓 ribbon button: open the study page you used last (or switch back from it).
+  // The 🎓 button: every study page in the vault, the last one used first, then by course. Type to filter.
+  pick() {
+    const files = this.app.vault.getFiles().filter(f => isHtml(f.path) && !f.path.split('/').some(p => p.startsWith('.')));
+    if (!files.length) return this.ribbon();
+    const last = this.data?.lastPage && pageById(this.data.lastPage)?.path;
+    const recent = (window.moRecent?.list() || []);
+    const rank = p => p === last ? -1 : (recent.indexOf(p) + 1 || 1e6);
+    const items = files.map(f => {
+      const known = PAGES.find(p => p.path === f.path);
+      const parts = f.path.split('/');
+      return { id: known ? known.id : 'file:' + f.path, path: f.path, name: known ? known.title : f.basename,
+        where: parts.length > 1 ? parts.slice(0, -1).join(' / ') : '' };
+    }).sort((a, b) => rank(a.path) - rank(b.path) || a.where.localeCompare(b.where) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const plugin = this;
+    const modal = new (class extends FuzzySuggestModal {
+      getItems() { return items; }
+      getItemText(i) { return i.name + ' ' + i.where; }
+      renderSuggestion(r, el) {
+        el.createDiv({ text: r.item.name });
+        if (r.item.where) el.createDiv({ cls: 'suggestion-note', text: r.item.where });
+      }
+      onChooseItem(i) { plugin.openTab(i.id); }
+    })(this.app);
+    modal.setPlaceholder(T('Find a study page…'));
+    modal.open();
+  }
+
   ribbon() {
     if (this.active) return window.moTabs?.cycle(-1);
     const first = (this.data?.lastPage && pageById(this.data.lastPage) ? this.data.lastPage : PAGES[0]?.id) // (also before its settings have loaded)
@@ -160,7 +188,9 @@ module.exports = class ClaudeQuizzesPlugin extends Plugin {
   }
 
   openTab(id) {
-    if (!pageById(id)) return;
+    const page = pageById(id);
+    if (!page) return;
+    if (page.path) window.moRecent?.add(page.path);
     if (window.moTabs) window.moTabs.open('study', id);
     else { this.ensureTab(id); this.activate(id); }
   }

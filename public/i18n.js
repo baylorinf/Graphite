@@ -2194,11 +2194,27 @@ export function t(key, vars = {}) {
   return v.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? (k === 'chars' ? BAD_CHARS : '')));
 }
 
+// Short names under the ribbon icons. Columns: en, fr, es, ja, ko, zh-CN, zh-TW.
+for (const [k, v] of Object.entries({
+  "ribbon.short.brief":["Today","Aujourd’hui","Hoy","今日","오늘","简报","簡報"],
+  "ribbon.short.review":["Review","Réviser","Repaso","復習","복습","复习","複習"],
+  "ribbon.short.study":["Study","Étude","Estudio","学習","학습","学习页","學習頁"],
+  "ribbon.short.canvas":["Canvas","Canvas","Canvas","Canvas","Canvas","Canvas","Canvas"],
+  "ribbon.short.open":["Open","Ouvrir","Abrir","開く","열기","打开","開啟"],
+  "ribbon.short.graph":["Graph","Graphe","Grafo","グラフ","그래프","图谱","圖譜"],
+  "ribbon.short.graphie":["Graphie","Graphie","Graphie","Graphie","Graphie","Graphie","Graphie"],
+  "ribbon.short.update":["Update","MàJ","Actualizar","更新","업데이트","更新","更新"],
+  "ribbon.short.help":["Help","Aide","Ayuda","ヘルプ","도움말","帮助","說明"],
+  "ribbon.short.settings":["Settings","Réglages","Ajustes","設定","설정","设置","設定"],
+})) ["en", "fr", "es", "ja", "ko", "zh-CN", "zh-TW"].forEach((c, i) => { D[c][k] = v[i]; });
+
 // Fill elements marked with data-i18n (text), data-i18n-title (+ optional data-kbd), data-i18n-ph (placeholder).
 export function applyI18n(root = document) {
   for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of root.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle) + (el.dataset.kbd ? ` (${el.dataset.kbd})` : '');
   for (const el of root.querySelectorAll('[data-i18n-ph]')) el.placeholder = t(el.dataset.i18nPh);
+  // The short name is drawn with CSS; screen readers get the full name ("Today's study brief", not "Today").
+  for (const el of root.querySelectorAll('#ribbon [data-short]')) { el.dataset.label = t('ribbon.short.' + el.dataset.short); el.setAttribute('aria-label', el.title); }
 }
 
 // The agent: jobs on your files with an API model (Settings → AI → Jobs on your files). Columns: en, fr, es, ja, ko, zh-CN, zh-TW.
