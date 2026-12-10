@@ -289,7 +289,7 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
   }
   // Web version: paste an access token made in Canvas settings (there is no school sign-in window on a server).
   function tokenForm() {
-    return `<form class="cv-token" data-cv-token><p id="cv-token-help">${esc(label('tokenHelp'))}</p>
+    return `<form class="cv-token" data-cv-token><p id="cv-token-help">${esc(label(state.portalSupported ? 'tokenHelpDesktop' : 'tokenHelp'))}</p>
       <label for="cv-token-input">${esc(label('tokenLabel'))}</label>
       <div class="cv-feed-row"><input id="cv-token-input" type="password" autocomplete="off" spellcheck="false" required aria-describedby="cv-token-help"><button class="mod-button mod-cta" type="submit">${esc(label('tokenConnect'))}</button></div>
       <div class="cv-actions"><a class="mod-button" href="https://oc.sjtu.edu.cn/profile/settings" target="_blank" rel="noopener noreferrer">${esc(label('tokenOpen'))}</a></div></form>`;
@@ -534,7 +534,7 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
       ${state.authError ? `<p class="cv-feedback cv-error" role="alert">${esc(state.authError)}</p>` : ''}
       ${state.authPending && !state.syncing && (!connected || awaitWrite) && !authUntil ? `<p class="cv-meta">${esc(label('waiting'))}</p>` : ''}
       ${!connected && !tokenMode ? `<p>${esc(label(state.syncing ? 'syncRunning' : state.authPending ? 'waiting' : state.portalSupported ? 'webHelp' : state.configured ? 'authHint' : 'browserHelp'))}</p>
-      ` : ''}${!connected && tokenMode ? tokenForm() : ''}${connected && state.authMode === 'token' && confirmDisconnect ? `<p class="cv-meta">${esc(label('tokenForget'))}</p>` : ''}${authActions ? `<div class="cv-auth">${authActions}</div>` : ''}
+      ` : ''}${!connected && tokenMode ? tokenForm() : ''}${!connected && state.tokenSupported && !tokenMode && !state.authPending && !state.syncing ? `<details class="cv-feed" data-keep="token"><summary>${esc(label('tokenAlt'))}</summary>${tokenForm()}</details>` : ''}${connected && state.authMode === 'token' && confirmDisconnect ? `<p class="cv-meta">${esc(label('tokenForget'))}</p>` : ''}${authActions ? `<div class="cv-auth">${authActions}</div>` : ''}
       ${summaryReceipt ? `<p class="cv-feedback" data-cv-receipt>${esc(summaryReceipt)}</p>` : ''}
       ${pendingVerification ? `<div class="cv-bar"><span class="cv-meta">${esc(pendingVerification.title)}</span>${button('verify-submission',label('verify'))}</div>` : ''}
       ${state.lastDownload ? `<div class="cv-bar"><span class="cv-meta">${esc(label('latestFile'))} · ${esc(state.lastDownload)}</span>${button('open-latest', label('openFile'))}</div>` : ''}

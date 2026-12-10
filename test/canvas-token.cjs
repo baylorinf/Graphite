@@ -27,7 +27,7 @@ function setup(fetch, storage) {
   return createCanvasService({ vault, storage, fetch, tokenLogin: true, migrate: false });
 }
 
-test('the web version offers token sign-in and the desktop does not', async () => {
+test('token sign-in is offered only where it is turned on', async () => {
   const web = setup(fakeCanvas());
   assert.equal((await web.handle('GET', 'status')).tokenSupported, true);
   const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'graphite-canvas-token-'));
@@ -73,4 +73,20 @@ test('the token is stored encrypted, survives a restart, and disconnect forgets 
   assert.equal(off.connected, false);
   assert.ok(!seen.slice(before).includes('/login/oauth2/token'), 'a pasted token is not revoked at Canvas');
   assert.equal((await setup(fakeCanvas(), createCanvasStore(file, key)).handle('GET', 'status')).connected, false);
+});
+
+test('on the desktop the token is a second way in: it replaces a school-window session for the same student', async () => {
+  const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'graphite-canvas-token-'));
+  let state = { portalSyncEnabled: true, webVerified: true, user: '测试同学', snapshot: { courses: [], webIdentity: '42' } };
+  const storage = { async load() { return state; }, async save(next) { state = next; } };
+  const desktop = { openWebLogin() {}, async clearSession() {}, clearLastDownload() {} };
+  const svc = createCanvasService({ vault, storage, desktop, fetch: fakeCanvas(), tokenLogin: true, migrate: false, autoPullMs: 0 });
+  const before = await svc.handle('GET', 'status');
+  assert.equal(before.portalSupported, true);
+  assert.equal(before.tokenSupported, true);
+  const v = await svc.handle('POST', 'token-connect', { token: GOOD });
+  assert.equal(v.connected, true);
+  assert.equal(v.authMode, 'token');
+  assert.equal(v.portalSyncEnabled, false);
+  assert.equal(state.auth.manual, true);
 });

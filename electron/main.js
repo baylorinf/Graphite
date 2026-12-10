@@ -407,6 +407,8 @@ async function main() {
   // Use the operating system's network settings for Gemini. Its requests have a separate, in-memory cookie jar.
   const geminiSession = session.fromPartition('graphite-gemini-api');
   const geminiFetch = (url, init) => geminiSession.fetch(url, { ...init, credentials: 'omit', redirect: 'error' });
+  // A Canvas access token is a second way in, beside the school window (the web version's only way).
+  canvasOptions.tokenLogin = true;
   const port = await start({ vault, port: 0, token, canvasOptions, geminiFetch, printPdf:require('./report-pdf').printReportPdf });
   const url = `http://127.0.0.1:${port}/`;
   const {createCodeProjects} = require(path.join(ROOT, 'code-projects.js'));
