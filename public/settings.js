@@ -169,10 +169,20 @@ function renderReview() {
   const r = reviewSettings();
   new PM.Setting(content).setName(t('settings.checkAfter')).setDesc(t('settings.checkAfterDesc'))
     .addToggle(tg => tg.setValue(r.checkAfterWriting).onChange(v => setReviewSettings({ checkAfterWriting: v })));
-  const per = new PM.Setting(content).setName(t('settings.newPerDay'));
-  const desc = n => per.setDesc(`${t('settings.newPerDayDesc')} (${n})`);
-  desc(r.newPerDay);
-  per.addSlider(sl => sl.setLimits(0, 50, 1).setValue(r.newPerDay).setDynamicTooltip().onChange(v => { setReviewSettings({ newPerDay: v }); desc(v); H.onReviewChange(); }));
+  // A number you type, not a slider: you know the number you want, and dragging to exactly 15 is fiddly.
+  new PM.Setting(content).setName(t('settings.newPerDay')).setDesc(t('settings.newPerDayDesc')).addText(tx => {
+    const el = tx.inputEl;
+    Object.assign(el, { type: 'number', min: '0', max: '200', step: '1', inputMode: 'numeric' });
+    el.classList.add('setting-number');
+    el.setAttribute('aria-label', t('settings.newPerDay'));
+    tx.setValue(String(r.newPerDay));
+    el.addEventListener('change', () => {
+      const n = Math.min(200, Math.max(0, Math.round(Number(el.value))));
+      const v = Number.isFinite(n) && el.value.trim() !== '' ? n : reviewSettings().newPerDay;
+      el.value = String(v);
+      setReviewSettings({ newPerDay: v }); H.onReviewChange();
+    });
+  });
   // Which notes daily review draws from. "Quiz this note" still works on any note.
   const list = v => (Array.isArray(v) ? v : []).join(', ');
   const parse = v => v.split(',').map(s => s.trim()).filter(Boolean);
