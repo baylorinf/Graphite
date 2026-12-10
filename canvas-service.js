@@ -30,7 +30,7 @@ function accountSwitched(previousIdentity, nextIdentity, previousUser, nextUser)
 
 // The desktop owns encrypted storage and the isolated school window. The browser
 // preview can use a calendar for this server session without persisting a private URL.
-function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf, autoPullMs = desktop ? 3 * 3600000 : 0, migrate = !!desktop, fetch: fetchImpl = fetch,
+function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf, tokenLogin = false, autoPullMs = desktop ? 3 * 3600000 : 0, migrate = !!desktop, fetch: fetchImpl = fetch,
     clientId = process.env.GRAPHITE_CANVAS_CLIENT_ID, clientSecret = process.env.GRAPHITE_CANVAS_CLIENT_SECRET }) {
   let data, pending, tail = Promise.resolve(), authError = '', refreshing, webSyncing = false, readingSchool = 0, pullProgress = null, activePull = null;
   const shownPaths = new Map(); // a download as saved → the copy in the course folder (for "latest file")
@@ -126,7 +126,7 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
       canSubmitFiles: web ? !!visible.webVerified && !!desktop?.submitWeb : !!visible.auth && !!visible.writeEnabled,
       lastPull: visible.lastPull || null, pullProgress: hidden ? null : pullProgress,
       syncProgress: hidden || readingSchool<=0 ? null : (data.syncProgress || null),
-      authMode: web ? 'web' : (visible.auth || configured ? 'oauth' : null), authPending: !!pending && pending.until > Date.now(),
+      authMode: web ? 'web' : visible.auth?.manual ? 'token' : (visible.auth || configured ? 'oauth' : null), tokenSupported: !!tokenLogin, authPending: !!pending && pending.until > Date.now(),
       authError, syncedAt: visible.syncedAt || null, snapshot: visible.snapshot || { courses: [], warnings: [] },
       deadlineChanges: hidden ? [] : deadlines.changesFor(visible),
       calendar: visible.calendar || null, migration: data.migration || null, courseLinks: hidden ? {} : courseLinks(), vaultFolders: vaultFolders(), autoMirror: data.autoMirror !== false, autoPull: !!autoPullMs, portalOpened: !!visible.portalOpened, lastDownload: hidden ? null : (raw => shownPaths.get(raw) || raw)(desktop?.lastDownload?.() || null) };
@@ -151,7 +151,7 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
     if (refreshing) return refreshing;
     refreshing = (async () => {
       try {
-        if (!auth.refreshToken) throw error(401, '授权已过期，请重新连接交大 Canvas。');
+        if (!auth.refreshToken) throw error(401, auth.manual ? 'Canvas 令牌已失效或被删除，请在 Canvas 里重新生成一个并粘贴到这里。' : '授权已过期，请重新连接交大 Canvas。');
         const t = await tokenRequest({ grant_type: 'refresh_token', refresh_token: auth.refreshToken });
         const previousId = String(data.accountId || auth.userId || '');
         if (previousId && t.userId && t.userId !== previousId) throw error(401, '学校账户已改变，请重新连接交大 Canvas。');
@@ -634,6 +634,34 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
         }
         return {opened:true};
       }
+      // Web version: the student makes an access token in Canvas (账户 → 设置 → 新访问许可证) and pastes it here.
+      // Graphite checks whose it is, keeps it (encrypted, on this account only) and reads courses with it. It can't
+      // submit homework: that stays on the school site.
+      if (action === 'token-connect') {
+        if (!tokenLogin) throw error(404, 'Unknown Canvas action');
+        const token = String(body.token || '').trim();
+        if (!/^[A-Za-z0-9~._-]{20,200}$/.test(token)) throw error(400, '这不像 Canvas 访问令牌。请复制 Canvas 生成的整串令牌。');
+        let res;
+        try {
+          res = await fetchImpl(SITE + '/api/v1/users/self', { redirect: 'error', signal: AbortSignal.timeout(20000),
+            headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' } });
+        } catch { throw error(502, '暂时无法连接交大 Canvas，请稍后重试。'); }
+        if (res.status === 401) throw error(401, 'Canvas 没有接受这个令牌：它可能已过期或被删除。请重新生成一个。');
+        if (!res.ok) throw error(502, '交大 Canvas 暂时没有响应（' + res.status + '），请稍后重试。');
+        const me = await res.json().catch(() => ({}));
+        const userId = me?.id == null ? '' : String(me.id);
+        if (!userId) throw error(502, 'Canvas 没有返回账户信息，请稍后重试。');
+        readerSession++; deniedReads.clear(); pending = null; authError = '';
+        const previousId = String(data.accountId || data.auth?.userId || '');
+        const same = !data.portalSyncEnabled && previousId === userId;
+        const user = String(me.name || me.short_name || '');
+        await save({ ...data, auth: { accessToken: token, refreshToken: null, expires: null, userId, user, manual: true },
+          user, accountId: userId, portalSyncEnabled: false, webReconnect: false, writeEnabled: false,
+          requests: same ? data.requests : undefined, pullCache: same ? data.pullCache : undefined, lastPull: same ? data.lastPull : null,
+          snapshot: same ? data.snapshot : null, syncedAt: same ? data.syncedAt : null,
+          ...(previousId && !same ? { feed: null, calendar: null } : {}) });
+        return view();
+      }
       if (action === 'connect') {
         if (!configured) throw error(409, '课程自动同步需要学校启用 Graphite 的 Canvas 应用授权。下载课件和日历订阅可单独使用。');
         readerSession++;
@@ -736,7 +764,7 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
         deniedReads.clear();
         pending = null;
         authError = '';
-        const token = data.auth?.accessToken;
+        const token = data.auth?.manual ? null : data.auth?.accessToken; // a pasted token is only forgotten here
         await desktop?.clearSession();
         await save({});
         if (token) {

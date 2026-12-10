@@ -61,7 +61,7 @@
   /* ---------- desktop-only buttons ---------- */
   const css = document.createElement('style');
   css.textContent = `
-    #canvas-btn, [data-cmd="sjtu-canvas"], [data-cmd="find-course-files"], [data-cmd="import-files"], [data-cmd="reveal"],
+    [data-cmd="find-course-files"], [data-cmd="import-files"], [data-cmd="reveal"],
     .cc-connect-note, #update-btn { display: none !important; }
     #g-account-pop { position: fixed; z-index: 80; left: 70px; bottom: 16px; width: min(340px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow: auto;
       background: var(--bg-2, #fff); color: var(--text, #222); border: 1px solid var(--border, #ddd); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.25); padding: 16px; font-size: 14px; }

@@ -10,7 +10,8 @@
   - **游客**：一键进入，拿到一份示例笔记库（`sample-vault/`），2 天没有访问就删除。
   - **Graphite 账号**：用户名 + 密码。游客可以在“账号”里注册，笔记一起保留。
   - **jAccount**：申请到 jAccount OAuth 客户端后，在 `cloud.env` 里填好就会出现。
-- 网页版（`GRAPHITE_CLOUD=1`）关掉了所有会碰到服务器本机文件或程序的功能，包括：打开文件夹、本地智能体（Claude Code、Codex、DeepSeek Harness）、导入电脑上的课程文件、Canvas、插件安装、代替网页访问网址。
+- 网页版（`GRAPHITE_CLOUD=1`）关掉了所有会碰到服务器本机文件或程序的功能，包括：打开文件夹、本地智能体（Claude Code、Codex、DeepSeek Harness）、导入电脑上的课程文件、插件安装、代替网页访问网址。
+- Canvas 用访问令牌连接：同学在 Canvas 的“账户 → 设置 → 新访问许可证”里生成令牌，粘贴到 Graphite。令牌加密存在这个账号自己的目录（`GRAPHITE_DATA/homes/<id>/canvas.enc`），不放进笔记库；密钥由 `GRAPHITE_DATA/secret.key` 按账号派生，只交给这个账号的进程。网页版不能代交作业，断开连接时只在 Graphite 里删掉令牌，不会去 Canvas 作废它。
 - AI 只能用 API。用户没有填自己的密钥时，用服务器的模型（`GRAPHITE_AI_*`）：网页只拿到占位符 `cloud`，真正的密钥由 `cloud.js` 在转发时补上，而且只发往服务器配置的那家服务商和地址。服务器的模型按账号限次：`GRAPHITE_AI_DAILY_LIMIT`（比如 20，表示每个账号每天 20 次；不填就是 0，不限），另外还有全站每天的总次数 `GRAPHITE_AI_GLOBAL_DAILY_LIMIT`（比如 300，防止有人开一堆游客账号刷额度）。用户填了自己的密钥不受这两个限制。
 
 ## 部署到致远一号云主机
