@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Graphite · 登录</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a2f37'/%3E%3Cg fill='none' stroke='%23dfe3e9' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M16 5.5 25 10.7v10.6L16 26.5 7 21.3V10.7z'/%3E%3Cpath d='M16 16 7 10.7M16 16l9-5.3M16 16v10.5'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='3.4' fill='%238a5cf5'/%3E%3C/svg%3E">
+<style>
+  :root { --bg: #f4f5f7; --card: #fff; --text: #1d2129; --muted: #6b7280; --border: #e3e6ea; --accent: #7c4dff; --accent-2: #6a3df0; --err: #d4380d; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #16181c; --card: #1f2227; --text: #e6e8eb; --muted: #9aa1ab; --border: #30343b; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--bg); color: var(--text);
+    font: 15px/1.5 "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif; padding: 20px 16px env(safe-area-inset-bottom); }
+  main { width: min(400px, 100%); }
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .brand svg { width: 44px; height: 44px; }
+  h1 { font-size: 26px; margin: 0; letter-spacing: -.01em; }
+  .tag { color: var(--muted); margin: 0 0 22px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; box-shadow: 0 8px 30px rgba(0,0,0,.06); }
+  button, .btn { width: 100%; min-height: 46px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text);
+    font: inherit; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-2); }
+  button:disabled { opacity: .6; cursor: default; }
+  .ja { background: #c4161c; border-color: #c4161c; color: #fff; }
+  .sep { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; margin: 16px 0; }
+  .sep::before, .sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .tabs { display: flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 10px; margin-bottom: 14px; }
+  .tabs button { min-height: 36px; border: 0; background: transparent; color: var(--muted); font-weight: 500; }
+  .tabs button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input { width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); padding: 0 12px; font: inherit; font-size: 16px; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .err { color: var(--err); font-size: 13px; min-height: 20px; margin: 8px 0 4px; }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 14px; text-align: center; }
+  .stack { display: grid; gap: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">
+    <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2a2f37"/><g fill="none" stroke="#dfe3e9" stroke-width="2" stroke-linejoin="round"><path d="M16 5.5 25 10.7v10.6L16 26.5 7 21.3V10.7z"/><path d="M16 16 7 10.7M16 16l9-5.3M16 16v10.5"/></g><circle cx="16" cy="16" r="3.4" fill="#8a5cf5"/></svg>
+    <h1>Graphite</h1>
+  </div>
+  <p class="tag">会主动帮你学习的笔记智能体：读你的课件和笔记，安排复习，出题检查，记住你哪里不懂。</p>
+  <div class="card">
+    <div class="stack">
+      <button class="primary" id="guest">立即体验（游客，无需注册）</button>
+      <a class="btn ja" id="ja" href="/cloud/jaccount/start" hidden>使用 jAccount 登录</a>
+    </div>
+    <div class="sep">或使用 Graphite 账号</div>
+    <div class="tabs"><button id="t-login" class="on" type="button">登录</button><button id="t-reg" type="button">注册</button></div>
+    <form id="f">
+      <label for="u">用户名</label>
+      <input id="u" name="username" autocomplete="username" required minlength="2" maxlength="32">
+      <label for="p">密码</label>
+      <input id="p" name="password" type="password" autocomplete="current-password" required minlength="1">
+      <div class="err" id="err" role="alert"></div>
+      <button class="primary" id="go" type="submit">登录</button>
+    </form>
+    <p class="hint">游客的笔记保存在服务器上 2 天；进入后可在“账号”里注册，笔记会一起保留。</p>
+  </div>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  let mode = 'login';
+  const q = new URLSearchParams(location.search);
+  if (q.get('error') === 'jaccount') $('err').textContent = 'jAccount 登录没有完成，请再试一次。';
+  fetch('/cloud/config').then(r => r.json()).then(c => { if (c.user) location.replace('/'); if (c.jaccount) $('ja').hidden = false; }).catch(() => {});
+  function setMode(m) {
+    mode = m;
+    $('t-login').classList.toggle('on', m === 'login'); $('t-reg').classList.toggle('on', m === 'register');
+    $('go').textContent = m === 'login' ? '登录' : '注册并进入';
+    $('p').autocomplete = m === 'login' ? 'current-password' : 'new-password';
+    $('p').minLength = m === 'login' ? 1 : 8;
+    $('p').placeholder = m === 'login' ? '' : '至少 8 位';
+    $('err').textContent = '';
+  }
+  $('t-login').onclick = () => setMode('login');
+  $('t-reg').onclick = () => setMode('register');
+  async function post(path, body) {
+    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('出错了（' + r.status + '）'));
+    return d;
+  }
+  $('guest').onclick = async () => {
+    $('guest').disabled = true; $('guest').textContent = '正在准备你的笔记库…';
+    try { await post('/cloud/guest'); location.replace('/'); }
+    catch (e) { $('err').textContent = e.message; $('guest').disabled = false; $('guest').textContent = '立即体验（游客，无需注册）'; }
+  };
+  $('f').onsubmit = async e => {
+    e.preventDefault(); $('go').disabled = true; $('err').textContent = '';
+    try { await post('/cloud/' + mode, { username: $('u').value, password: $('p').value }); location.replace('/'); }
+    catch (er) { $('err').textContent = er.message; }
+    finally { $('go').disabled = false; }
+  };
+</script>
+</body>
+</html>

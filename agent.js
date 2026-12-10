@@ -1397,6 +1397,8 @@ Then call submit_plan with edits (each the whole new file) and a short summary i
     const body = JSON.parse((await readBody(req, 5 * 1024 * 1024)).toString('utf8') || '{}');
     const job = JOBS[body.job];
     if (!job) throw new HttpError(400, 'Unknown agent job');
+    // Importing reads this computer's own folders: in the web version that would be the server's.
+    if (process.env.GRAPHITE_CLOUD === '1' && body.job === 'import') throw Object.assign(new HttpError(403, 'Importing course files needs the Graphite desktop app'), { code: 'cloud' });
     const retrying = body.job === 'import' && body.phase === 'retryPreview';
     const resuming = body.job === 'import' && body.phase === 'resumeImport';
     const fw = !retrying && body.framework && h.frameworks.ids.includes(body.framework) ? body.framework : null;

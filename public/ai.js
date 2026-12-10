@@ -34,6 +34,12 @@ export function executorName(v, f) {
 }
 
 /* ---------- local agent frameworks ---------- */
+// The web version (cloud/): only API models; Claude Code and local programs run on the student's own computer.
+export const WEB = !!globalThis.GRAPHITE_CLOUD;
+// Out of the box Graphite uses DeepSeek: the API for one-shot jobs (checking, questions, plans), and DeepSeek
+// Harness (the local agent, same key) for jobs that read and file your notes. The web version has the API only.
+const HARNESS_JOBS = new Set(['chat', 'code', 'import', 'inbox', 'brain', 'summary']);
+export const defaultEngine = f => (!WEB && HARNESS_JOBS.has(f) ? 'dsh' : 'deepseek');
 export const LOCAL = { dsh: { label: 'DeepSeek Harness', short: 'DeepSeek Harness' }, codex: { label: 'Codex CLI', short: 'Codex' } };
 export const isLocal = v => !!LOCAL[v];
 let fwState = {}; // id → { found, version, path, reason, detail } (from the server)
@@ -118,10 +124,10 @@ function raw() {
   if (s.deepseekModel && !models.deepseek) models.deepseek = s.deepseekModel;
   let use = { ...(s.use || {}) };
   if (!s.use) {
-    const old = s.provider === 'deepseek' ? 'deepseek' : 'anthropic';
-    const def = keys[old] ? old : CC;
+    // Older versions chose one company for everything; keep that choice where it was made.
+    const old = s.provider === 'anthropic' && keys.anthropic ? 'anthropic' : null;
     const rev = H?.store.get('review', {}) || {};
-    use = { check: def, quiz: rev.aiQuestions === false ? 'off' : def, chat: CC, plan: def, exam: def, format: def };
+    use = { check: old || defaultEngine('check'), quiz: rev.aiQuestions === false ? 'off' : old || defaultEngine('quiz'), chat: defaultEngine('chat'), plan: old || defaultEngine('plan'), exam: old || defaultEngine('exam'), format: old || defaultEngine('format') };
   }
   return { keys, models, jobModels: { ...(s.jobModels || {}) }, lists: { ...(s.lists || {}) }, baseUrl: s.baseUrl || '', use, agent: { ...(s.agent || {}) }, fwPaths: { ...(s.fwPaths || {}) } };
 }
@@ -160,7 +166,10 @@ export const setJobModel = (f, p, v) => {
 export const setBaseUrl = v => save({ baseUrl: v.trim() });
 // Jobs added later default to what Check uses.
 // The code assistant uses the chat's AI until one is chosen for it.
-export const choice = f => raw().use[f] || (f === 'code' && raw().use.chat ? raw().use.chat : null) || (['brief', 'plan', 'exam', 'mock', 'format', 'connect', 'summary', 'transcribe'].includes(f) && raw().use.check && raw().use.check !== 'off' ? raw().use.check : CC);
+// The web version has no Claude Code or local programs: a job set to one uses an API model instead (the first
+// with a key, the server's own included).
+export const choice = f => { const v = savedChoice(f); return WEB && (v === CC || LOCAL[v]) ? Object.keys(PROVIDERS).find(p => hasProvider(p)) || defaultEngine(f) : v; };
+const savedChoice = f => raw().use[f] || (f === 'code' && raw().use.chat ? raw().use.chat : null) || (['brief', 'plan', 'exam', 'mock', 'format', 'connect', 'transcribe'].includes(f) && raw().use.check && raw().use.check !== 'off' ? raw().use.check : defaultEngine(f));
 export const setChoice = (f, v) => { const r = raw(); save({ use: { ...r.use, [f]: v } }); };
 const hasProvider = p => (p === 'custom' ? !!raw().baseUrl : !!keyOf(p));
 
@@ -202,9 +211,9 @@ export function label(v, f) {
 }
 // Choices for one job: Claude Code, each provider (greyed out until it has a key), and "off" for jobs that can do without AI.
 export function options(f) {
-  const out = [{ value: CC, label: t('ai.cc'), ready: true }];
+  const out = WEB ? [] : [{ value: CC, label: t('ai.cc'), ready: true }];
   // Local frameworks are always offered; one that isn't installed shows why (and fails clearly if chosen).
-  for (const id of Object.keys(LOCAL)) out.push({ value: id, label: LOCAL[id].label, ready: fwState[id] ? !!fwState[id].found : true, local: true });
+  if (!WEB) for (const id of Object.keys(LOCAL)) out.push({ value: id, label: LOCAL[id].label, ready: fwState[id] ? !!fwState[id].found : true, local: true });
   for (const p of Object.keys(PROVIDERS)) out.push({ value: p, label: label(p, f) + (hasProvider(p) ? '' : ' ' + t('ai.needsKey')), ready: hasProvider(p) });
   if (f === 'check') out.push({ value: 'off', label: t('ai.offCheck'), ready: true });
   if (f === 'quiz') out.push({ value: 'off', label: t('ai.offQuiz'), ready: true });

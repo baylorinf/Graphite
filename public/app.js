@@ -3581,7 +3581,7 @@ async function restoreTabs() {
   for (const x of TABS.list) delete x.oldId;
   if (!TABS.list.length) {
     const last = store.get('last', null);
-    const welcome = [...S.files.keys()].find(p => /^welcome\.md$/i.test(fileName(p)));
+    const welcome = [...S.files.keys()].find(p => /^(welcome|欢迎使用 graphite)\.md$/i.test(fileName(p)));
     const p = last && S.files.has(last) ? last : welcome;
     TABS.list.push(newTabObj(p ? { kind: 'path', path: p, history: [p], hIdx: 0 } : {}));
   }
@@ -3619,7 +3619,7 @@ async function boot() {
   loadDrafts();
   renderTree(); refreshSidePanels();
   const last = store.get('last', null);
-  const welcome = [...S.files.keys()].find(p => /^welcome\.md$/i.test(fileName(p)));
+  const welcome = [...S.files.keys()].find(p => /^(welcome|欢迎使用 graphite)\.md$/i.test(fileName(p)));
   void last; void welcome;
   // Review progress first: a restored Review tab (or plan / mistake book) draws from it right away.
   await RV.initReview(host);

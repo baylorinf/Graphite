@@ -216,3 +216,16 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 
 /* Number boxes in Settings (new questions per day): wide enough for three digits, no wider. */
 input.setting-number { width: 5.5em; text-align: right; }
+
+/* ---------- button bars: one row, equal widths ----------
+   Every row of action buttons (dialog footers, the review card, the brief, Canvas, tools) shares its width
+   evenly, on computers and phones alike. Anything else in the bar (a checkbox, a note) gets its own row, and
+   a bar with a single button keeps it centred at a readable width. Icon toolbars are not bars. */
+:is(.review-actions, .review-prompt-actions, .gc-actions, .cv-actions, .cv-submit-actions, .cv-reader-actions, .errata-actions, .lt-actions, .cc-connect-buttons) {
+  display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+:is(.review-actions, .review-prompt-actions, .gc-actions, .cv-actions, .cv-submit-actions, .cv-reader-actions, .errata-actions, .lt-actions, .cc-connect-buttons) > :is(button, .mod-button) {
+  flex: 1 1 0; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; justify-content: center; }
+:is(.review-actions, .review-prompt-actions, .gc-actions, .cv-actions, .cv-submit-actions, .cv-reader-actions, .errata-actions, .lt-actions, .cc-connect-buttons) > :is(button, .mod-button):only-of-type {
+  flex: 0 1 320px; }
+:is(.review-actions, .review-prompt-actions, .gc-actions, .cv-actions, .cv-submit-actions, .cv-reader-actions, .errata-actions, .lt-actions, .cc-connect-buttons) > :not(button):not(.mod-button) {
+  flex: 1 0 100%; margin: 0; }

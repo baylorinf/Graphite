@@ -84,9 +84,8 @@ function drawNav() {
   item('review', t('settings.review'));
   item('study', t('study.title'));
   item('ai', t('settings.ai'));
-  item('claude', t('claude.title'));
-  item('sync', t('settings.sync'));
-  item('plugins', t('settings.plugins'));
+  // Claude Code, syncing folders and installing plugins all happen on the student's own computer.
+  if (!AI.WEB) { item('claude', t('claude.title')); item('sync', t('settings.sync')); item('plugins', t('settings.plugins')); }
   const tabs = PM.getSettingTabs();
   if (tabs.length) {
     nav.createDiv({ cls: 'settings-nav-heading', text: t('settings.pluginOptions') });
@@ -124,7 +123,7 @@ function heading(text) { content.createEl('h2', { cls: 'settings-h', text }); }
 
 function renderGeneral() {
   heading(t('settings.general'));
-  new PM.Setting(content).setName(t('cmd.sjtu-canvas')).setDesc(t('canvas.settings')).addButton(button => {
+  if (!AI.WEB) new PM.Setting(content).setName(t('cmd.sjtu-canvas')).setDesc(t('canvas.settings')).addButton(button => {
     button.buttonEl.id = 'settings-canvas-open';
     button.setButtonText(t('canvas.open')).onClick(() => { closeSettings(); H.runCommand('sjtu-canvas'); });
   });
@@ -141,10 +140,13 @@ function renderGeneral() {
   // Tools still being tried out stay out of the way (palette, manual, ribbon, buttons) until turned on here.
   new PM.Setting(content).setName(t('labs.title')).setDesc(t('labs.desc'))
     .addToggle(tg => tg.setValue(H.labsOn()).onChange(v => { H.store.set('labs', v); H.applyLabs(); drawNav(); }));
-  const vaultRow = new PM.Setting(content).setName(t('settings.vault')).setDesc(H.S.vault || '');
-  // Desktop app only: switch to another vault folder (the app restarts on it).
-  if (window.myobsidianDesktop) vaultRow.addButton(b => b.setButtonText(t('settings.switchVault')).onClick(() => window.myobsidianDesktop.chooseVault()));
-  vaultRow.addButton(b => b.setButtonText(t('settings.reveal')).onClick(() => H.api('POST', 'reveal')));
+  // The vault is a folder on this computer; in the web version it lives on the server, so there's nothing to show.
+  if (!AI.WEB) {
+    const vaultRow = new PM.Setting(content).setName(t('settings.vault')).setDesc(H.S.vault || '');
+    // Desktop app only: switch to another vault folder (the app restarts on it).
+    if (window.myobsidianDesktop) vaultRow.addButton(b => b.setButtonText(t('settings.switchVault')).onClick(() => window.myobsidianDesktop.chooseVault()));
+    vaultRow.addButton(b => b.setButtonText(t('settings.reveal')).onClick(() => H.api('POST', 'reveal')));
+  }
   new PM.Setting(content).setName(t('settings.version')).setDesc(`Graphite ${H.S.version || ''}`);
   new PM.Setting(content).setName(t('settings.credits')).setDesc(t('settings.creditsDesc', { author: 'MistZero', co: 'Claude' }));
   if (window.myobsidianDesktop?.checkUpdates) { // desktop app only
@@ -289,7 +291,7 @@ async function renderStudy(token) {
 // AI: which AI does each job, and optional API keys. Keys stay on this computer and go only to their provider.
 function renderAI() {
   heading(t('settings.ai'));
-  content.createEl('p', { cls: 'setting-note', text: t('ai.intro2') });
+  content.createEl('p', { cls: 'setting-note', text: t(AI.WEB ? 'ai.introWeb' : 'ai.intro3') });
 
   // 1. Which AI does each job
   content.createEl('h3', { cls: 'settings-sub', text: t('ai.jobs') });
@@ -330,6 +332,8 @@ function renderAI() {
     .addButton(b => { b.setButtonText(t('study.open')).onClick(() => show('study')); b.buttonEl.dataset.openStudy = '1'; });
 
   // 1c. Local agent frameworks: found on this computer or not (and why), their version, an optional custom path.
+  if (AI.WEB) content.createEl('p', { cls: 'setting-note', text: t('ai.webOnlyApi') });
+  else {
   content.createEl('h3', { cls: 'settings-sub', text: t('fw.title') });
   content.createEl('p', { cls: 'setting-note', text: t('fw.desc') });
   const fwBox = content.createDiv({ cls: 'fw-list' });
@@ -354,6 +358,7 @@ function renderAI() {
   };
   drawFw();
   AI.refreshFrameworks().then(() => { if (fwBox.isConnected) drawFw(); });
+  }
 
   // 2. API keys, one box per provider (open when it has a key)
   content.createEl('h3', { cls: 'settings-sub', text: t('ai.keys') });
@@ -420,7 +425,7 @@ function renderProvider(p, P) {
   const keyRow = new PM.Setting(box).setName(t('ai.key')).setDesc(P.site ? t('ai.keyDesc', { site: P.site }) : '')
     .addText(tx => {
       Object.assign(tx.inputEl, { type: 'password', autocomplete: 'off', spellcheck: false });
-      tx.setPlaceholder(P.keyPh || t('ai.keyOptional')).setValue(AI.keyOf(p)).onChange(v => { AI.setKey(p, v); mark(); picker?.refresh(); clearStatus(); }); // another key: the old list and its status no longer show
+      tx.setPlaceholder(AI.keyOf(p) === 'cloud' ? t('ai.serverKey') : P.keyPh || t('ai.keyOptional')).setValue(AI.keyOf(p) === 'cloud' ? '' : AI.keyOf(p)).onChange(v => { AI.setKey(p, v); mark(); picker?.refresh(); clearStatus(); }); // another key: the old list and its status no longer show
       tx.inputEl.addEventListener('change', () => { if (tx.inputEl.value.trim()) test(); }); // check a newly pasted key right away
     })
     .addButton(b => b.setButtonText(t('ai.test')).onClick(test));

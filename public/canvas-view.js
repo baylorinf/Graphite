@@ -43,8 +43,8 @@ const MEDIA_TEXT = {
 };
 const mediaText = key => (String(getLang()).toLowerCase().startsWith('zh') ? MEDIA_TEXT.zh : MEDIA_TEXT.en)[key];
 
-// The reader uses native MathML so fractions and scripts keep their structure for assistive readers.
-const KATEX_OPTIONS = { throwOnError: true, trust: false, strict: 'ignore', maxSize: 10, maxExpand: 200, output: 'mathml' };
+// Formulas look the same as in notes (KaTeX's own fonts); the MathML copy keeps them readable for screen readers.
+const KATEX_OPTIONS = { throwOnError: true, trust: false, strict: 'ignore', maxSize: 10, maxExpand: 200, output: 'htmlAndMathml' };
 function mathElement(tex, display) {
   const tag = display ? 'div' : 'span', cls = display ? 'cv-math cv-math-block' : 'cv-math';
   if (typeof tex !== 'string') return '';

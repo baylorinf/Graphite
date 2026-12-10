@@ -163,12 +163,16 @@ module.exports = function createFrameworks({ HttpError }) {
   }
   async function detect({ paths = {}, force = false } = {}) {
     const ids = Object.keys(FRAMEWORKS);
+    // Web version: nothing is looked for or started on the server; every local program shows as unavailable.
+    if (process.env.GRAPHITE_CLOUD === '1') return Object.fromEntries(ids.map(id => [id, { id, name: FRAMEWORKS[id].name, found: false, reason: 'cloud' }]));
     const list = await Promise.all(ids.map(id => detectOne(id, paths[id], force)));
     return Object.fromEntries(list.map(i => [i.id, i]));
   }
 
   // Run one task. Resolves with { text, result, reads } or throws an HttpError with a code the app shows in words.
   async function run(id, { prompt, cwd, key, paths = {}, signal, onProgress, timeoutMs = 15 * 60 * 1000, mode = 'read', allow = null, useNativeCodexInstructions = false }) {
+    // The web version (cloud.js) never starts programs on the server for a visitor.
+    if (process.env.GRAPHITE_CLOUD === '1') throw Object.assign(new HttpError(403, 'Local AI programs are only in the desktop app'), { code: 'cloud' });
     const F = FRAMEWORKS[id];
     if (!F) throw Object.assign(new HttpError(400, 'Unknown local framework'), { code: 'unknown' });
     const info = await detectOne(id, paths[id], false);

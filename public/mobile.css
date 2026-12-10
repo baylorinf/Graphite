@@ -1,0 +1,111 @@
+/* ---------- phones and narrow windows ----------
+   The note fills the screen. The icon rail becomes a bottom bar of five buttons
+   (the rest are in its More sheet), and the two sidebars slide in over the note as drawers: the same left-collapsed /
+   right-collapsed switches as on a computer decide whether each one is showing. */
+#m-files, #m-more, #m-more-sheet, #m-scrim { display: none; } /* phone-only (mobile.js) */
+@media (max-width: 760px) {
+  #m-files, #m-more { display: flex; }
+  #m-scrim { display: block; }
+  :root { --m-bar: calc(58px + env(safe-area-inset-bottom)); }
+  html, body { overscroll-behavior: none; }
+  #app, #app.left-collapsed, #app.right-collapsed, #app.left-collapsed.right-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+    height: 100dvh; padding: 0 0 var(--m-bar) 0;
+  }
+  #app > .resizer { display: none; }
+  #main { grid-column: 1 / -1; grid-row: 1; border-radius: 0; border: 0; box-shadow: none; }
+
+  /* bottom bar */
+  #ribbon {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; height: var(--m-bar);
+    flex-direction: row; align-items: flex-start; gap: 2px; padding: 4px 6px env(safe-area-inset-bottom);
+    overflow: hidden; width: auto;
+    background: var(--bg-2); border-top: 1px solid var(--border-soft); border-right: 0;
+  }
+  #ribbon .spacer, #ribbon .app-mode { display: none; }
+  /* Five buttons share the width evenly; the rest are in the More sheet (mobile.js). */
+  #ribbon:not(.m-probe) > :not(.m-primary) { display: none !important; }
+  #ribbon > button.m-primary, #ribbon > button.plugin-ribbon.m-primary, #ribbon button.m-primary[data-label] {
+    flex: 1 1 0; width: auto; min-width: 0; min-height: 0; height: 50px; padding: 6px 0 4px; position: relative; }
+  #ribbon button.m-primary[data-label]::after { max-width: 100%; }
+
+  /* the More sheet */
+  #m-more-sheet { position: fixed; left: 8px; right: 8px; bottom: calc(var(--m-bar) + 8px); z-index: 60;
+    background: var(--bg-2); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow);
+    padding: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  #m-more-sheet button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 12px 2px 10px;
+    border-radius: 12px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; position: relative; }
+  #m-more-sheet button:active { background: var(--bg-3); }
+  #m-more-sheet svg { width: 22px; height: 22px; }
+  #m-more-sheet .badge { position: absolute; top: 6px; right: calc(50% - 22px); }
+  #m-more-sheet span.m-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* sidebars as drawers */
+  #left, #right, #app.left-collapsed #left, #app.right-collapsed #right {
+    position: fixed; top: 0; bottom: var(--m-bar); z-index: 45; width: min(86vw, 340px);
+    visibility: visible; border-radius: 0; transition: transform .2s ease;
+  }
+  #left { left: 0; }
+  #right, #app.right-collapsed #right { right: 0; width: 100vw; } /* links, outline and the Graphie chat: full width */
+  .cc-hint { display: none; }
+  #app.left-collapsed #left { transform: translateX(-102%); visibility: hidden; }
+  #app.right-collapsed #right { transform: translateX(102%); visibility: hidden; }
+  #m-scrim { position: fixed; inset: 0 0 var(--m-bar) 0; z-index: 44; background: rgba(0, 0, 0, .35); }
+  #app.left-collapsed.right-collapsed ~ #m-scrim { display: none; }
+
+  /* note header: one row that fits. The note shows its name as a heading, so the path, Forward, "PDF beside
+     notes" and Split (too narrow for two panes) are left out on a phone. */
+  #topbar { overflow: hidden; padding: 4px 6px; gap: 2px; min-height: 44px; }
+  #topbar > * { flex-shrink: 0; }
+  #nav-fwd, #reference-button, #mode-switch [data-mode="split"], #breadcrumb { display: none !important; }
+  #topbar > .spacer { display: block; flex: 1 1 auto; }
+  #topbar > button { width: 34px; height: 34px; }
+  #mode-switch button { padding: 0 9px; }
+  #status { display: none; }
+  .col { padding: 16px 14px 30vh; }
+  #panes, #panes.mode-split { grid-template-columns: 1fr; }
+
+  /* keyboard shortcuts mean nothing on a phone */
+  .sp-actions .sp-s, .sp-tip, .modal-item kbd, .suggestion-item kbd { display: none; }
+  #empty-state .sp-grid { grid-template-columns: 1fr; }
+
+  /* study brief: the buttons go under each item instead of squeezing its text */
+  .brief-item { grid-template-columns: 24px 1fr; }
+  .brief-do { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; min-width: 0; }
+  .brief-do .mod-button { padding: 6px 14px; font-size: 13px; }
+
+  /* review page */
+  .review-stats, .review-start { gap: 6px; }
+  .review-start .mod-button { font-size: 13px; padding: 11px 2px; letter-spacing: -.01em; }
+  .review-actions { gap: 6px; }
+  .review-actions .review-rate { padding: 8px 2px; }
+  button kbd, .mod-button kbd { display: none; }
+
+  /* bigger touch targets */
+  .tree-item { min-height: 36px; }
+  .side-tabs button, .pane-toolbar button { min-width: 40px; min-height: 36px; }
+
+  /* dialogs fill the screen */
+  .settings-box { width: 100vw; height: 100dvh; border-radius: 0; grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .settings-nav { display: flex; align-items: center; overflow-x: auto; padding: 6px; border-right: 0; border-bottom: 1px solid var(--border); scrollbar-width: none; }
+  .settings-nav-heading { display: none; }
+  .settings-nav-item { flex: 0 0 auto; }
+  .settings-nav { padding-right: 48px; } /* room for the close button */
+  .settings-close { top: 6px; right: 6px; background: var(--bg-2); }
+  .settings-content { padding: 16px 16px 40px; }
+  .settings-content select, .settings-content .aip-btn { width: 100%; min-width: 0; }
+  /* A row keeps a switch beside its words; anything wider (a list, buttons, a box) goes under them. */
+  .setting-item { flex-wrap: wrap; gap: 8px 12px; }
+  .setting-item-info { flex: 1 1 60%; }
+  .setting-item-control { flex: 0 1 auto; margin-left: auto; max-width: 100%; flex-wrap: wrap; }
+  .setting-item-control:has(select, input[type=text], input[type=password], input:not([type]), textarea, button + button) { flex: 1 1 100%; margin-left: 0; justify-content: flex-start; }
+  .setting-item-control select, .setting-item-control input[type=text], .setting-item-control input[type=password] { flex: 1 1 auto; min-width: 0; max-width: 100%; }
+  #modal { padding-top: 4vh; }
+  .modal-box { width: 96vw; }
+  #toast { bottom: calc(var(--m-bar) + 10px); max-width: 92vw; }
+  .ai-compare { grid-template-columns: 1fr; }
+  #help-tabs { overflow-x: auto; }
+  #help-tabs > * { white-space: nowrap; font-size: 13px; padding-left: 8px; padding-right: 8px; }
+  #modal-hint { display: none !important; }
+  input, textarea, select, .cm-content, .CodeMirror { font-size: 16px; } /* iOS zooms into smaller fields */
+}

@@ -8,3 +8,7 @@ vault/
 *.log
 
 test/.work/
+
+# web version: accounts and notes on the server, its secrets
+cloud-data/
+cloud/cloud.env
