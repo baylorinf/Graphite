@@ -75,6 +75,10 @@
 .cv-context { border: 0; padding: 14px 18px; border-radius: 12px; background: var(--bg-2); display: flex; flex-direction: column; gap: 6px; }
 .cv-context:empty { display: none; }
 .cv-context > p { margin: 0; }
+.cv-auth { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 4px; }
+.cv-auth .cv-account { display: contents; }
+.cv-auth .cv-account > span { color: var(--text-muted); }
+.cv-auth button.mod-cta { padding-inline: 18px; }
 .cv-sync { margin: 14px 0 4px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); }
 .cv-auto { display: inline-flex; align-items: center; gap: .45em; font-size: .9em; color: var(--text-muted); cursor: pointer; margin-inline-end: auto; }
 .cv-auto input { margin: 0; }
