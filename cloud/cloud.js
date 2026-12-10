@@ -36,18 +36,22 @@ const GUEST_DAYS = Number(env.GRAPHITE_GUEST_DAYS) || 2;
 const SESSION_DAYS = 30;
 const VAULT_LIMIT = (Number(env.GRAPHITE_VAULT_MB) || 300) * 1024 * 1024;
 const AI = { provider: env.GRAPHITE_AI_PROVIDER || '', key: env.GRAPHITE_AI_KEY || '', model: env.GRAPHITE_AI_MODEL || '', baseUrl: env.GRAPHITE_AI_BASE_URL || '' };
+// The server's own AI is a fallback for visitors without a key of their own. To keep one person from using up the
+// whole key, each account gets this many fallback AI requests a day (0 = no limit). Counted per account, not per IP.
+const AI_DAILY_LIMIT = Math.max(0, Math.floor(Number(env.GRAPHITE_AI_DAILY_LIMIT) || 0));
 const JA = { id: env.JACCOUNT_CLIENT_ID || '', secret: env.JACCOUNT_CLIENT_SECRET || '', redirect: env.JACCOUNT_REDIRECT_URI || '' };
 const jaccountOn = () => !!(JA.id && JA.secret && JA.redirect);
 const SECURE = env.GRAPHITE_HTTPS === '1';
 
 /* ---------- accounts and sessions (two JSON files) ---------- */
 const USERS = path.join(DATA, 'users.json'), SESSIONS = path.join(DATA, 'sessions.json');
-let users = {}, sessions = {};
+const AIUSAGE = path.join(DATA, 'ai-usage.json');
+let users = {}, sessions = {}, aiUsage = {};
 const load = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return {}; throw e; } };
 let saving = Promise.resolve();
 function persist() {
   saving = saving.then(async () => {
-    for (const [f, v] of [[USERS, users], [SESSIONS, sessions]]) {
+    for (const [f, v] of [[USERS, users], [SESSIONS, sessions], [AIUSAGE, aiUsage]]) {
       const tmp = f + '.' + process.pid + '.tmp';
       await fsp.writeFile(tmp, JSON.stringify(v, null, 1), { mode: 0o600 });
       await fsp.rename(tmp, f);
@@ -191,6 +195,20 @@ async function proxy(req, res, u) {
     try { b = JSON.parse(body.toString('utf8') || '{}'); } catch { return send(res, 400, { error: 'Invalid request' }); }
     const base = s => String(s || '').trim().replace(/\/+$/, '');
     if (b.framework || b.provider !== AI.provider || (AI.provider === 'custom' && base(b.baseUrl) !== base(AI.baseUrl))) return send(res, 400, { error: 'The server model only answers with its own settings. Choose it again in Settings → AI.' });
+    if (!AI.key && !(AI.provider === 'custom' && AI.baseUrl)) return send(res, 400, { error: '服务器没有配置共享模型，请在“设置 → AI”里填自己的 API 密钥。/ The server has no shared AI model; add your own API key in Settings → AI.' });
+    if (AI_DAILY_LIMIT > 0) {
+      // Per-account daily cap on the server's fallback model; yesterday's counters are dropped as we go.
+      const today = new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD in the server's timezone
+      for (const k of Object.keys(aiUsage)) if (!k.startsWith(today + ':')) delete aiUsage[k];
+      const mine = today + ':' + u.id;
+      const used = Number(aiUsage[mine]) || 0;
+      if (used >= AI_DAILY_LIMIT) return send(res, 429, {
+        error: `今天服务器提供的 AI 次数用完了（每个账号每天 ${AI_DAILY_LIMIT} 次），可以在“设置 → AI”里填自己的 API 密钥，或明天再试。 / The shared AI is used up for today (${AI_DAILY_LIMIT} per account per day); add your own API key in Settings → AI, or try tomorrow.`,
+        code: 'aiQuota', limit: AI_DAILY_LIMIT
+      });
+      aiUsage[mine] = used + 1;
+      await persist();
+    }
     if (AI.key) headers['x-ai-key'] = AI.key;
     headers['content-length'] = String(body.length);
     delete headers['transfer-encoding'];
@@ -364,8 +382,9 @@ server.headersTimeout = 60e3;
 
 (async () => {
   await fsp.mkdir(path.join(DATA, 'vaults'), { recursive: true });
-  users = load(USERS); sessions = load(SESSIONS);
+  users = load(USERS); sessions = load(SESSIONS); aiUsage = load(AIUSAGE);
   if (!fs.existsSync(SAMPLE)) throw new Error('Sample vault not found: ' + SAMPLE);
-  server.listen(PORT, HOST, () => console.log(`Graphite web: http://${HOST}:${PORT}  data: ${DATA}  AI: ${AI.key ? AI.provider + ' ' + AI.model : 'visitors bring their own key'}  jAccount: ${jaccountOn() ? 'on' : 'off'}`));
+  const aiNote = AI.key || (AI.provider === 'custom' && AI.baseUrl) ? `${AI.provider} ${AI.model}${AI_DAILY_LIMIT > 0 ? ` (fallback, ${AI_DAILY_LIMIT}/account/day)` : ' (fallback, no daily limit)'}` : 'visitors bring their own key';
+  server.listen(PORT, HOST, () => console.log(`Graphite web: http://${HOST}:${PORT}  data: ${DATA}  AI: ${aiNote}  jAccount: ${jaccountOn() ? 'on' : 'off'}`));
 })().catch(e => { console.error(e); process.exit(1); });
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { for (const uid of [...workers.keys()]) stopWorker(uid); process.exit(0); });

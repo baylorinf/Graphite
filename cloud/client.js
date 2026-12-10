@@ -36,11 +36,22 @@
 
   /* ---------- signed out elsewhere: back to the sign-in page ---------- */
   const realFetch = window.fetch.bind(window);
+  let quotaNotice = false;
   window.fetch = async (...a) => {
     const r = await realFetch(...a);
     if (r.status === 401) {
       const d = await r.clone().json().catch(() => ({}));
       if (d.code === 'signedOut') location.href = '/cloud/login';
+    }
+    if (r.status === 429) {
+      const d = await r.clone().json().catch(() => ({}));
+      if (d.code === 'aiQuota' && !quotaNotice) {
+        quotaNotice = true;
+        const msg = T(
+          `今天服务器提供的 AI 次数用完了（每个账号每天 ${d.limit} 次）。\n可以在“设置 → AI”里填自己的 API 密钥，或明天再试。`,
+          `The shared AI is used up for today (${d.limit} per account per day).\nAdd your own API key in Settings → AI, or try tomorrow.`);
+        setTimeout(() => alert(msg), 0);
+      }
     }
     return r;
   };
