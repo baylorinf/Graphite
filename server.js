@@ -52,7 +52,7 @@ class HttpError extends Error { constructor(status, msg) { super(msg); this.stat
 // Web version (cloud.js runs one of these per account): nothing that reaches this computer's own files,
 // programs or network on a visitor's behalf.
 const CLOUD = process.env.GRAPHITE_CLOUD === '1';
-const CLOUD_BLOCKED = ['reveal', 'check-folders', 'local-ai', 'fetch', 'plugins/install', 'plugins/community', 'claude-kit', 'sync-info', 'office-pdf'];
+const CLOUD_BLOCKED = ['reveal', 'check-folders', 'local-ai', 'fetch', 'plugins/install', 'plugins/community', 'claude-kit', 'sync-info', 'office-pdf', 'web-import'];
 
 /* ---------- AI: check a note for mistakes, write quiz questions, chat ----------
    Providers: Anthropic (Claude, official SDK) and any OpenAI-compatible API (OpenAI, Google Gemini, DeepSeek,
@@ -1080,6 +1080,13 @@ async function api(req, res, u) {
   if (route === 'agent' && m === 'POST') return agent.handle(req, res);
   if (route === 'office-pdf' && m === 'POST') return send(res, 200, await officePdf(q.get('path'), q.get('save') === '1'));
 
+  // Copy the notes of a Graphite web account into this vault (desktop only), through its import link.
+  if (route === 'web-import' && m === 'POST') {
+    let body; try { body = JSON.parse(await readBody(req, 4096)); } catch { throw new HttpError(400, 'Invalid JSON'); }
+    try {
+      return send(res, 200, await require('./web-import').importFromWeb({ vault: VAULT, link: body?.link, write: (abs, buf) => atomicWrite(abs, buf) }));
+    } catch (e) { throw new HttpError(e.status || 500, e.message); }
+  }
   // Open a vault folder in the system file manager.
   if (route === 'reveal' && m === 'POST') {
     const rel = q.get('path') || '';

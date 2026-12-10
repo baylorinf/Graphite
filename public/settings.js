@@ -140,6 +140,23 @@ function renderGeneral() {
   // Tools still being tried out stay out of the way (palette, manual, ribbon, buttons) until turned on here.
   new PM.Setting(content).setName(t('labs.title')).setDesc(t('labs.desc'))
     .addToggle(tg => tg.setValue(H.labsOn()).onChange(v => { H.store.set('labs', v); H.applyLabs(); drawNav(); }));
+  // Copy the notes of a Graphite web account into this vault: paste the link made under 账号 → 导入到桌面版.
+  if (!AI.WEB) {
+    let link = '';
+    const row = new PM.Setting(content).setName(t('webImport.title')).setDesc(t('webImport.desc'));
+    row.addText(tx => { tx.setPlaceholder('http://…/cloud/export/…'); tx.inputEl.spellcheck = false; tx.onChange(v => { link = v.trim(); }); });
+    row.addButton(b => b.setButtonText(t('webImport.go')).setCta().onClick(async () => {
+      if (!link) return H.toast(t('webImport.needLink'));
+      b.setDisabled(true); b.setButtonText(t('webImport.busy'));
+      try {
+        const r = await H.api('POST', 'web-import', {}, { link });
+        await H.sync();
+        row.setDesc(t('webImport.done', { added: r.added.length, same: r.same, beside: r.beside.length, failed: r.failed.length })
+          + (r.beside.length ? ' ' + t('webImport.besideNote') : ''));
+      } catch (e) { row.setDesc(e.message); }
+      finally { b.setDisabled(false); b.setButtonText(t('webImport.go')); }
+    }));
+  }
   // The vault is a folder on this computer; in the web version it lives on the server, so there's nothing to show.
   if (!AI.WEB) {
     const vaultRow = new PM.Setting(content).setName(t('settings.vault')).setDesc(H.S.vault || '');
