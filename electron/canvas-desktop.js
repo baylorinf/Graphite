@@ -181,9 +181,9 @@ function createCanvasDesktop({ app, BrowserWindow, session, safeStorage, vault }
     if(!schoolUrl(raw) || new URL(raw).origin!==SITE)throw new Error('无效的校方页面。');
     const material=/^\/courses\/\d+\/(?:modules\/items|assignments|files)\/\d+\/?$/.test(new URL(raw).pathname);
     const moduleLink=/^\/courses\/\d+\/modules\/items\/\d+\/?$/.test(new URL(raw).pathname);
-    let destination;
+    let destination, signingIn=false;
     const intercept=(event,legacyUrl,_sameDocument,isMainFrame)=>{
-      if(!material || (event.isMainFrame ?? isMainFrame)!==true)return;
+      if(signingIn || !material || (event.isMainFrame ?? isMainFrame)!==true)return;
       let next;
       try{next=new URL(event.url || legacyUrl);}catch{return;}
       const media=playerUrl(next.href);
@@ -195,7 +195,12 @@ function createCanvasDesktop({ app, BrowserWindow, session, safeStorage, vault }
     w.webContents.on('will-redirect',intercept);
     w.webContents.on('will-navigate',intercept);
     try {
-      const page=await loadCanvasPage(w,raw,fresh,quick,reader,()=>destination);
+      let page=await loadCanvasPage(w,raw,fresh,quick,reader,()=>destination);
+      if(page?.login && !destination){
+        signingIn=true;
+        const back=await silentSignIn(w).finally(()=>{signingIn=false;});
+        if(back)page=await loadCanvasPage(w,raw,fresh,quick,reader,()=>destination);
+      }
       return destination || page;
     } catch(e) {
       // A main-frame redirect can cancel Chromium's original load before the final URL commits.
@@ -207,6 +212,24 @@ function createCanvasDesktop({ app, BrowserWindow, session, safeStorage, vault }
       w.webContents.removeListener('will-redirect',intercept);
       w.webContents.removeListener('will-navigate',intercept);
     }
+  }
+  // Canvas can end its own session while jAccount still remembers the student (a restart, an update, a quiet
+  // day). Before calling the sign-in expired, follow the school's own SSO link once in this hidden window: when
+  // jAccount still knows the student it sends them straight back signed in. Never fills a form; if jAccount
+  // asks for a password or a QR scan, the student signs in as before.
+  async function silentSignIn(w){
+    if(w.__ssoTried)return false;
+    w.__ssoTried=true;
+    let timer;
+    try{
+      await Promise.race([w.loadURL(SITE+'/login/openid_connect'),new Promise((_,reject)=>{timer=setTimeout(()=>{if(!w.isDestroyed())w.webContents.stop();reject(new Error('timeout'));},20000);})]);
+    }catch{}finally{clearTimeout(timer);}
+    for(let i=0;i<16 && !w.isDestroyed();i++){
+      const u=schoolUrl(w.webContents.getURL());
+      if(u?.origin===SITE && !/^\/login(?:\/|$)/.test(u.pathname))return true;
+      await wait(250);
+    }
+    return false;
   }
   async function loadCanvasPage(w,raw,fresh,quick,reader,pendingPlayer) {
     let timer;

@@ -518,13 +518,15 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
       ? `<div class="cv-account">${connected ? `<span>${esc(label('connected'))}</span>` : ''}${confirmDisconnect
         ? `<span>${esc(label('disconnectQ'))}</span>${button('confirm-disconnect', logoutLabel)}${button('cancel-disconnect', label('cancel'))}`
         : button('disconnect', logoutLabel)}</div>` : '';
+    // Sign in, sign out and the API option sit in one row, not as a full-width bar with a button under it.
+    const authActions = [!connected && !state.authPending && !state.syncing ? button(state.portalSupported ? 'web-connect' : state.configured ? 'connect' : 'login-portal', label('login'), 'mod-cta') : '',
+      logout, state.configured && state.portalSupported && (!connected || state.authMode === 'web') ? button('connect', label('apiConnect')) : ''].join('');
     root.innerHTML = `<div class="cv-inner">${header}${feedback()}
       <div class="cv-context">
       ${state.authError ? `<p class="cv-feedback cv-error" role="alert">${esc(state.authError)}</p>` : ''}
       ${state.authPending && !state.syncing && (!connected || awaitWrite) && !authUntil ? `<p class="cv-meta">${esc(label('waiting'))}</p>` : ''}
       ${!connected ? `<p>${esc(label(state.syncing ? 'syncRunning' : state.authPending ? 'waiting' : state.portalSupported ? 'webHelp' : state.configured ? 'authHint' : 'browserHelp'))}</p>
-      ${state.authPending || state.syncing ? '' : button(state.portalSupported ? 'web-connect' : state.configured ? 'connect' : 'login-portal', label('login'), 'mod-cta')}` : ''}${logout}
-      ${state.configured && state.portalSupported && (!connected || state.authMode === 'web') ? button('connect', label('apiConnect')) : ''}
+      ` : ''}${authActions ? `<div class="cv-auth">${authActions}</div>` : ''}
       ${summaryReceipt ? `<p class="cv-feedback" data-cv-receipt>${esc(summaryReceipt)}</p>` : ''}
       ${pendingVerification ? `<div class="cv-bar"><span class="cv-meta">${esc(pendingVerification.title)}</span>${button('verify-submission',label('verify'))}</div>` : ''}
       ${state.lastDownload ? `<div class="cv-bar"><span class="cv-meta">${esc(label('latestFile'))} · ${esc(state.lastDownload)}</span>${button('open-latest', label('openFile'))}</div>` : ''}
