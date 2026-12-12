@@ -80,6 +80,10 @@ async function main() {
   };
   const posts = async p => { const list = []; await p.route(origin + '/api/note-links', r => { list.push(JSON.parse(r.request().postData())); return r.continue(); }); return list; };
   const connectBtn = '.cc-connect-note';
+  const connectFromMenu = async p => {
+    await p.locator('#note-tools').click();
+    await p.locator('#note-actions').getByRole('button', { name: 'Link related notes' }).click();
+  };
 
   await test('upgrade: the older bundled chat plugin is replaced in place; its settings and chat history stay', async () => {
     assert.equal(JSON.parse(await disk('.obsidian/plugins/claude-chat/manifest.json')).version, ship.version);
@@ -111,7 +115,7 @@ async function main() {
     await proposals(p, [{ title: 'B' }]);
     const sent = await posts(p);
     await open(p, 'Course/A.md');
-    await p.locator(connectBtn).click();
+    await connectFromMenu(p);
     await p.locator('.cc-connect-modal .cc-connect-row').first().waitFor();
     await p.keyboard.press('Escape');
     await sleep(300);
@@ -123,7 +127,7 @@ async function main() {
     await proposals(p, [{ title: 'B', why: 'polynomial' }, { path: 'Course/C.md', why: 'next topic' }]);
     const sent = await posts(p);
     await open(p, 'Course/A.md');
-    await p.locator(connectBtn).click();
+    await connectFromMenu(p);
     await p.locator('.cc-connect-modal .cc-connect-row').nth(1).waitFor();
     await p.locator('.cc-connect-modal input[data-i="1"]').uncheck();     // only A → B
     await p.locator('.cc-connect-modal [data-connect=confirm]').click();
@@ -140,7 +144,7 @@ async function main() {
     let fail = true; const sent = [];
     await p.route(origin + '/api/note-links', r => { sent.push(JSON.parse(r.request().postData())); if (fail) return r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'disk busy', paths: ['Course/B.md'] }) }); return r.continue(); });
     await open(p, 'Course/A.md');
-    await p.locator(connectBtn).click();
+    await connectFromMenu(p);
     await p.locator('.cc-connect-modal .cc-connect-row').nth(1).waitFor();
     await p.locator('.cc-connect-modal input[data-i="0"]').uncheck();
     await p.locator('.cc-connect-modal [data-connect=confirm]').click();
@@ -163,7 +167,7 @@ async function main() {
     await proposals(p, [{ title: 'L' }, { title: 'B' }]);
     const sent = await posts(p);
     await open(p, 'Course/A.md');
-    await p.locator(connectBtn).click();
+    await connectFromMenu(p);
     await p.locator('.cc-connect-modal .cc-connect-row').nth(1).waitFor();
     assert.equal(await p.locator('.cc-connect-modal input[data-i="0"]').isDisabled(), true);
     assert.match(await p.locator('.cc-connect-modal .cc-connect-row').first().innerText(), /Read-only folder “Locked”: not linked/);
@@ -173,7 +177,7 @@ async function main() {
     assert.equal(await disk('Locked/L.md'), NOTES['Locked/L.md']);
     // The locked note itself as the source: nothing can be confirmed.
     await open(p, 'Locked/L.md');
-    await p.locator(connectBtn).click();
+    await connectFromMenu(p);
     await p.locator('.cc-connect-modal .cc-connect-locked').waitFor();
     assert.equal(await p.locator('.cc-connect-modal [data-connect=confirm]').isDisabled(), true);
     await p.locator('.cc-connect-modal [data-connect=cancel]').click();
@@ -202,7 +206,7 @@ async function main() {
     try {
       const sent = await posts(p);
       await open(p, 'Course/A.md');
-      await p.locator(connectBtn).click();
+      await connectFromMenu(p);
       await answer;
       await p.locator('.cc-connect-modal .cc-connect-row').first().waitFor({ timeout: 15000 });
       assert.match(await p.locator('.cc-connect-modal').innerText(), /from Claude Code/);

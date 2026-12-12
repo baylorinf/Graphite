@@ -66,11 +66,13 @@ async function main() {
   });
   await test('Settings → AI: the framework list and each job show detection status; choose DeepSeek Harness for captures', async () => {
     await p.evaluate(async () => (await import('/settings.js')).openSettings('ai'));
+    await p.locator('[data-ai-section="local"] > summary').click();
     await p.locator('.fw-list [data-fw="dsh"] .fw-status.is-ok').waitFor();
     const st = await p.locator('.fw-list').innerText();
     assert.match(st, /DeepSeek Harness[\s\S]*已检测到 · 版本 0\.2\.2/); assert.match(st, /Codex CLI[\s\S]*已检测到 · 版本 0\.161/);
     const { t } = { t: await p.evaluate(async () => { const m = await import('/i18n.js'); return m.t('ai.job.inbox'); }) };
     const row = p.locator('.setting-item').filter({ has: p.getByText(t, { exact: true }) });
+    await p.locator('[data-ai-section="jobs"] > summary').click();
     await row.locator('.aip-btn').click();
     const opt = p.locator('.aip-pop [data-v="dsh"]');
     assert.match(await opt.innerText(), /DeepSeek Harness[\s\S]*已检测到/);
@@ -124,6 +126,7 @@ async function main() {
   await test('a missing DeepSeek Harness: a clear message, nothing changed, no other AI asked', async () => {
     await p.evaluate(async () => { const AI = await import('/ai.js'); await AI.setFwPath('dsh', 'C:\\nowhere\\dsh.cmd'); });
     await p.evaluate(async () => (await import('/settings.js')).openSettings('ai'));
+    await p.locator('[data-ai-section="local"] > summary').click();
     await p.locator('.fw-list [data-fw="dsh"] .fw-status.is-bad').waitFor();
     assert.match(await p.locator('.fw-list [data-fw="dsh"]').innerText(), /在 C:\\nowhere\\dsh\.cmd 没有找到程序/);
     await p.evaluate(async () => (await import('/settings.js')).closeSettings());

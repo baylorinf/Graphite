@@ -19,6 +19,8 @@
   <link rel="stylesheet" href="/code-editor.css">
   <link rel="stylesheet" href="/editor-find.css">
   <link rel="stylesheet" href="/code-workbench.css">
+  <link rel="stylesheet" href="/ai-settings.css">
+  <link rel="stylesheet" href="/review-ux.css">
   <link rel="stylesheet" href="/mobile.css">
   <script src="/lib/moment.js"></script>
 </head>
@@ -30,8 +32,9 @@
     <button data-lab data-cmd="material-sources" data-icon="search" data-i18n-title="cmd.material-sources"></button>
     <div id="app-mode" class="app-mode" role="group" hidden><button type="button" data-mode="study" aria-pressed="true" class="is-active"></button><button type="button" data-mode="code" aria-pressed="false"></button></div>
     <button id="brief-btn" data-cmd="daily-brief" data-icon="checklist" data-i18n-title="cmd.daily-brief" data-short="brief"></button>
-    <button id="review-btn" data-cmd="review" data-icon="brain" data-i18n-title="ribbon.review" data-kbd="Alt+R" data-short="review"></button>
+    <button id="files-btn" data-cmd="toggle-left" data-icon="folder" data-i18n-title="tab.files" data-short="files"></button>
     <button id="canvas-btn" data-cmd="sjtu-canvas" data-icon="landmark" data-i18n-title="cmd.sjtu-canvas" data-short="canvas"></button>
+    <button id="review-btn" data-cmd="review" data-icon="brain" data-i18n-title="ribbon.review" data-kbd="Alt+R" data-short="review"></button>
     <button data-cmd="quick-switcher" data-icon="switcher" data-i18n-title="ribbon.quickSwitcher" data-kbd="Ctrl+O" data-short="open"></button>
     <button data-cmd="graph" data-icon="graph" data-i18n-title="ribbon.graph" data-kbd="Ctrl+G" data-short="graph"></button>
     <div class="spacer"></div>
@@ -47,8 +50,10 @@
       <button data-ltab="files" class="active" data-icon="folder" data-i18n-title="tab.files"></button>
       <button data-ltab="search" data-icon="search" data-i18n-title="tab.search" data-kbd="Ctrl+Shift+F"></button>
       <button data-ltab="tags" data-icon="tag" data-i18n-title="tab.tags"></button>
+      <button data-cmd="graph" data-icon="graph" data-i18n-title="ribbon.graph" data-kbd="Ctrl+G"></button>
     </div>
     <div class="pane" id="lpane-files">
+      <button id="file-open" data-cmd="quick-switcher" data-i18n-title="ribbon.quickSwitcher"><span data-icon="switcher"></span><span data-i18n="ribbon.quickSwitcher"></span><kbd>Ctrl+O</kbd></button>
       <div class="pane-toolbar">
         <button data-cmd="new-note" data-icon="filePlus" data-i18n-title="tree.newNote" data-kbd="Alt+N"></button>
         <button id="code-new" data-cmd="new-code-file" data-i18n-title="cmd.new-code-file" aria-label="New code file">&lt;/&gt;</button>
@@ -68,19 +73,23 @@
   <div class="resizer" data-resize="left"></div>
 
   <main id="main">
+    <div id="workspace-head">
+    <div id="nav-history">
+      <button id="nav-back" data-icon="back" data-i18n-title="nav.back" data-kbd="Alt+←"></button>
+      <button id="nav-fwd" data-icon="forward" data-i18n-title="nav.forward" data-kbd="Alt+→"></button>
+    </div>
     <div id="tabbar" role="tablist">
       <div class="tabs"></div>
+      <button type="button" id="tab-picker" data-i18n-title="today.tabs"></button>
       <button type="button" class="tab-new" data-i18n-title="tabs.newTabTitle">+</button>
     </div>
     <header id="topbar">
-      <button id="nav-back" data-icon="back" data-i18n-title="nav.back" data-kbd="Alt+←"></button>
-      <button id="nav-fwd" data-icon="forward" data-i18n-title="nav.forward" data-kbd="Alt+→"></button>
       <div id="breadcrumb"></div>
-      <div class="spacer"></div>
-      <button id="reference-button" class="hidden" data-cmd="study-reference" data-i18n="cmd.study-reference" data-i18n-title="cmd.study-reference"></button>
+      <button id="reference-button" class="hidden" data-cmd="study-reference" data-i18n-title="cmd.study-reference"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-2-6-2-10-1v14c4-1 8-1 10 1 2-2 6-2 10-1V5c-4-1-8-1-10 1v14"/></svg></button>
       <button id="fix-btn" data-cmd="check-note" data-icon="spellcheck" data-i18n-title="cmd.check-note" data-kbd="Ctrl+Shift+E"></button>
       <button id="tidy-btn" data-cmd="tidy-format" data-icon="wand" data-i18n-title="cmd.tidy-format" data-kbd="Ctrl+Shift+Y"></button>
       <button id="check-btn" data-cmd="quiz-note" data-icon="cap" data-i18n-title="cmd.quiz-note" data-kbd="Ctrl+Shift+K"></button>
+      <button id="note-tools" data-i18n-title="today.tools" aria-expanded="false" aria-controls="note-actions"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
       <div class="seg" id="mode-switch">
         <button data-mode="source" data-i18n="mode.edit" data-i18n-title="mode.editTitle"></button>
         <button data-mode="split" data-i18n="mode.split" data-i18n-title="mode.splitTitle"></button>
@@ -88,6 +97,7 @@
       </div>
       <button data-cmd="toggle-right" data-icon="sidebarRight" data-i18n-title="right.toggle"></button>
     </header>
+    </div>
 
     <section id="note-view">
       <div id="empty-state">
@@ -123,6 +133,7 @@
               <textarea id="editor" spellcheck="false" data-i18n-ph="editor.placeholder"></textarea>
             </div>
           </div>
+          <div id="split-resizer" role="separator" aria-orientation="vertical" tabindex="0" data-i18n-title="editor.splitResize"></div>
           <div id="preview-wrap" class="scroll">
             <div class="col">
               <h1 id="preview-title"></h1>
@@ -168,6 +179,8 @@
       </div>
     </section>
 
+    <div id="note-actions" hidden></div>
+    <div id="today-view" class="scroll" role="region" aria-labelledby="today-title" hidden></div>
     <div id="canvas-view" class="scroll" role="region" aria-label="Canvas" hidden></div>
     <div id="code-workbench" class="code-wb" role="region" aria-label="Code" hidden></div>
     <footer id="status">

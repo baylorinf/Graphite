@@ -2,9 +2,9 @@
    The note fills the screen. The icon rail becomes a bottom bar of five buttons
    (the rest are in its More sheet), and the two sidebars slide in over the note as drawers: the same left-collapsed /
    right-collapsed switches as on a computer decide whether each one is showing. */
-#m-files, #m-more, #m-more-sheet, #m-scrim { display: none; } /* phone-only (mobile.js) */
+#ribbon #m-more, #m-more-sheet, #m-scrim { display: none; } /* phone-only (mobile.js) */
 @media (max-width: 760px) {
-  #m-files, #m-more { display: flex; }
+  #ribbon #m-more { display: flex; }
   #m-scrim { display: block; }
   :root { --m-bar: calc(58px + env(safe-area-inset-bottom)); }
   html, body { overscroll-behavior: none; }
@@ -31,7 +31,7 @@
 
   /* the More sheet */
   #m-more-sheet { position: fixed; left: 8px; right: 8px; bottom: calc(var(--m-bar) + 8px); z-index: 60;
-    background: var(--bg-2); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow);
+    background: var(--bg-2); border: 1px solid var(--border); border-radius: 9px; box-shadow: var(--shadow);
     padding: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
   #m-more-sheet button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 12px 2px 10px;
     border-radius: 12px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; position: relative; }
@@ -55,24 +55,37 @@
 
   /* note header: one row that fits. The note shows its name as a heading, so the path, Forward, "PDF beside
      notes" and Split (too narrow for two panes) are left out on a phone. */
-  #topbar { overflow: hidden; padding: 4px 6px; gap: 2px; min-height: 44px; }
+  #workspace-head {padding:0 5px;gap:2px;height:46px}
+  #topbar { padding: 0; gap: 1px; }
   #topbar > * { flex-shrink: 0; }
   #nav-fwd, #reference-button, #mode-switch [data-mode="split"], #breadcrumb { display: none !important; }
   #topbar > .spacer { display: block; flex: 1 1 auto; }
-  #topbar > button { width: 34px; height: 34px; }
+  #topbar > button { width: 32px; height: 38px; }
+  #tabbar .tab {height:36px; padding:0 6px; gap:5px}
+  #tabbar .tab:not(.active) .tab-x {display:none}
+  #tabbar .tab-x {width:26px; height:30px}
+  #tabbar .tab-new {height:38px}
+  #tabbar .tab .i {display:none}
+  #tabbar .tabs {flex:1;min-width:0}
+  #tabbar .tab:not(.active) {display:none}
+  #tabbar .tab.active {flex:0 1 auto; max-width:100%; min-width:0; font-size:14px; background:transparent; padding:0 2px 0 8px}
+  #tabbar .tab.active .tab-title {font-weight:600}
+  #tab-picker:not([hidden]) {display:grid; place-items:center; position:relative; width:32px; height:38px; flex:none; color:var(--text-muted); font-size:11px}
+  #tab-picker::before {content:"";position:absolute;inset:9px 6px; border:1.4px solid currentColor;border-radius:5px}
   #mode-switch button { padding: 0 9px; }
   #status { display: none; }
-  .col { padding: 16px 14px 30vh; }
+  .col { padding: 16px clamp(8px, calc(var(--page-pad, 52px) * .27), 32px) 30vh; }
   #panes, #panes.mode-split { grid-template-columns: 1fr; }
 
   /* keyboard shortcuts mean nothing on a phone */
   .sp-actions .sp-s, .sp-tip, .modal-item kbd, .suggestion-item kbd { display: none; }
   #empty-state .sp-grid { grid-template-columns: 1fr; }
 
-  /* study brief: the buttons go under each item instead of squeezing its text */
-  .brief-item { grid-template-columns: 24px 1fr; }
-  .brief-do { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; min-width: 0; }
-  .brief-do .mod-button { padding: 6px 14px; font-size: 13px; }
+  #ribbon button.m-primary[aria-current=page]::before { top:-4px; bottom:auto; height:2px; width:60%; left:20%; }
+  #ribbon #m-more { flex-direction:column; gap:3px; justify-content:center; align-items:center; }
+  #note-actions button { min-height:44px; }
+  #file-open { min-height:40px; }
+  #empty-state .sp-item { min-height:42px; }
 
   /* review page */
   .review-stats, .review-start { gap: 6px; }
@@ -82,11 +95,11 @@
   button kbd, .mod-button kbd { display: none; }
 
   /* bigger touch targets */
-  .tree-item { min-height: 36px; }
+  .tree-item { min-height: max(36px, var(--row-h, 29px)); }
   .side-tabs button, .pane-toolbar button { min-width: 40px; min-height: 36px; }
 
   /* dialogs fill the screen */
-  .settings-box { width: 100vw; height: 100dvh; border-radius: 0; grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .settings-box { width: 100vw; height: 100dvh; border-radius: 0 !important; grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .settings-nav { display: flex; align-items: center; overflow-x: auto; padding: 6px; border-right: 0; border-bottom: 1px solid var(--border); scrollbar-width: none; }
   .settings-nav-heading { display: none; }
   .settings-nav-item { flex: 0 0 auto; }

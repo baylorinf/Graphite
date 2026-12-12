@@ -192,7 +192,7 @@ Graphite's study features carry Graphite's own names: the **Graphite study assis
 - **Local frameworks**: **DeepSeek Harness**, **Codex CLI** and others, started by Graphite on this computer; they read the files themselves (read-only). Whether each is installed, its version and a custom path are under **Settings → AI → Local frameworks**. DeepSeek Harness uses your DeepSeek key.
 - **API models**: Anthropic (Claude), OpenAI, Google Gemini, DeepSeek, Qwen, Kimi, GLM, or any OpenAI-compatible service. Paste a key under **API keys** and press **Test the key**. Only the note or PDF text of a job is sent, to that provider only. Each job also has **Model for this job**: keep **Default** (the model in the key box) or pick another of that company's models, e.g. Haiku for quizzes and Opus for exam analysis.
 
-The study assistant shows "Run by …" in its header and under every answer; switching the executor never renames the feature.
+Click the model name next to Graphie to switch chat models. The menu shows full model IDs and includes search for longer lists. Other tasks keep their own settings.
 
 **Study settings:** **Settings → Study settings** keeps your course folders, course names (e.g. `LA = Linear Algebra`), folders to leave out, "also look elsewhere" (recent Downloads/Desktop/Documents), read-only folders, the study record folder, the study materials folder, a few words about you, and your chat, reading and note languages. Save once: every executor uses the same settings (kept on this computer in `~/.graphite/study.json`, which local agents added later can read too), and each job gets only what it needs: imports use the course folders and left-out names, filing captures uses the read-only and study record folders, notes an AI writes use your note language. The settings never widen what an AI may read or write. When you update from an earlier version, the values from the old Settings → AI and Settings → Claude Code pages are combined; where they differed both are kept and listed at the top of Study settings for you to check.
 
@@ -257,4 +257,6 @@ Dataview queries (```` ```dataview ```` blocks) show their results in **Read** a
 - Change the language with the 🌐 button or under **Settings → General**. The app starts in your system language.
 - Switch between light and dark with the moon button.
 - Change the text font, code font and text size under **Settings → Appearance**. You can also write in a monospace font while editing.
+- **Spacing** (also under **Settings → Appearance**): line height, paragraph spacing, reading width (or full width), page margin and interface density (compact / standard / roomy). Changes show as you drag.
+- In split view, drag the line between the editor and the preview to change their widths. Double-click it to go back to half and half, or focus it and use the arrow keys.
 - Drag the edges of the sidebars to resize them, and use the buttons at the top to hide them.

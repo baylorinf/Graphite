@@ -17,9 +17,9 @@ const listeners = new Set();
 export function initAI(host) {
   H = host;
   // For plugins (the chat panel): window.myobsidianAI
-  window.myobsidianAI = { FEATURES, options, choice, setChoice, label, parts, modelFor, request, ccListening, openSettings: () => H.openSettings('ai'), onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); } };
+  window.myobsidianAI = { FEATURES, options, choice, setChoice, label, parts, modelFor, request, ccListening, openSettings, onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); } };
   Object.assign(window.myobsidianAI, { AGENT_FEATURES, agent, isApi: v => !!PROVIDERS[v], isLocal: v => !!LOCAL[v], isAgent: v => !!PROVIDERS[v] || !!LOCAL[v], frameworks: () => fwState, refreshFrameworks, errorText, readOnlyFolderOf: p => readOnlyFolderOf(p) });
-  Object.assign(window.myobsidianAI, { studySettings, executor, executorName });
+  Object.assign(window.myobsidianAI, { studySettings, executor, executorName, chatModel, chatModels, selectChatModel });
   refreshFrameworks().catch(() => {});
   studySettings().catch(() => {}); // moves the old settings over on the first start after the update
 }
@@ -46,6 +46,7 @@ let fwState = {}; // id → { found, version, path, reason, detail } (from the s
 let fwLoading = null;
 export const frameworks = () => fwState;
 export async function refreshFrameworks(force = false) {
+  if (WEB) return fwState;
   if (fwLoading && !force) return fwLoading;
   fwLoading = fetch('/api/frameworks', { method: 'POST', headers: { 'X-Vault': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ paths: raw().fwPaths || {}, force }) }).then(r => (r.ok ? r.json() : {})).then(d => { fwState = d || {}; listeners.forEach(fn => { try { fn(); } catch { /* gone */ } }); return fwState; })
     .catch(() => fwState).finally(() => { fwLoading = null; });
@@ -96,7 +97,7 @@ async function localRequest(v, task, payload, signal) {
 }
 
 export const FEATURES = ['check', 'quiz', 'chat', 'brief', 'plan', 'exam', 'mock', 'summary', 'format', 'connect', 'transcribe', 'code'];
-export const openSettings = () => H?.openSettings('ai');
+export const openSettings = (provider, origin) => H?.openSettings('ai', { provider, origin });
 export const CC = 'claude-code';
 export const CHAT_DIR = '.obsidian/plugins/claude-chat/chat';
 
@@ -129,7 +130,8 @@ function raw() {
     const rev = H?.store.get('review', {}) || {};
     use = { check: old || defaultEngine('check'), quiz: rev.aiQuestions === false ? 'off' : old || defaultEngine('quiz'), chat: defaultEngine('chat'), plan: old || defaultEngine('plan'), exam: old || defaultEngine('exam'), format: old || defaultEngine('format') };
   }
-  return { keys, models, jobModels: { ...(s.jobModels || {}) }, lists: { ...(s.lists || {}) }, baseUrl: s.baseUrl || '', use, agent: { ...(s.agent || {}) }, fwPaths: { ...(s.fwPaths || {}) } };
+  return { keys, models, jobModels: { ...(s.jobModels || {}) }, lists: { ...(s.lists || {}) }, baseUrl: s.baseUrl || '', use,
+    defaults: { ...s.defaults }, separate: { ...s.separate }, agent: { ...(s.agent || {}) }, fwPaths: { ...(s.fwPaths || {}) } };
 }
 function save(patch) {
   const next = { ...raw(), ...patch };
@@ -153,25 +155,93 @@ export const listOf = p => listState(p).models;
 export const baseUrl = () => raw().baseUrl;
 export const setKey = (p, v) => { const r = raw(); save({ keys: { ...r.keys, [p]: v.trim() } }); };
 export const setModel = (p, v) => { const r = raw(); save({ models: { ...r.models, [p]: v.trim() } }); };
+export function modelOptions(p) {
+  const list = listState(p);
+  return list.fetched ? list.models : PROVIDERS[p]?.suggest || [];
+}
 // A job may use its own model from a provider (Haiku for quizzes, Opus for exam analysis). Kept per job and per
 // provider, so switching a job to another company and back keeps its model. Without one, the job uses the
 // provider's model from its API key box.
 export const jobModelOf = (f, p) => (f && raw().jobModels[f]?.[p]) || '';
 export const modelFor = (f, p) => jobModelOf(f, p) || modelOf(p);
 export const setJobModel = (f, p, v) => {
-  const r = raw(), mine = { ...(r.jobModels[f] || {}) };
-  if (String(v || '').trim()) mine[p] = String(v).trim(); else delete mine[p];
-  save({ jobModels: { ...r.jobModels, [f]: mine } });
+  const r = raw();
+  putJobModel(r, f, p, v);
+  save(r);
 };
+function putJobModel(r, f, p, v) {
+  const mine = { ...(r.jobModels[f] || {}) };
+  if (String(v || '').trim()) mine[p] = String(v).trim(); else delete mine[p];
+  r.jobModels[f] = mine;
+}
 export const setBaseUrl = v => save({ baseUrl: v.trim() });
 // Jobs added later default to what Check uses.
 // The code assistant uses the chat's AI until one is chosen for it.
 // The web version has no Claude Code or local programs: a job set to one uses an API model instead (the first
 // with a key, the server's own included).
-export const choice = f => { const v = savedChoice(f); return WEB && (v === CC || LOCAL[v]) ? Object.keys(PROVIDERS).find(p => hasProvider(p)) || defaultEngine(f) : v; };
-const savedChoice = f => raw().use[f] || (f === 'code' && raw().use.chat ? raw().use.chat : null) || (['brief', 'plan', 'exam', 'mock', 'format', 'connect', 'transcribe'].includes(f) && raw().use.check && raw().use.check !== 'off' ? raw().use.check : defaultEngine(f));
-export const setChoice = (f, v) => { const r = raw(); save({ use: { ...r.use, [f]: v } }); };
-const hasProvider = p => (p === 'custom' ? !!raw().baseUrl : !!keyOf(p));
+const savedChoice = (f, use) => use[f] || (f === 'code' && use.chat ? use.chat : null) || (['brief', 'plan', 'exam', 'mock', 'format', 'connect', 'transcribe'].includes(f) && use.check && use.check !== 'off' ? use.check : defaultEngine(f));
+export const hasProvider = p => (p === 'custom' ? !!baseUrl() : !!keyOf(p));
+function effective(v, f) {
+  return WEB && (v === CC || LOCAL[v]) ? Object.keys(PROVIDERS).find(hasProvider) || defaultEngine(f) : v;
+}
+export const choice = f => effective(savedChoice(f, raw().use), f);
+
+// The stored per-job choices remain authoritative, including for older clients. Until a user
+// edits a group, show its existing Check / Chat preference. Reading the page never migrates it.
+export const jobGroup = f => HARNESS_JOBS.has(f) ? 'files' : 'quick';
+function groupProvider(group, r) {
+  const anchor = group === 'files' ? 'chat' : 'check';
+  const v = r.defaults[group] || savedChoice(anchor, r.use);
+  return effective(v === 'off' ? defaultEngine(anchor) : v, anchor);
+}
+export const groupChoice = group => groupProvider(group, raw());
+function separateJob(f, r) {
+  const v = savedChoice(f, r.use);
+  return !!(r.separate[f] || r.jobModels[f]?.[v] || v !== groupProvider(jobGroup(f), r));
+}
+export const isSeparate = f => separateJob(f, raw());
+function freezeGroup(group, r) {
+  r.defaults[group] = groupProvider(group, r);
+  // Changing Check or Chat must not implicitly change another job, including hidden lab jobs.
+  for (const f of [...FEATURES, ...AGENT_FEATURES]) {
+    if (jobGroup(f) === group) r.use[f] ||= savedChoice(f, r.use);
+  }
+}
+export function setGroupChoice(group, v, jobs) {
+  const r = raw();
+  freezeGroup(group, r);
+  for (const f of jobs) {
+    if (jobGroup(f) !== group) continue;
+    // An exception stays separate even if the group happens to choose the same provider.
+    if (separateJob(f, r)) r.separate[f] = true;
+    else r.use[f] = v;
+  }
+  r.defaults[group] = v;
+  save(r);
+}
+export function setChoice(f, v, individual = false) {
+  const r = raw();
+  putChoice(r, f, v, individual);
+  save(r);
+}
+function putChoice(r, f, v, individual) {
+  const group = jobGroup(f);
+  if (individual || r.defaults[group]) {
+    freezeGroup(group, r);
+    if (v === r.defaults[group]) delete r.separate[f]; else r.separate[f] = true;
+  }
+  r.use[f] = v;
+}
+export function useGroupDefault(f) {
+  const r = raw(), group = jobGroup(f);
+  freezeGroup(group, r);
+  const v = r.defaults[group];
+  r.use[f] = v;
+  delete r.separate[f];
+  // Only clear the override for the active provider. Other providers keep their models.
+  if (r.jobModels[f]) { r.jobModels[f] = { ...r.jobModels[f] }; delete r.jobModels[f][v]; }
+  save(r);
+}
 
 // Pick a sensible default model from a provider's list.
 function pickModel(p, list) {
@@ -185,10 +255,10 @@ const SHORT = { anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini', deepsee
 function prettyModel(p, m) {
   if (!m) return '';
   let s = m.replace(/^models\//, '');
-  if (p === 'anthropic') s = s.replace(/^claude-/, '').replace(/-(\d+)-(\d+)$/, ' $1.$2');
-  if (p === 'deepseek') s = s.replace(/^deepseek-/, '');
-  if (p === 'gemini') s = s.replace(/^gemini-/, '');
-  if (p === 'kimi') s = s.replace(/^kimi-/, '');
+  if (p === 'anthropic') s = s.replace(/^claude-/i, '').replace(/-(\d+)-(\d+)$/, ' $1.$2');
+  if (p === 'deepseek') s = s.replace(/^deepseek-/i, '');
+  if (p === 'gemini') s = s.replace(/^gemini-/i, '');
+  if (p === 'kimi') s = s.replace(/^kimi-/i, '');
   s = s.replace(/[-_]+/g, ' ').replace(/\b([a-z])/g, c => c.toUpperCase()).replace(/\bGpt\b/g, 'GPT').replace(/\bGlm\b/g, 'GLM').replace(/\bQwen(\d)/g, 'Qwen $1');
   return s.trim();
 }
@@ -197,6 +267,41 @@ export function parts(v, f) {
   if (LOCAL[v]) return { name: LOCAL[v].label, model: fwState[v]?.found ? fwState[v].version || '' : '' };
   if (!PROVIDERS[v]) return { name: v, model: '' };
   return { name: SHORT[v], model: prettyModel(v, modelFor(f, v)) };
+}
+
+// Keep the original id for requests and tooltips. Shorten only the visible chat label.
+export function chatModel(value = choice('chat'), id = modelFor('chat', value)) {
+  if (!PROVIDERS[value]) {
+    const full = parts(value).name;
+    return { value, id: '', name: value === 'dsh' ? 'DS Harness' : LOCAL[value]?.short || full, full };
+  }
+  const leaf = id.split('/').pop().replace(/[-_]\d{4}-?\d{2}-?\d{2}$/, '').replace(/-latest$/i, '');
+  const m = prettyModel(value, leaf).replace(/^GPT /, 'GPT-');
+  const prefix = { deepseek: 'DS', gemini: 'Gemini', kimi: 'Kimi' }[value];
+  const name = m && prefix && !m.toLowerCase().startsWith(prefix.toLowerCase()) ? prefix + ' ' + m : m || SHORT[value];
+  return { value, id, name, full: id ? SHORT[value] + ' · ' + id : SHORT[value] };
+}
+export function chatModels() {
+  const cur = choice('chat'), primary = [], extra = [];
+  for (const o of options('chat')) {
+    if (!o.ready && o.value !== cur) continue;
+    const current = chatModel(o.value);
+    primary.push({ ...current, ready: o.ready, selected: o.value === cur });
+    if (!o.ready || !PROVIDERS[o.value]) continue;
+    const ids = new Set([modelOf(o.value), ...modelOptions(o.value)]);
+    for (const id of ids) {
+      if (id && id !== current.id) extra.push({ ...chatModel(o.value, id), ready: true });
+    }
+  }
+  return primary.concat(extra);
+}
+export function selectChatModel(value, id) {
+  const r = raw();
+  putChoice(r, 'chat', value, true);
+  if (PROVIDERS[value] && id !== modelFor('chat', value)) {
+    putJobModel(r, 'chat', value, id === modelOf(value) ? '' : id);
+  }
+  save(r);
 }
 
 // f (optional): the job, so its own model is shown.
@@ -232,11 +337,14 @@ async function writeVault(path, text) {
   const r = await fetch('/api/file?path=' + enc(path), { method: 'PUT', headers: { 'X-Vault': '1', 'Content-Type': 'text/plain; charset=utf-8' }, body: text });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
 }
-export async function ccListening() {
-  try {
-    const st = JSON.parse(await readVault(CHAT_DIR + '/status.json') || '{}');
+let ccPending;
+export function ccListening() {
+  if (WEB) return Promise.resolve(false);
+  // One read for all job pickers drawn together. Never cache the result across requests.
+  return ccPending ||= readVault(CHAT_DIR + '/status.json').then(text => {
+    const st = JSON.parse(text || '{}');
     return !!(st.listening && Date.now() - st.at < 15000);
-  } catch { return false; }
+  }).catch(() => false).finally(() => { ccPending = null; });
 }
 const sleep = (ms, signal) => new Promise((res, rej) => {
   const id = setTimeout(res, ms);
@@ -268,7 +376,7 @@ async function ccRequest(task, payload, signal) {
 // request('quiz', 'questions', { title, content, path }) → { questions }
 // request('chat', 'chat', { text, history, note, selection, study }) → { text }
 // request(null, 'test', {}, { provider }) → { ok, models, balance? }
-export async function request(feature, task, payload, { signal, provider } = {}) {
+export async function request(feature, task, payload, { signal, provider, model } = {}) {
   const v = provider || choice(feature);
   if (v === 'off') throw new Error(t('ai.isOff'));
   if (v === CC) return ccRequest(task, payload, signal);
@@ -280,7 +388,7 @@ export async function request(feature, task, payload, { signal, provider } = {})
     signal: signal ? AbortSignal.any([signal, limit]) : limit,
     method: 'POST',
     headers: { 'X-Vault': '1', 'Content-Type': 'application/json', 'X-AI-Key': keyOf(v) },
-    body: JSON.stringify({ task, provider: v, model: modelFor(feature, v), baseUrl: v === 'custom' ? baseUrl() : undefined, lang: getLang(), ...payload, job: undefined }),
+    body: JSON.stringify({ task, provider: v, model: model ?? modelFor(feature, v), baseUrl: v === 'custom' ? baseUrl() : undefined, lang: getLang(), ...payload, job: undefined }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || res.statusText);

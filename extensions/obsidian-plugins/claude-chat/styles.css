@@ -9,14 +9,13 @@
 .pane.cc-chat { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .pane.cc-chat[hidden] { display: none !important; }
 
-.cc-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--border); }
-.cc-title { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13.5px; }
-.cc-logo svg { width: 16px; height: 16px; color: #7b5cff; display: block; }
-/* Listening dot after the title: green and pulsing while your Claude window is listening */
-.cc-status { width: 7px; height: 7px; border-radius: 50%; flex: none; margin-left: 2px; background: var(--text-muted); opacity: .45; }
-.cc-status.is-on { background: #22a35a; opacity: 1; box-shadow: 0 0 0 2.5px rgba(34,163,90,.18); animation: cc-pulse 2.4s ease-in-out infinite; }
-@keyframes cc-pulse { 50% { box-shadow: 0 0 0 5px rgba(34,163,90,.06); } }
-.cc-grow { flex: 1; }
+.cc-chat { container: chat / inline-size; }
+.cc-head { position: relative; display: flex; align-items: center; gap: 5px; padding: 6px 8px 6px 13px; border-bottom: 1px solid var(--border-soft, var(--border)); }
+.cc-title { flex: none; font-weight: 600; font-size: 13.5px; }
+@container chat (max-width: 250px) { .cc-head .cc-title { display: none; } }
+.cc-status { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--text-muted); }
+.cc-status.is-on { background: #22a35a; }
+.cc-head .cc-tools { margin-left: auto; }
 .cc-tools { display: flex; gap: 2px; flex: none; }
 .cc-hbtn { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: var(--text-muted); }
 .cc-hbtn:hover { background: var(--bg-hover); color: var(--text); }
@@ -99,40 +98,28 @@
 #main[data-view="file"] #topbar button.cc-connect-note { display: none; }
 
 /* Who answers: the model menu in the header, and a small label under each answer */
-.cc-chat .cc-acts .cc-via { margin-right: auto; font-size: 11px; color: var(--text-faint, #999); align-self: center; }
+.cc-chat .cc-acts .cc-via { margin-right: auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; color: var(--text-faint, #999); align-self: center; }
 
-/* Who answers: one pill in the header ("● DeepSeek Flash ⌄") with its own menu */
-.cc-head { position: relative; }
-.cc-model { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; padding: 5px 8px 5px 9px; border-radius: 999px; border: 1px solid transparent; background: transparent; color: var(--text); cursor: pointer; transition: background .12s, border-color .12s; }
-.cc-model:hover, .cc-model.is-open { background: var(--bg-3, rgba(127,127,127,.12)); }
-.cc-model .cc-status { margin: 0; }
-.cc-model-name { font-weight: 700; font-size: 13.5px; white-space: nowrap; }
-.cc-model-sub { font-size: 13px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.cc-model-chev svg { width: 14px; height: 14px; display: block; color: var(--text-faint, var(--text-muted)); transition: transform .15s; }
+/* Model switcher. Only the name may shrink. Keep the arrow and tools reachable. */
+.cc-model { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 5px 6px; border-radius: 5px; color: var(--text-muted); cursor: pointer; }
+.cc-model:hover, .cc-model.is-open { background: var(--bg-3); color: var(--text); }
+.cc-model-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 13px; }
+.cc-model-chev { flex: none; }
+.cc-model-chev svg { width: 14px; height: 14px; display: block; }
 .cc-model.is-open .cc-model-chev svg { transform: rotate(180deg); }
-.cc-model-menu { position: absolute; z-index: 40; top: calc(100% + 4px); left: 8px; width: min(280px, calc(100% - 16px)); padding: 5px; background: var(--bg, #fff); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow, 0 12px 30px rgba(0,0,0,.25)); animation: cc-mm-in .12s ease-out; }
-@keyframes cc-mm-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-.cc-mm-head { padding: 6px 10px 4px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint, var(--text-muted)); }
-.cc-mm-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 7px 10px; border-radius: 9px; border: 0; background: transparent; color: var(--text); cursor: pointer; }
-.cc-mm-item:hover { background: var(--bg-hover, rgba(127,127,127,.1)); }
-.cc-mm-text { flex: 1; min-width: 0; }
-.cc-mm-name { font-weight: 600; font-size: 13px; }
-.cc-mm-sub { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cc-mm-item.is-off .cc-mm-name { color: var(--text-muted); font-weight: 500; }
-.cc-mm-item.is-off .cc-mm-sub { color: var(--text-faint, var(--text-muted)); }
-.cc-mm-mark svg { width: 15px; height: 15px; display: block; color: var(--accent, #7b5cff); }
-.cc-mm-settings { margin-top: 4px; border-top: 1px solid var(--border-soft, var(--border)); border-radius: 0 0 9px 9px; padding-top: 9px; }
-.cc-mm-settings .cc-mm-name { font-weight: 500; color: var(--text-muted); }
-/* The assistant's name leads; the model pill next to it is quieter */
-.cc-head .cc-title { flex: 0 1 auto; min-width: 0; }
-.cc-brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* "Run by" + the AI doing the work: Graphite's feature, someone else's engine */
-.cc-model-by { flex: none; margin-left: 8px; font-size: 11.5px; color: var(--text-faint, var(--text-muted)); white-space: nowrap; }
-.cc-head .cc-model { margin-left: 2px; padding: 4px 8px; flex: 0 1 auto; min-width: 0; }
-.cc-head .cc-model-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cc-head .cc-model-name { font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
-.cc-head .cc-model-sub { font-size: 12.5px; }
-.cc-head .cc-model:hover .cc-model-name, .cc-head .cc-model.is-open .cc-model-name { color: var(--text); }
+.cc-model-menu { position: absolute; z-index: 40; top: calc(100% + 3px); left: 8px; right: 8px; max-height: min(440px, 62dvh);
+  display: flex; flex-direction: column; padding: 5px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }
+.cc-mm-list { overflow: auto; overscroll-behavior: contain; }
+.cc-mm-item { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; padding: 7px 9px; border-radius: 5px; color: var(--text); cursor: pointer; }
+.cc-mm-item:hover, .cc-mm-item:focus-visible { background: var(--bg-hover); }
+.cc-mm-item:focus-visible { outline-offset: -2px; }
+.cc-mm-text { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
+.cc-mm-name { font-weight: 500; font-size: 13px; }
+.cc-mm-sub, .cc-mm-item.is-off, .cc-mm-none { font-size: 12px; color: var(--text-muted); }
+.cc-mm-mark svg { width: 15px; height: 15px; display: block; color: var(--accent); }
+.cc-mm-none { padding: 10px; }
+.cc-mm-search { margin: 2px 2px 5px; min-width: 0; padding: 6px; border-radius: 4px; border: 1px solid var(--border); }
+.cc-mm-settings { margin-top: 4px; flex: none; font-size: 12.5px; color: var(--text-muted); border-top: 1px solid var(--border-soft); border-radius: 0 0 5px 5px; }
 
 /* Agent jobs (find files, file captures, update the Brain) with an API model: progress, then a plan to confirm. */
 .cc-agent { display: flex; flex-direction: column; gap: 8px; }

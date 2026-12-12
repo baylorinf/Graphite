@@ -127,10 +127,9 @@ body.mode-code #app { grid-template-columns: 62px 0 0 minmax(0, 1fr) 0 0 !import
 body.mode-code #left, body.mode-code .resizer[data-resize="left"], body.mode-code #right, body.mode-code .resizer[data-resize="right"] { visibility: hidden; overflow: hidden; pointer-events: none; }
 
 /* the code assistant column */
-/* The project tree and the assistant take the widths of the study sidebars (and their 8px dividers, less the editor area’s 1px border), so the
-   sidebars and the editor edges stay where they are when switching Study ↔ Code. */
-.code-wb .wb-main { grid-template-columns: calc(var(--left-w, 260px) + 7px) minmax(0, 1fr) calc(var(--right-w, 280px) + 7px); }
-.code-wb.hide-assist .wb-main { grid-template-columns: calc(var(--left-w, 260px) + 7px) minmax(0, 1fr); }
+/* Match each Study sidebar plus its 8px divider. The main area has no inset border. */
+.code-wb .wb-main { grid-template-columns: calc(var(--left-w, 260px) + 8px) minmax(0, 1fr) calc(var(--right-w, 280px) + 8px); }
+.code-wb.hide-assist .wb-main { grid-template-columns: calc(var(--left-w, 260px) + 8px) minmax(0, 1fr); }
 .code-wb.hide-assist .wb-assist-host { display: none; }
 .wb-assist { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 8px 10px; border-left: 1px solid var(--border); background: var(--bg-2); overflow: hidden; }
 .wa-head { display: flex; align-items: center; gap: 6px; }

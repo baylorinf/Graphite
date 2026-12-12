@@ -16,6 +16,8 @@ Plain Markdown notes, a graph that behaves like memory, spaced repetition, and A
 
 ![Graphite in dark mode](docs/screenshot-dark.png)
 
+▶ **[Watch the 80-second demo](docs/video/graphite-demo.mp4)**: notes, memory graph, Canvas, snip, Graphie and the code workbench.
+
 Your notes stay plain `.md` files in a folder on your computer (the **vault**), so nothing is locked in, and existing Obsidian vaults open as they are. Graphite was previously called MyObsidian.
 
 ## Install
@@ -37,14 +39,14 @@ Graphite updates itself: when a newer release is published here, an **Update** b
 - **Maths:** `$inline$` and `$$display$$` LaTeX rendered offline with KaTeX, including `\ce{…}` chemistry.
 - **Obsidian Markdown:** frontmatter properties, `#tags`, `==highlights==`, `%%comments%%`, callouts and task lists.
 - **Files in tabs:** notes, PDFs (with search, zoom and links to a page), images, audio and video open as tabs.
-- **Code editor.** Open a `.cpp` or `.py` file in the tree, or choose **New code file**. Edit the actual source file with offline syntax highlighting, line numbers and automatic indentation. `Ctrl+F` searches the open file. `Ctrl+S` saves it. **Copy line link** puts a link to the current line on the clipboard for use in a solution note. If another editor has changed the file, you can keep your work as a separate copy.
+- **Code editor.** Open a `.cpp` or `.py` file in the tree, or choose **New code file**. Edit the actual source file with offline syntax highlighting, line numbers, automatic indentation and the same offline code help as the workbench (see [Code](#code)). `Ctrl+F` searches the open file. `Ctrl+S` saves it. **Copy line link** puts a link to the current line on the clipboard for use in a solution note. If another editor has changed the file, you can keep your work as a separate copy.
 - **PDF beside notes** opens a lecture and an editable note together. Turn to the page you need and use **Cite this page** to insert its link at the cursor. The lecture stays open when you switch notes, and Graphite remembers the page for this vault.
 - **Word and PowerPoint:** `.docx` opens as a readable page; `.doc`, `.ppt` and `.pptx` (and `.docx` in exact layout) open as a PDF made by your installed Office, cached so it opens instantly next time.
 - **Built-in help (F1)** in 7 languages, with a Markdown cheatsheet and a LaTeX cheatsheet of about 160 commands.
 
 ### Connect
 
-**SJTU Canvas.** Sign in with jAccount from a new tab. Pull handouts, assignment instructions and attachments across your courses into the vault with one click. Read the syllabus and deadlines, then select files from the vault or your computer and submit them to a supported Canvas assignment. [Canvas setup and sync details](docs/sjtu-canvas.md).
+**SJTU Canvas, inside Graphite.** Sign in with jAccount from the Canvas button in the left rail. Each Canvas course lives in one of your own course folders (or a new one named after the course): new files are pulled at start and every 3 hours in the background and filed into `课件 Slides`, `作业 Homework` and `复习资料`, with PDF copies of Office files, duplicates skipped and nothing overwritten. A badge on the rail button counts new files. Course links open in an in-app reader; read the syllabus and deadlines (campus time zone, rescheduled dates kept), then submit a homework file in one click: Graphite picks the file and shows the preview, and nothing is sent until you press Confirm. [Canvas setup and sync details](docs/sjtu-canvas.md).
 
 - **Backlinks, unlinked mentions, outgoing links, outline, tags,** and **related notes** (similar wording, not linked yet) with a one-click Link button.
 - **Search** with `#tag`, `path:folder`, `file:name` and `"exact phrase"`.
@@ -65,6 +67,17 @@ Graphite updates itself: when a newer release is published here, an **Update** b
 - Search the mistake book and PDF cards by question or source. During a redo, you can check the original page and return to your unfinished answer. A draft stays available if you close Graphite before submitting it.
 - **Plan days you can run:** each day of a revision plan gets a **Start** button for that day's cards and mistakes. Stop any time and **Continue** later; missed days can be **carried over** to today; the plan note shows the progress under each day.
 - **Study pages:** interactive review pages (`.html`) in a course's `Study Pages` folder open as 🎓 tabs, with progress saved.
+- **Snip** (`Alt+S`, the PDF scissors or the selection bar): draw a box around anything on screen, then **Ask Graphie**, turn it **To Markdown** (with `$maths$`), **Add to note** under a section you choose, mark it **Not familiar** (Graphie explains it and a review card is made) or **Interesting** (a callout in the note). Cards go into one deck per course.
+
+### Code
+
+Press **Code** in the left rail (or **Study** to go back) to put the code workbench in front. Switching never stops a run or an assistant reply, and Graphite reopens in the mode you left.
+
+- **Projects** with every open file, cursor, breakpoint and draft kept per project. `Ctrl+P` finds a project file, `Ctrl+G` goes to a line.
+- **Offline code help, no key and no network:** completions (keywords, snippets, standard-library names and the identifiers of your open files), parameter hints while you type a call, hover explanations written for students, bracket and indent help, and error marks in the editor from the compiler's messages and unbalanced brackets. C, C++, Python, Java, JavaScript, TypeScript, Go and Rust.
+- **Run and debug:** **Run current file** or **Run project…** (tick the source files of one program), a build console with input, and a debugger with breakpoints and stepping (GDB). An **O2** switch builds C++ optimised for Run and Compile; debugging always builds unoptimised.
+- **Code assistant** beside the editor: send the current selection, the whole file (unsaved changes included) or only your question; a line says exactly what will be sent. It explains code and errors and suggests fixes; replies are only shown, never written into your files.
+- **Code font and size** apply to the workbench and to source files opened from notes.
 
 ### Study with AI
 
@@ -79,6 +92,8 @@ Graphite updates itself: when a newer release is published here, an **Update** b
 | **Tidy format** (`Ctrl+Shift+Y`) | Makes a note follow the format of the other notes in its folder, with a before/after preview. |
 | **Summarize this PDF** | From the PDF toolbar or the file tree's right-click menu: an editable note with the main points by section, key concepts and formulas, each linking to its page. Saved next to the PDF (or in the mapped course folder); regenerating never overwrites your edits without asking. |
 | **Graphite study assistant** (chat panel) | Ask Graphie about the note or the text you're reading. "Run by" next to its name shows, and switches, the AI that answers. |
+| **Screenshot to Markdown** (Snip) | Turns a snipped formula, table or slide into editable Markdown with `$maths$`. |
+| **Code assistant** (code mode) | Explains code and compiler errors and suggests fixes for the file or selection you choose to send. |
 | **Graphite Capture** · **Graphite practice & quizzes** | ✦ mark what's unfamiliar or interesting and have it filed into your notes; study pages, quizzes and level tests as tabs. |
 
 ![A revision plan in light mode](docs/screenshot-plan.png)
@@ -89,13 +104,14 @@ Graphite updates itself: when a newer release is published here, an **Update** b
 - **Sync** through any cloud folder (OneDrive, Dropbox, Google Drive, iCloud Drive), with line-by-line merging and conflict copies when two devices edit the same lines.
 - **Obsidian community plugins** run through a compatibility layer: browse and install the official list from Settings. Custom panels (`registerView`) and CodeMirror extensions aren't supported.
 - **7 languages:** English, Français, Español, 日本語, 한국어, 简体中文, 繁體中文.
-- **Dark and light themes.**
+- **Dark and light themes,** and one styled dropdown everywhere: every choice list (fonts, folders, courses, models, languages) opens the same rounded list with a check on the current option, a filter box for long lists, and full keyboard use (↑/↓, Home/End, Enter, Esc, type to filter).
+- **Always improving:** Graphite ships small updates often. The **Update** button in the left rail installs each new release in place; the [release list](https://github.com/baylorinf/Graphite/releases) says what changed.
 
 ![Graphite in light mode](docs/screenshot-light.png)
 
 ## AI
 
-Every AI job (Check, Quiz questions, Chat, Revision plans, Exam analysis, Mock paper, Tidy format, Connect note, and the jobs on your files) can use a different AI, chosen in **Settings → AI**:
+Every AI job (Check, Quiz questions, Chat, Revision plans, Exam analysis, Mock paper, Tidy format, Connect note, Screenshot to Markdown, Code assistant, and the jobs on your files) can use a different AI, chosen in **Settings → AI**. Under each job, **Model for this job** keeps the company's default model or picks another of its models (for example a small model for quizzes and a large one for exam analysis):
 
 - **Your own API key** for **Anthropic (Claude)**, **OpenAI**, **Google Gemini**, **DeepSeek**, **Qwen**, **Kimi**, **GLM**, or any **OpenAI-compatible** service (OpenRouter, a local Ollama, …). **Test the key** loads the provider's current model list, or you can type any model name.
 - **Claude Code (no key):** if you use [Claude Code](https://claude.com/claude-code) on the same computer, Graphite can hand jobs to it through files in the vault (with the companion `obsidian-chat` skill). It works only while that Claude window is connected. Claude Code and the local frameworks below can open files themselves, so they can also read scanned PDFs.
@@ -118,6 +134,7 @@ Every AI job (Check, Quiz questions, Chat, Revision plans, Exam analysis, Mock p
 | New tab / close tab | `Ctrl+T` / `Ctrl+W` | | Tidy format | `Ctrl+Shift+Y` |
 | Rename note | `F2` | | Settings | `Ctrl+,` |
 | Back / Forward | `Alt+←` / `Alt+→` | | Guide | `F1` |
+| Snip | `Alt+S` | | Find project file / go to line (code mode) | `Ctrl+P` / `Ctrl+G` |
 
 ## Credits
 
@@ -172,6 +189,9 @@ Other scripts: `npm run icon` renders `build/icon.png` from `build/icon.svg`; `n
 | `ai.js` | AI choices, keys and the Claude Code bridge |
 | `studyai.js` | Revision plans, exam analysis and Tidy format |
 | `plugins.js` | The Obsidian plugin layer |
+| `code-workbench.js`, `code-editor.js` | Code mode: projects, editor, run, debugger and code assistant |
+| `code-intel.js` | Offline code help: completions, parameter hints, hover, bracket help, error marks |
+| `dropdown.js` | The styled dropdown that replaces every plain `<select>` |
 | `i18n.js` | Translations |
 | `graphite.css` | The design |
 

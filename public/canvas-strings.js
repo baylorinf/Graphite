@@ -1,6 +1,8 @@
 // Labels follow the app's locale order. School and course names are provided by Canvas.
 const languages = ['en', 'fr', 'es', 'ja', 'ko', 'zh-CN', 'zh-TW'];
 const labels = {
+  accountSync: ['Account and sync', 'Compte et synchronisation', 'Cuenta y sincronización', 'アカウントと同期', '계정 및 동기화', '账户与同步', '帳號與同步'],
+  assignmentAccount: ['Sign in to the Canvas account that owns this assignment.', 'Connectez-vous au compte Canvas associé à ce devoir.', 'Inicia sesión en la cuenta de Canvas de esta tarea.', 'この課題の Canvas アカウントでサインインしてください。', '이 과제에 연결된 Canvas 계정으로 로그인하세요.', '请登录这份作业所属的 Canvas 账户。', '請登入這份作業所屬的 Canvas 帳號。'],
   readerSnapshot: ["Saved copy from the last sync","Copie enregistrée lors de la dernière synchronisation","Copia guardada de la última sincronización","前回の同期で保存したコピー","마지막 동기화에서 저장된 사본","上次同步保存的副本","上次同步儲存的副本"],
   readerStale: ["May be out of date","Peut ne pas être à jour","Puede no estar actualizada","最新ではない可能性があります","최신 정보가 아닐 수 있습니다","可能不是最新内容","可能不是最新內容"],
   readerCalendar: ["From your calendar feed","Depuis votre flux de calendrier","De tu suscripción de calendario","カレンダーフィードより","캘린더 피드에서 가져옴","来自你的日历订阅","來自你的行事曆訂閱"],

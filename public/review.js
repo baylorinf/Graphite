@@ -495,29 +495,39 @@ export function carryOver(plan, fromKeys, toKey, toLinks) {
 export function unfinishedDays(plan, keys) {
   return keys.filter(k => { const r = planRecord(plan, k); return r && !r.carriedTo && r.ids.some(id => !r.done.includes(id)); });
 }
-export function stats() {
-  const d = today(), cards = allCards();
+const isDue = (record, day) => Number.isFinite(record?.due) && record.due <= day;
+const newSlots = day => Math.max(0, settings().newPerDay - (state.newSeen[day] || 0));
+export function stats(cards = allCards()) {
+  const d = today();
   let due = 0, learned = 0, mature = 0, fresh = 0;
   for (const c of cards) {
     const s = state.cards[c.id];
     if (!s) { fresh++; continue; }
     learned++;
     if (s.interval >= 21) mature++;
-    if (s.due <= d) due++;
+    if (isDue(s, d)) due++;
   }
-  const newLeft = Math.max(0, settings().newPerDay - (state.newSeen[d] || 0));
   let streak = 0;
   for (let k = state.days[d] ? d : d - 1; state.days[k]; k--) streak++;
-  return { total: cards.length, due, learned, mature, fresh, newToday: Math.min(fresh, newLeft), reviewedToday: state.days[d] || 0, streak };
+  return { total: cards.length, due, learned, mature, fresh, newToday: Math.min(fresh, newSlots(d)), reviewedToday: state.days[d] || 0, streak };
 }
-// Today's review: everything due, plus some new questions (newest notes first).
-export function todaysQueue() {
-  const d = today(), cards = allCards();
-  const due = cards.filter(c => state.cards[c.id] && state.cards[c.id].due <= d).sort((a, b) => state.cards[a.id].due - state.cards[b.id].due);
-  const newLeft = Math.max(0, settings().newPerDay - (state.newSeen[d] || 0));
+// Rebuild from the saved ratings on each visit. Finished cards have a later due date.
+// "Again" cards stay due today, behind the ones we haven't answered yet.
+export function dueQueue(path, cards = allCards()) {
+  const d = today();
+  return cards.filter(c => (path === undefined || c.path === path) && isDue(state.cards[c.id], d))
+    .sort((a, b) => {
+      const x = state.cards[a.id], y = state.cards[b.id];
+      return x.due - y.due || Number(x.last === d) - Number(y.last === d);
+    });
+}
+function newQueue(cards) {
   const mtime = p => H.S.files.get(p)?.mtime || 0;
-  const fresh = cards.filter(c => !state.cards[c.id]).sort((a, b) => mtime(b.path) - mtime(a.path) || a.line - b.line).slice(0, newLeft);
-  return [...due, ...fresh];
+  return cards.filter(c => !state.cards[c.id]).sort((a, b) => mtime(b.path) - mtime(a.path) || a.line - b.line).slice(0, newSlots(today()));
+}
+export function todaysQueue() {
+  const cards = allCards();
+  return [...dueQueue(undefined, cards), ...newQueue(cards)];
 }
 // A check on one note: its new and due questions first, then the rest (up to 8).
 export function noteQueue(path) {
@@ -526,7 +536,7 @@ export function noteQueue(path) {
   const pri = c => (!state.cards[c.id] ? 0 : state.cards[c.id].due <= d ? 1 : 2);
   return [...cards].sort((a, b) => pri(a) - pri(b) || a.line - b.line).slice(0, 8);
 }
-export const dueCount = () => { if (!state) return 0; const s = stats(); return s.due + s.newToday; };
+export const dueCount = () => state ? stats().due : 0;
 
 /* =====================================================================
    3. Check session (a quiz in a window)
@@ -555,13 +565,13 @@ export function startSession(cards, { title = t('review.title'), notePath = null
   closeSession();
   const el = document.body.appendChild(document.createElement('div'));
   el.className = 'review-modal';
-  el.innerHTML = `<div class="review-bg"></div><div class="review-box">
-    <div class="review-head"><span class="review-title"></span><span class="review-progress"></span><button class="review-x" title="Esc">×</button></div>
+  el.innerHTML = `<div class="review-bg"></div><div class="review-box review-session" role="dialog" aria-modal="true" aria-labelledby="review-session-title">
+    <div class="review-head"><span class="review-title" id="review-session-title"></span><span class="review-progress" aria-live="polite"></span><button class="review-x" title="Esc" aria-label="${escapeHtml(t('review.close'))}">×</button></div>
     <div class="review-bar"><div></div></div>
-    <div class="review-card scroll"><div class="review-source"></div><div class="review-q markdown"></div><div class="review-a markdown hidden"></div></div>
+    <div class="review-card scroll"><div class="review-source"></div><div class="review-q markdown"></div><div tabindex="-1" class="review-a markdown hidden"></div></div>
     <div class="review-actions"></div></div>`;
   el.querySelector('.review-title').textContent = title;
-  session = { el, queue: [...cards], done: 0, total: cards.length, good: 0, again: new Set(), notePath, results: [], onDone, onClose, rated: new Set() };
+  session = { el, queue: [...cards], done: 0, total: cards.length, good: 0, again: new Set(), notePath, results: [], onDone, onClose, rated: new Set(), opener: document.activeElement };
   el.querySelector('.review-bg').onclick = closeSession;
   el.querySelector('.review-x').onclick = closeSession;
   document.addEventListener('keydown', onKey, true);
@@ -569,14 +579,15 @@ export function startSession(cards, { title = t('review.title'), notePath = null
 }
 function closeSession() {
   if (!session) return;
-  const cb = session.onClose;
+  const { onClose: cb, opener } = session;
   session.returnBar?.remove();
   session.el.remove(); session = null;
-  try { cb?.(); } catch (e) { console.warn(e); }
   document.removeEventListener('keydown', onKey, true);
+  opener?.focus?.({ preventScroll: true });
+  try { cb?.(); } catch (e) { console.warn(e); }
   H.onReviewChange();
 }
-// Keep the exact queue, input and revealed state when looking up a source. The paper can be read normally.
+// Keep the exact queue, input and revealed state while reading the source.
 async function consultSource(s, path, page) {
   const returnBar = document.createElement('div');
   returnBar.className = 'review-source-return';
@@ -588,7 +599,8 @@ async function consultSource(s, path, page) {
     returnBar.remove(); s.returnBar = null;
     document.body.append(s.el);
     document.addEventListener('keydown', onKey, true);
-    s.el.querySelector('.review-try:not([readonly]), .review-actions button')?.focus();
+    const field = s.el.querySelector('.review-try:not([readonly]), .review-a:not(.hidden), .review-show');
+    field?.focus({ preventScroll: true });
   };
   returnBar.querySelector('[data-review-return]').onclick = resume;
   returnBar.querySelector('[data-review-dismiss]').onclick = closeSession;
@@ -601,6 +613,14 @@ async function consultSource(s, path, page) {
 function onKey(e) {
   if (!session) return;
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSession(); return; }
+  if (e.key === 'Tab') {
+    const focusable = [...session.el.querySelectorAll('button:not(:disabled), a[href], textarea')].filter(el => el.getClientRects().length);
+    const first = focusable[0], last = focusable.at(-1);
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+    return;
+  }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target?.closest?.('a, .review-x, .review-draft-clear')) return;
   // The "Done" page: Space and Enter close it (its only button); rating keys do nothing, so a second
   // press of "3" can never rate anything again. Checked first: on this page the answer area is hidden too.
   if (session.finished) {
@@ -618,13 +638,19 @@ function showCard() {
   const s = session, card = s.queue[0];
   if (!card) return finish();
   const { el } = s;
+  el.querySelector('.review-card').scrollTop = 0;
   el.querySelector('.review-progress').textContent = t('review.progress', { i: Math.min(s.done + 1, s.total), n: s.total });
   el.querySelector('.review-bar > div').style.width = `${(s.done / s.total) * 100}%`;
   // Mistakes and PDF cards link back to the exact page of their source.
   el.querySelector('.review-source').innerHTML = card.kind === 'mistake' || card.kind === 'card'
     ? `<span class="review-kind">${escapeHtml(t(card.kind === 'mistake' ? 'mist.kind' : 'pcard.kind'))}</span> ${card.path ? `<a href="#" class="review-goto" data-path="${escapeHtml(card.path)}" data-page="${card.page || 0}">${escapeHtml(t('mist.backTo', { where: card.note }))}</a>` : ''}`
     : `<a href="#" data-open="${escapeHtml(card.path)}">${escapeHtml(t('review.fromNote', { note: card.note }))}</a>${card.section && card.kind !== 'note' ? ` <span class="review-section">› ${escapeHtml(plainHeading(card.section))}</span>` : ''}`;
-  el.querySelector('.review-goto')?.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const { path, page } = ev.currentTarget.dataset; consultSource(s, path, +page); });
+  el.querySelector('.review-source a')?.addEventListener('click', ev => {
+    const { path, page, open } = ev.currentTarget.dataset;
+    if (open && (ev.metaKey || ev.ctrlKey)) return; // keep the app's open-in-new-tab shortcut
+    ev.preventDefault(); ev.stopPropagation();
+    consultSource(s, path || open, +page);
+  });
   H.renderInto(el.querySelector('.review-q'), card.q, card.path, 1);
   // A mistake: answer it again first (written down), then compare with your old answer.
   if (card.kind === 'mistake') {
@@ -642,6 +668,7 @@ function showCard() {
   const actions = el.querySelector('.review-actions');
   actions.innerHTML = `<button class="mod-button mod-cta review-show">${escapeHtml(t('review.showAnswer'))} <kbd>Space</kbd></button>`;
   actions.querySelector('.review-show').onclick = reveal;
+  actions.querySelector('.review-show').focus({ preventScroll: true });
 }
 function reveal() {
   const s = session, card = s?.queue[0];
@@ -660,6 +687,8 @@ function reveal() {
   s.el.querySelector('.review-actions').innerHTML = labels.map(([r, k]) =>
     `<button class="mod-button review-rate rate-${k}" data-r="${r}"><b>${escapeHtml(t('review.' + k))}</b><small>${escapeHtml(intervalLabel(next(cur, r).interval))}</small><kbd>${r}</kbd></button>`).join('');
   s.el.querySelectorAll('.review-rate').forEach(b => { b.onclick = () => answer(+b.dataset.r); });
+  // A second Space press must not rate the card. Tab moves from the answer to the rating buttons.
+  s.el.querySelector('.review-a').focus({ preventScroll: true });
 }
 function answer(r) {
   const s = session;
@@ -682,7 +711,7 @@ function finish() {
   s.el.querySelector('.review-bar > div').style.width = '100%';
   s.el.querySelector('.review-source').innerHTML = '';
   s.el.querySelector('.review-a').classList.add('hidden');
-  s.el.querySelector('.review-q').innerHTML = `<div class="review-done"><div class="review-done-icon">✔</div><h2>${escapeHtml(t('review.done'))}</h2>
+  s.el.querySelector('.review-q').innerHTML = `<div class="review-done"><h2>${escapeHtml(t('review.done'))}</h2>
     <p>${escapeHtml(t('review.summary', { good: s.good, n: firstTry }))}</p>
     ${upcoming ? `<p class="muted">${escapeHtml(t('review.next', { when: intervalLabel(upcoming - today()) }))}</p>` : ''}</div>`;
   s.el.querySelector('.review-actions').innerHTML = `<button class="mod-button mod-cta review-close">${escapeHtml(t('review.close'))}</button>`;
@@ -714,6 +743,23 @@ export async function checkNote(path) {
 }
 export async function startDailyReview() { await reloadReview(); startSession(todaysQueue(), { title: t('review.title') }); }
 
+// Daily review, scheduled reviews and note quizzes are distinct. Only checkNote requests AI questions.
+export async function startDueReview({ path, onDone, onClose } = {}) {
+  await reloadReview();
+  const cards = dueQueue(path);
+  const title = path ? `${t('review.title')} · ${path.split('/').pop().replace(/\.md$/i, '')}` : t('review.dueToday');
+  return startQueue(cards, { title, onDone, onClose }, t('review.noneToRevise'));
+}
+export async function startNewReview({ onDone, onClose } = {}) {
+  await reloadReview();
+  return startQueue(newQueue(allCards()), { title: t('review.newCards'), onDone, onClose }, `${t('review.newCards')} · 0`);
+}
+function startQueue(cards, options, emptyText) {
+  if (!cards.length) { H.toast(emptyText); H.onReviewChange(); return false; }
+  startSession(cards, options);
+  return true;
+}
+
 /* ---------- "Check yourself?" card after writing a note ---------- */
 let promptEl = null;
 export function offerCheck(path) {
@@ -723,7 +769,7 @@ export function offerCheck(path) {
   const note = path.split('/').pop().replace(/\.md$/i, '');
   promptEl = document.body.appendChild(document.createElement('div'));
   promptEl.className = 'review-prompt';
-  promptEl.innerHTML = `<div class="review-prompt-title">🔎 ${escapeHtml(t('review.offerTitle', { note }))}</div>
+  promptEl.innerHTML = `<div class="review-prompt-title">${escapeHtml(t('review.offerTitle', { note }))}</div>
     <div class="review-prompt-body">${escapeHtml(t('review.offerBody'))}</div>
     <div class="review-prompt-actions"><button class="mod-button mod-cta" data-a="check">${escapeHtml(t('check.checkBtn'))}</button>${n ? `<button class="mod-button" data-a="quiz">${escapeHtml(t('review.quizMe'))}</button>` : ''}<button class="mod-button" data-a="later">${escapeHtml(t('review.later'))}</button></div>`;
   promptEl.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
@@ -738,51 +784,84 @@ export function offerCheck(path) {
 /* =====================================================================
    4. Review page
    ===================================================================== */
+const queueLabels = {
+  en: { due: 'Review {n} due', fresh: 'Learn {n} new', all: 'Start all {n}' },
+  fr: { due: 'Réviser · {n}', fresh: 'Nouvelles questions · {n}', all: 'Tout faire · {n}' },
+  es: { due: 'Repasar · {n}', fresh: 'Preguntas nuevas · {n}', all: 'Hacer todas · {n}' },
+  ja: { due: '{n} 問を復習', fresh: '新規 {n} 問を学ぶ', all: '全 {n} 問を始める' },
+  ko: { due: '{n}문제 복습', fresh: '새 문제 {n}개 학습', all: '전체 {n}문제 시작' },
+  'zh-CN': { due: '复习 {n} 题', fresh: '学 {n} 道新题', all: '全部 {n} 题' },
+  'zh-TW': { due: '複習 {n} 題', fresh: '學 {n} 道新題', all: '全部 {n} 題' },
+};
+const queueLabel = (kind, n) => (queueLabels[getLang()] || queueLabels.en)[kind].replace('{n}', n);
 export function renderReviewPage(el) {
-  const s = stats(), d = today();
+  const cards = allCards(), s = stats(cards), d = today();
   const notes = new Map();
-  for (const c of allCards()) {
+  for (const c of cards) {
     const st = state.cards[c.id];
-    const n = notes.get(c.path) || { path: c.path, note: c.note, due: 0, total: 0, fresh: 0 };
+    const n = notes.get(c.path) || { path: c.path, note: c.note, due: 0, total: 0 };
     n.total++;
-    if (!st) n.fresh++; else if (st.due <= d) n.due++;
+    if (isDue(st, d)) n.due++;
     notes.set(c.path, n);
   }
   const all = [...notes.values()];
   const toRevise = all.filter(n => n.due).sort((a, b) => b.due - a.due);
   const mtime = p => H.S.files.get(p)?.mtime || 0;
-  const unchecked = all.filter(n => !state.notes[n.path]).sort((a, b) => mtime(b.path) - mtime(a.path)).slice(0, 12);
+  const unchecked = all.filter(n => n.path && !n.due && !state.notes[n.path]).sort((a, b) => mtime(b.path) - mtime(a.path)).slice(0, 12);
   const todayN = s.due + s.newToday;
-  const row = n => `<div class="review-note"><a href="#" data-open="${escapeHtml(n.path)}">${escapeHtml(n.note)}</a>
-    <span class="muted">${escapeHtml(n.due ? t('review.dueN', { n: n.due }) : t('review.questionsN', { n: n.total }))}</span>
-    <button class="mod-button" data-check="${escapeHtml(n.path)}">${escapeHtml(t('review.check'))}</button></div>`;
+  const row = n => {
+    const path = escapeHtml(n.path), name = escapeHtml(n.note);
+    return `<div class="review-note review-note-row">
+      ${path ? `<a href="#" data-open="${path}" title="${path}">${name}</a>` : `<span class="review-no-source">${name}</span>`}
+      ${n.due ? `<button class="mod-button" data-review-path="${path}">${queueLabel('due', n.due)}</button>`
+        : `<span class="muted">${escapeHtml(t('review.questionsN', { n: n.total }))}</span>
+          <button class="mod-button" data-check="${path}">${escapeHtml(t('review.check'))}</button>`}
+      </div>`;
+  };
   // last 14 days of activity
   const days = [...Array(14)].map((_, k) => d - 13 + k).map(k => state.days[k] || 0);
   const max = Math.max(1, ...days);
+  const historyOpen = el.querySelector('.review-history')?.open;
+  const helpOpen = el.querySelector('.review-how')?.open;
   el.innerHTML = `<div class="col review-page">
-    <h1>${escapeHtml(t('review.title'))}</h1>
-    <p class="muted">${escapeHtml(t('review.intro'))}</p>
-    <div class="review-start">
-      <button class="mod-button mod-cta" data-start ${todayN ? '' : 'disabled'}>${escapeHtml(todayN ? t('review.startN', { n: todayN }) : t('review.nothing'))}</button>
-      <button class="mod-button" data-cmd-run="revision-plan">${escapeHtml(t('cmd.revision-plan'))}</button>
-      <button class="mod-button" data-cmd-run="exam-analysis">${escapeHtml(t('cmd.exam-analysis'))}</button>
-      <button class="mod-button" data-cmd-run="mock-paper">${escapeHtml(t('cmd.mock-paper'))}</button>
+    <div class="review-heading">
+      <h1>${escapeHtml(t('review.title'))}</h1>
+      <span class="muted">${escapeHtml(t('review.reviewedToday'))} ${escapeHtml(s.reviewedToday)}</span>
     </div>
-    <div class="review-stats">
-      ${[['dueToday', s.due], ['newCards', s.newToday], ['reviewedToday', s.reviewedToday], ['streak', s.streak], ['total', s.total], ['mature', s.mature]]
-        .map(([k, v]) => `<div class="review-stat"><b>${v}</b><span>${escapeHtml(t('review.' + k))}</span></div>`).join('')}
+    <div class="review-start review-queues">
+      ${s.due ? `<button class="mod-button mod-cta" data-start-due ${s.newToday ? '' : 'data-start'}>${queueLabel('due', s.due)}</button>` : ''}
+      ${s.newToday ? `<button class="mod-button${s.due ? '' : ' mod-cta'}" data-start-new ${s.due ? '' : 'data-start'}>${queueLabel('fresh', s.newToday)}</button>` : ''}
+      ${s.due && s.newToday ? `<button class="review-all" data-start data-both>${queueLabel('all', todayN)}</button>` : ''}
+      ${todayN ? '' : `<span class="muted">${escapeHtml(t('review.nothing'))}</span>`}
     </div>
-    <div class="review-chart" title="${escapeHtml(t('review.last14'))}">${days.map(v => `<div style="height:${Math.round((v / max) * 100)}%" title="${v}"></div>`).join('')}</div>
-    <h2>${escapeHtml(t('review.notesToRevise'))}</h2>
-    ${toRevise.length ? toRevise.map(row).join('') : `<p class="empty-hint">${escapeHtml(t('review.noneToRevise'))}</p>`}
-    <h2>${escapeHtml(t('review.notChecked'))}</h2>
-    ${unchecked.length ? unchecked.map(row).join('') : `<p class="empty-hint">${escapeHtml(t('review.allChecked'))}</p>`}
-    <h2>${escapeHtml(t('review.howTitle'))}</h2>
-    <div class="review-how markdown"></div>
+    <div class="review-tools">
+      ${H.hasStudyPages?.() ? `<button data-study-pages>${escapeHtml(t('ribbon.short.study'))}</button>` : ''}
+      <button data-cmd-run="revision-plan">${escapeHtml(t('cmd.revision-plan'))}</button>
+      <button data-cmd-run="exam-analysis">${escapeHtml(t('cmd.exam-analysis'))}</button>
+      <button data-cmd-run="mock-paper">${escapeHtml(t('cmd.mock-paper'))}</button>
+    </div>
+    ${toRevise.length ? `<h2>${escapeHtml(t('review.notesToRevise'))}</h2>${toRevise.map(row).join('')}` : ''}
+    ${unchecked.length ? `<h2>${escapeHtml(t('review.notChecked'))}</h2>${unchecked.map(row).join('')}` : ''}
+    <details class="review-history" ${historyOpen ? 'open' : ''}>
+      <summary>${escapeHtml(t('review.last14'))}</summary>
+      <div class="review-stats">
+        ${[['dueToday', s.due], ['newCards', s.newToday], ['reviewedToday', s.reviewedToday], ['streak', s.streak], ['total', s.total], ['mature', s.mature]]
+          .map(([k, v]) => `<div class="review-stat"><b>${escapeHtml(v)}</b><span>${escapeHtml(t('review.' + k))}</span></div>`).join('')}
+      </div>
+      <div class="review-chart">${days.map((v, i) => `<div style="height:${Math.round((v / max) * 100)}%" title="${dateOfDay(d - 13 + i)} · ${escapeHtml(v)}"></div>`).join('')}</div>
+    </details>
+    <details class="review-how" ${helpOpen ? 'open' : ''}>
+      <summary>${escapeHtml(t('review.howTitle'))}</summary>
+      <div class="markdown"></div>
+    </details>
   </div>`;
-  H.renderInto(el.querySelector('.review-how'), t('review.how'), '', 1);
+  H.renderInto(el.querySelector('.review-how .markdown'), t('review.how'), '', 1);
   H.studyExtras?.(el.querySelector('.review-page'));
-  el.querySelector('[data-start]').onclick = startDailyReview;
+  el.querySelector('[data-study-pages]')?.addEventListener('click', () => H.openStudyPages?.());
+  el.querySelector('[data-start-due]')?.addEventListener('click', () => startDueReview());
+  el.querySelector('[data-start-new]')?.addEventListener('click', () => startNewReview());
+  el.querySelector('[data-both]')?.addEventListener('click', startDailyReview);
+  el.querySelectorAll('[data-review-path]').forEach(b => { b.onclick = () => startDueReview({ path: b.dataset.reviewPath }); });
   el.querySelectorAll('[data-cmd-run]').forEach(b => { b.onclick = () => H.runCommand(b.dataset.cmdRun); });
   el.querySelectorAll('[data-check]').forEach(b => { b.onclick = () => checkNote(b.dataset.check); });
 }

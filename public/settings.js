@@ -1,10 +1,11 @@
 // Settings window: General options, Community plugins (install / enable / browse) and plugin setting tabs.
 import { t, LANGS, getLang } from '/i18n.js';
 import * as PM from '/plugins.js';
-import { DEFAULTS, loadAppearance, saveAppearance, listFonts, isInstalled } from '/appearance.js';
+import { DEFAULTS, DENSITY, SPACING_LIMITS, clampSpacing, loadAppearance, saveAppearance, listFonts, isInstalled } from '/appearance.js';
 import { reviewSettings, setReviewSettings } from '/review.js';
 import * as AI from '/ai.js';
-import { enhanceAISelect, modelPicker } from '/aipicker.js';
+import { enhanceAISelect, modelPicker, refreshAISelects } from '/aipicker.js';
+import { aiText } from '/ai-settings-strings.js';
 import { folderPanel } from '/filejobs.js';
 
 let H = null;
@@ -36,19 +37,39 @@ const onKey = e => {
 };
 let returnFocus = null;
 
-export function openSettings(tab) {
+// Study windows handle Escape on document. When they open Settings to add a provider,
+// consume it first so the underlying form and its unsaved input stay intact.
+function onSetupKey(e) {
+  if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.plugin-modal')) return;
+  e.preventDefault(); e.stopPropagation();
+  const picker = root.querySelector('.model-picker.is-open, .model-picker:has(.model-custom:not([hidden]))');
+  if (picker) picker.dismissModel();
+  else closeSettings();
+}
+
+export function openSettings(tab, target) {
   if (!root) build();
   const wasOpen = settingsOpen();
   if (!wasOpen) returnFocus = document.activeElement;
   root.classList.remove('hidden');
   document.addEventListener('keydown', onKey, true);
   if (!wasOpen) setTimeout(() => { if (settingsOpen() && !root.contains(document.activeElement)) nav.querySelector('.settings-nav-item.active')?.focus(); }, 0);
-  show(tab ? (tab.startsWith('plugin:') || ['general', 'appearance', 'review', 'study', 'ai', 'claude', 'sync', 'plugins'].includes(tab) ? tab : 'plugin:' + tab) : current);
+  const setup = tab === 'ai' && target?.provider;
+  if (setup && !wasOpen) {
+    root.classList.add('ai-setup');
+    window.addEventListener('keydown', onSetupKey, true);
+  }
+  if (!(setup && wasOpen && current === 'ai')) {
+    show(tab ? (tab.startsWith('plugin:') || ['general', 'appearance', 'review', 'study', 'ai', 'claude', 'sync', 'plugins'].includes(tab) ? tab : 'plugin:' + tab) : current);
+  }
+  if (setup) focusConnection(target.provider, target.origin);
 }
 export function closeSettings() {
   if (!root || root.classList.contains('hidden')) return;
   hideActiveTab();
   root.classList.add('hidden');
+  root.classList.remove('ai-setup');
+  window.removeEventListener('keydown', onSetupKey, true);
   document.removeEventListener('keydown', onKey, true);
   if (returnFocus?.isConnected) returnFocus.focus?.();
   returnFocus = null;
@@ -305,88 +326,196 @@ async function renderStudy(token) {
   void dirty;
 }
 
-// AI: which AI does each job, and optional API keys. Keys stay on this computer and go only to their provider.
+// A locked option leads to that provider's actual field, including when the originating tool
+// is outside Settings. The return action takes the user back without changing their choice.
+function focusConnection(provider, origin) {
+  const local = AI.isLocal(provider);
+  if (!local && !Object.hasOwn(AI.PROVIDERS, provider)) return;
+  const row = content.querySelector(local ? '[data-fw="' + provider + '"]' : '[data-provider="' + provider + '"]');
+  if (!row) return;
+  content.querySelector('.ai-return')?.remove();
+  row.closest('.ai-section').open = true;
+  if (!local) row.open = true;
+  const field = row.querySelector('input');
+  if (origin?.isConnected) {
+    const back = createEl('button', { cls: 'ai-return', text: aiText('back'), attr: { type: 'button' } });
+    // A key test starts on blur. Keep its status *after* the return action so it cannot
+    // move the button between pointerdown and click.
+    if (local) row.querySelector('.setting-item-control').append(back);
+    else row.querySelector('p.setting-note').before(back);
+    back.onclick = () => {
+      back.remove();
+      refreshAISelects();
+      if (!root.contains(origin)) closeSettings();
+      origin.focus();
+      origin.scrollIntoView({ block: 'nearest' });
+    };
+  }
+  field?.focus({ preventScroll: true });
+  field?.scrollIntoView({ block: 'center' });
+}
+
 function renderAI() {
   heading(t('settings.ai'));
-  content.createEl('p', { cls: 'setting-note', text: t(AI.WEB ? 'ai.introWeb' : 'ai.intro3') });
-
-  // 1. Which AI does each job
-  content.createEl('h3', { cls: 'settings-sub', text: t('ai.jobs') });
-  for (const f of AI.FEATURES) {
-    if (f === 'mock' && !H.labsOn()) continue; // mock papers are an experimental tool
-    const s = new PM.Setting(content).setName(t('ai.job.' + f)).setDesc(t('ai.job.' + f + 'Desc'));
-    const jm = jobModelRow(s, f);
-    s.addDropdown(d => {
-      for (const o of AI.options(f)) {
-        d.addOption(o.value, o.label);
-        if (!o.ready) d.selectEl.lastElementChild.disabled = true;
-      }
-      d.setValue(AI.choice(f)).onChange(v => { AI.setChoice(f, v); jm(); });
-      enhanceAISelect(d.selectEl, f);
+  const page = content.createDiv('ai-settings');
+  const title = key => page.createEl('h3', { cls: 'settings-sub', text: aiText(key) });
+  function section(id) {
+    const box = page.createEl('details', { cls: 'ai-section', attr: { 'data-ai-section': id } });
+    const heading = box.createEl('summary');
+    heading.createSpan({ text: aiText(id) });
+    const info = heading.createSpan({ cls: 'ai-brief' });
+    return { box, info };
+  }
+  title('connections');
+  if (AI.WEB) page.createEl('p', { cls: 'setting-note', text: t('ai.introWeb') });
+  const keys = section('keys');
+  const providers = Object.keys(AI.PROVIDERS);
+  const refreshKeys = () => {
+    const names = providers.filter(AI.hasProvider).map(p => AI.parts(p).name);
+    keys.info.textContent = names.join(' · ') || t('aip.addKey');
+  };
+  refreshKeys();
+  keys.box.createEl('p', { cls: 'setting-note', text: t('ai.keysDesc') });
+  for (const p of providers.sort((a, b) => Number(AI.hasProvider(b)) - Number(AI.hasProvider(a)))) {
+    renderProvider(keys.box, p, AI.PROVIDERS[p], () => {
+      refreshKeys();
+      refreshAISelects();
+      for (const job of jobRows.values()) job.refreshModel(p);
     });
   }
-  const cc = content.createEl('p', { cls: 'setting-note' });
-  cc.textContent = '…';
-  AI.ccListening().then(on => { cc.textContent = on ? t('ai.ccOn') : t('ai.ccOffNote'); cc.classList.toggle('mod-warning', !on); });
-
-  // 1b. Jobs on your files (find new course files, file captures): Claude Code, or Graphite's own agent with an
-  // API model, which may read only the folders listed here and always asks before copying or writing.
-  content.createEl('h3', { cls: 'settings-sub', text: t('agent.jobs') });
-  content.createEl('p', { cls: 'setting-note', text: t('agent.jobsDesc') });
-  for (const f of AI.AGENT_FEATURES) {
-    let jm = () => {};
-    new PM.Setting(content).setName(t('ai.job.' + f)).setDesc(t('ai.job.' + f + 'Desc')).addButton(b => { b.setButtonText(t('fj.run')).onClick(() => { closeSettings?.(); H.runCommand(f === 'import' ? 'find-course-files' : 'file-inbox'); }); b.buttonEl.dataset.fjRun = f; }).then(st => { if (f === 'import') st.addButton(b2 => { b2.setButtonText(t('fj.manualScan')).onClick(() => { closeSettings?.(); H.runCommand('find-course-files-manual'); }); b2.buttonEl.dataset.fjManual = '1'; }); }).addDropdown(d => {
-      for (const o of AI.options(f)) {
-        d.addOption(o.value, o.label);
-        if (!o.ready) d.selectEl.lastElementChild.disabled = true;
-      }
-      d.setValue(AI.choice(f)).onChange(v => { AI.setChoice(f, v); jm(); });
-      enhanceAISelect(d.selectEl, f);
-    }).then(s => { jm = jobModelRow(s, f); });
+  if (!AI.WEB) {
+    keys.box.createEl('p', { cls: 'setting-note', text: t('ai.privacy2') });
+    const local = section('local');
+    renderFrameworks(local.box, local.info);
   }
-  // The folders these jobs may read (and everything else about you) are in Study settings, shared by every AI.
-  new PM.Setting(content).setName(t('study.title')).setDesc(t('study.usedBy'))
-    .addButton(b => { b.setButtonText(t('study.open')).onClick(() => show('study')); b.buttonEl.dataset.openStudy = '1'; });
 
-  // 1c. Local agent frameworks: found on this computer or not (and why), their version, an optional custom path.
-  if (AI.WEB) content.createEl('p', { cls: 'setting-note', text: t('ai.webOnlyApi') });
-  else {
-  content.createEl('h3', { cls: 'settings-sub', text: t('fw.title') });
-  content.createEl('p', { cls: 'setting-note', text: t('fw.desc') });
-  const fwBox = content.createDiv({ cls: 'fw-list' });
-  const drawFw = () => {
-    fwBox.empty();
-    const ccRow = new PM.Setting(fwBox).setName('Claude Code');
-    ccRow.descEl.createSpan({ cls: 'fw-status', text: '…' });
-    AI.ccListening().then(on => { const el = ccRow.descEl.querySelector('.fw-status'); if (el) { el.textContent = on ? t('fw.ccOn') : t('fw.ccOff'); el.classList.toggle('is-ok', on); el.classList.toggle('is-warn', !on); } });
-    for (const [id, F] of Object.entries(AI.LOCAL)) {
-      const st = AI.fwStatus(id), info = AI.frameworks()[id] || {};
-      const row = new PM.Setting(fwBox).setName(F.label);
-      row.settingEl.dataset.fw = id;
-      row.descEl.createSpan({ cls: 'fw-status' + (st.ok ? ' is-ok' : st.ok === false ? ' is-bad' : ''), text: st.text });
-      if (info.path) row.descEl.createDiv({ cls: 'fw-path', text: info.path });
-      row.addText(tx => {
-        tx.setPlaceholder(t('fw.pathPh')).setValue(AI.fwPath(id));
-        tx.inputEl.dataset.fwPath = id; tx.inputEl.spellcheck = false;
-        tx.inputEl.addEventListener('change', async () => { await AI.setFwPath(id, tx.getValue()); drawFw(); });
+  const jobs = [...AI.FEATURES.filter(f => f !== 'mock' || H.labsOn()), ...AI.AGENT_FEATURES];
+  const jobRows = new Map();
+  title('defaults');
+  const defaults = page.createDiv('ai-defaults');
+  const selectAI = (row, id, current, change) => {
+    row.addDropdown(d => {
+      for (const o of AI.options(id)) {
+        d.addOption(o.value, o.label);
+        d.selectEl.lastElementChild.disabled = !o.ready;
+      }
+      d.setValue(current).onChange(change);
+      enhanceAISelect(d.selectEl, id);
+    });
+  };
+  for (const group of ['quick', 'files']) {
+    const row = new PM.Setting(defaults).setName(aiText(group)).setDesc(aiText(group + 'Desc'));
+    row.settingEl.dataset.aiDefault = group;
+    selectAI(row, 'default-' + group, AI.groupChoice(group), v => {
+      AI.setGroupChoice(group, v, jobs);
+      for (const job of jobRows.values()) job.refresh();
+      updateCount();
+    });
+  }
+  page.createEl('p', { cls: 'setting-note', text: aiText('keep') });
+  const advanced = section('jobs');
+  function updateCount() {
+    const count = jobs.filter(AI.isSeparate).length;
+    advanced.info.textContent = [aiText('count', jobs.length), count && aiText('separate', count)].filter(Boolean).join(' · ');
+    for (const job of jobRows.values()) job.updateReset();
+  }
+
+  // Keep all original per-job models, file actions and permissions in one expandable area.
+  for (const f of jobs) {
+    const files = AI.AGENT_FEATURES.includes(f);
+    if (f === AI.AGENT_FEATURES[0]) {
+      advanced.box.createEl('h3', { cls: 'settings-sub', text: t('agent.jobs') });
+      advanced.box.createEl('p', { cls: 'setting-note', text: t('agent.jobsDesc') });
+    }
+    const item = new PM.Setting(advanced.box).setName(t('ai.job.' + f)).setDesc(t('ai.job.' + f + 'Desc'));
+    item.settingEl.dataset.aiJob = f;
+    selectAI(item, f, AI.choice(f), v => {
+      AI.setChoice(f, v, true);
+      drawModel(); updateCount();
+    });
+    if (files) {
+      item.addButton(b => {
+        b.setButtonText(t('fj.run')).onClick(() => { closeSettings(); H.runCommand(f === 'import' ? 'find-course-files' : 'file-inbox'); });
+        b.buttonEl.dataset.fjRun = f;
+      });
+      if (f === 'import') item.addButton(b => {
+        b.setButtonText(t('fj.manualScan')).onClick(() => { closeSettings(); H.runCommand('find-course-files-manual'); });
+        b.buttonEl.dataset.fjManual = '1';
       });
     }
-    new PM.Setting(fwBox).addButton(b => b.setButtonText(t('fw.recheck')).onClick(async () => { b.setDisabled(true); b.setButtonText(t('fw.checking')); await AI.refreshFrameworks(true); drawFw(); }));
-  };
-  drawFw();
-  AI.refreshFrameworks().then(() => { if (fwBox.isConnected) drawFw(); });
+    const drawModel = jobModelRow(item, f, updateCount);
+    const sel = item.controlEl.querySelector('select');
+    const reset = item.controlEl.createEl('button', { cls: 'ai-reset', text: aiText('reset'), attr: { type: 'button' } });
+    const refresh = () => {
+      sel.value = AI.choice(f);
+      sel.dispatchEvent(new Event('aip-refresh'));
+      drawModel();
+    };
+    reset.onclick = () => {
+      AI.useGroupDefault(f);
+      refresh(); updateCount();
+      item.controlEl.querySelector('.aip-btn').focus();
+    };
+    jobRows.set(f, {
+      refresh,
+      refreshModel(p) { if (AI.choice(f) === p) drawModel(); },
+      updateReset() { reset.hidden = !AI.isSeparate(f); },
+    });
   }
+  new PM.Setting(advanced.box).setName(t('study.title')).setDesc(t('study.usedBy'))
+    .addButton(b => { b.setButtonText(t('study.open')).onClick(() => show('study')); b.buttonEl.dataset.openStudy = '1'; });
+  updateCount();
+}
 
-  // 2. API keys, one box per provider (open when it has a key)
-  content.createEl('h3', { cls: 'settings-sub', text: t('ai.keys') });
-  content.createEl('p', { cls: 'setting-note', text: t('ai.keysDesc') });
-  for (const [p, P] of Object.entries(AI.PROVIDERS)) renderProvider(p, P);
-  content.createEl('p', { cls: 'setting-note', text: t('ai.privacy2') });
+function renderFrameworks(container, info) {
+  container.createEl('p', { cls: 'setting-note', text: t('fw.desc') });
+  const fwBox = container.createDiv({ cls: 'fw-list' });
+  const ccRow = new PM.Setting(fwBox).setName('Claude Code');
+  const cc = ccRow.descEl.createSpan({ cls: 'fw-status', text: '…' });
+  const rows = new Map();
+  for (const [id, F] of Object.entries(AI.LOCAL)) {
+    const row = new PM.Setting(fwBox).setName(F.label);
+    rows.set(id, row);
+    row.settingEl.dataset.fw = id;
+    row.addText(tx => {
+      tx.setPlaceholder(t('fw.pathPh')).setValue(AI.fwPath(id));
+      tx.inputEl.dataset.fwPath = id; tx.inputEl.spellcheck = false;
+      tx.inputEl.setAttribute('aria-label', F.label + ' · ' + t('fw.pathPh'));
+      tx.inputEl.addEventListener('change', async () => { await AI.setFwPath(id, tx.getValue()); refresh(); });
+    });
+  }
+  function refresh() {
+    if (!fwBox.isConnected) return;
+    const found = [];
+    for (const [id, row] of rows) {
+      const st = AI.fwStatus(id), fw = AI.frameworks()[id] || {};
+      if (st.ok) found.push(AI.LOCAL[id].label);
+      row.descEl.empty();
+      row.descEl.createSpan({ cls: 'fw-status' + (st.ok ? ' is-ok' : st.ok === false ? ' is-bad' : ''), text: st.text });
+      if (fw.path) row.descEl.createDiv({ cls: 'fw-path', text: fw.path });
+    }
+    info.textContent = found.join(' · ') || t('fw.checking');
+    AI.ccListening().then(on => {
+      if (!cc.isConnected) return;
+      cc.textContent = on ? t('fw.ccOn') : t('fw.ccOff');
+      cc.classList.toggle('is-ok', on); cc.classList.toggle('is-warn', !on);
+      if (on) found.unshift('Claude Code');
+      info.textContent = found.join(' · ') || aiText('none');
+    });
+    refreshAISelects();
+  }
+  new PM.Setting(fwBox).addButton(b => b.setButtonText(t('fw.recheck')).onClick(async () => {
+    b.setDisabled(true); b.setButtonText(t('fw.checking'));
+    await AI.refreshFrameworks(true); refresh();
+    b.setDisabled(false); b.setButtonText(t('fw.recheck'));
+  }));
+  info.textContent = t('fw.checking');
+  AI.refreshFrameworks().then(refresh);
 }
 
 // Under a job: which of the chosen company's models it uses. Shown only when an API company is chosen; the
 // default is the model in that company's API key box. Returns a function that redraws it after the choice changes.
-function jobModelRow(setting, f) {
+function jobModelRow(setting, f, changed) {
   const box = setting.descEl.createDiv({ cls: 'job-model' });
   box.dataset.jobModel = f;
   const draw = () => {
@@ -395,29 +524,37 @@ function jobModelRow(setting, f) {
     box.hidden = !P;
     if (!P) return;
     box.createSpan({ cls: 'job-model-k', text: t('ai.jobModel') });
-    const mp = modelPicker(box, p, P, { get: () => AI.jobModelOf(f, p), set: v => AI.setJobModel(f, p, v), inherit: () => AI.modelOf(p),
-      onPick: () => setting.controlEl.querySelector('select')?.dispatchEvent(new Event('aip-refresh')) });
+    const mp = modelPicker(box, p, { get: () => AI.jobModelOf(f, p), set: v => AI.setJobModel(f, p, v), inherit: () => AI.modelOf(p),
+      onPick: () => { setting.controlEl.querySelector('select')?.dispatchEvent(new Event('aip-refresh')); changed(); } });
     // Not the key box's picker: marked by job, so the two are never confused.
     const b = mp.el.querySelector('.model-picker-btn');
-    b.removeAttribute('data-model-picker'); b.dataset.jobModelPicker = f;  };
+    b.removeAttribute('data-model-picker'); b.dataset.jobModelPicker = f;
+  };
   draw();
   return draw;
 }
 
-function renderProvider(p, P) {
-  const has = () => (p === 'custom' ? !!AI.baseUrl() : !!AI.keyOf(p));
-  const box = content.createEl('details', { cls: 'ai-provider' });
+function renderProvider(container, p, P, changed) {
+  const has = () => AI.hasProvider(p);
+  const box = container.createEl('details', { cls: 'ai-provider', attr: { 'data-provider': p } });
   box.open = has();
   const sum = box.createEl('summary');
   const name = sum.createSpan({ cls: 'ai-provider-name', text: P.label });
   const badge = sum.createSpan({ cls: 'ai-provider-badge' });
-  const mark = () => { badge.textContent = has() ? t('ai.ready', { model: AI.modelOf(p) || '?' }) : t('ai.notSet'); badge.classList.toggle('on', has()); };
+  let previous;
+  const mark = () => {
+    const label = has() ? [aiText('configured'), AI.modelOf(p)].filter(Boolean).join(' · ') : t('ai.notSet');
+    badge.textContent = label;
+    badge.classList.toggle('on', has());
+    if (previous && previous !== label) changed();
+    previous = label;
+  };
   mark();
   name.title = P.site || '';
 
   if (p === 'custom') {
     new PM.Setting(box).setName(t('ai.baseUrl')).setDesc(t('ai.customDesc'))
-      .addText(tx => { tx.inputEl.spellcheck = false; tx.setPlaceholder('https://example.com/v1').setValue(AI.baseUrl()).onChange(v => { AI.setBaseUrl(v); mark(); picker?.refresh(); clearStatus?.(); }); });
+      .addText(tx => { tx.inputEl.spellcheck = false; tx.inputEl.setAttribute('aria-label', t('ai.baseUrl')); tx.setPlaceholder('https://example.com/v1').setValue(AI.baseUrl()).onChange(v => { AI.setBaseUrl(v); mark(); picker?.refresh(); clearStatus?.(); }); });
   }
   const status = createEl('p', { cls: 'setting-note' });
   let picker = null;
@@ -442,13 +579,20 @@ function renderProvider(p, P) {
   const keyRow = new PM.Setting(box).setName(t('ai.key')).setDesc(P.site ? t('ai.keyDesc', { site: P.site }) : '')
     .addText(tx => {
       Object.assign(tx.inputEl, { type: 'password', autocomplete: 'off', spellcheck: false });
+      tx.inputEl.setAttribute('aria-label', P.label + ' · ' + t('ai.key'));
       tx.setPlaceholder(AI.keyOf(p) === 'cloud' ? t('ai.serverKey') : P.keyPh || t('ai.keyOptional')).setValue(AI.keyOf(p) === 'cloud' ? '' : AI.keyOf(p)).onChange(v => { AI.setKey(p, v); mark(); picker?.refresh(); clearStatus(); }); // another key: the old list and its status no longer show
       tx.inputEl.addEventListener('change', () => { if (tx.inputEl.value.trim()) test(); }); // check a newly pasted key right away
     })
     .addButton(b => b.setButtonText(t('ai.test')).onClick(test));
-  keyRow.addButton(b => b.setButtonText(t('ai.remove')).onClick(() => { AI.setKey(p, ''); if (p === 'custom') AI.setBaseUrl(''); show('ai'); }));
+  keyRow.addButton(b => b.setButtonText(t('ai.remove')).onClick(() => {
+    AI.setKey(p, '');
+    if (p === 'custom') AI.setBaseUrl('');
+    for (const input of box.querySelectorAll('.setting-input')) input.value = '';
+    mark(); picker.refresh(); clearStatus();
+    box.querySelector('input')?.focus();
+  }));
   const modelRow = new PM.Setting(box).setName(t('ai.model')).setDesc(t('ai.modelDesc2'));
-  picker = modelPicker(modelRow.controlEl, p, P, { onPick: mark });
+  picker = modelPicker(modelRow.controlEl, p, { onPick: mark });
   // Its name: "Model" and the model chosen now.
   const mbtn = picker.el.querySelector('.model-picker-btn');
   modelRow.nameEl.id ||= 'model-name-' + p; mbtn.id = 'model-btn-' + p; modelRow.descEl.id ||= 'model-desc-' + p;
@@ -517,6 +661,35 @@ async function renderAppearance(token) {
 
   new PM.Setting(content).setName(t('settings.editorMono')).setDesc(t('settings.editorMonoDesc'))
     .addToggle(tg => tg.setValue(p.editorMono).onChange(v => set({ editorMono: v })));
+
+  // Spacing: every value shows beside its name and changes the page as the slider moves.
+  new PM.Setting(content).setName(t('settings.spacing')).setDesc(t('settings.spacingDesc')).setHeading();
+  const sliderRow = (key, name, desc, step, fmt) => {
+    const [lo, hi] = SPACING_LIMITS[key];
+    const row = new PM.Setting(content).setName(name);
+    const showDesc = () => row.setDesc(`${desc} (${fmt(p[key])})`);
+    showDesc();
+    row.addSlider(sl => {
+      sl.setLimits(lo, hi, step).setValue(clampSpacing(key, p[key])).setDynamicTooltip().onChange(v => { set({ [key]: v }); showDesc(); });
+      sl.sliderEl.dataset.appearance = key; sl.sliderEl.setAttribute('aria-label', name);
+      return sl;
+    });
+    row.settingEl.dataset.spacing = key;
+    return row;
+  };
+  sliderRow('lineHeight', t('settings.lineHeight'), t('settings.lineHeightDesc'), 0.05, v => Number(v).toFixed(2));
+  sliderRow('paraGap', t('settings.paraGap'), t('settings.paraGapDesc'), 0.1, v => `${Number(v).toFixed(1)}em`);
+  const widthRow = sliderRow('readWidth', t('settings.readWidth'), t('settings.readWidthDesc'), 20, v => `${v}px`);
+  const syncWidth = () => widthRow.settingEl.toggleClass('is-disabled', !!p.fullWidth);
+  new PM.Setting(content).setName(t('settings.fullWidth')).setDesc(t('settings.fullWidthDesc'))
+    .addToggle(tg => { tg.setValue(!!p.fullWidth).onChange(v => { set({ fullWidth: v }); syncWidth(); }); tg.toggleEl.dataset.appearance = 'fullWidth'; });
+  syncWidth();
+  sliderRow('pagePad', t('settings.pagePad'), t('settings.pagePadDesc'), 4, v => `${v}px`);
+  new PM.Setting(content).setName(t('settings.density')).setDesc(t('settings.densityDesc')).addDropdown(d => {
+    for (const k of Object.keys(DENSITY)) d.addOption(k, t('settings.density.' + k));
+    d.setValue(DENSITY[p.density] ? p.density : 'normal').onChange(v => set({ density: v }));
+    d.selectEl.dataset.appearance = 'density';
+  });
 
   // Live preview: uses the same styles as notes, so changes show immediately.
   new PM.Setting(content).setName(t('settings.preview')).setHeading();
