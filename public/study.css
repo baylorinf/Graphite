@@ -316,26 +316,43 @@
 .labs-off [data-lab], .labs-off [data-fv="errata"], .labs-off [data-cv="delivery-check"],
 .labs-off [data-cmd-run="mock-paper"], .labs-off .graph-card [data-a="wander"], .labs-off [data-a="wander"] { display: none !important; }
 
-/* Today's study brief */
-.brief-modal .review-box { width: min(720px, 94vw); }
-.brief-arrow { color: var(--text-muted); }
-.brief-sensed { font-size: 12.5px; margin: 0 0 10px; }
-.brief-h { font-size: 18px; margin: 4px 0 12px; }
-.brief-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.brief-item { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: start; padding: 10px 12px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--border); }
-.brief-item.is-urgent { box-shadow: inset 3px 0 0 #e5534b; }
-.brief-item.is-done, .brief-item.is-skipped { opacity: .55; }
-.brief-ico { font-size: 18px; line-height: 24px; text-align: center; }
-.brief-title { font-weight: 600; }
-.brief-detail { font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
-.brief-why { font-size: 12.5px; margin-top: 4px; }
-.brief-why::before { content: '💡 '; }
-.brief-do { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 96px; }
-.brief-do .mod-button { font-size: 12px; padding: 3px 10px; }
-.brief-skip { opacity: .8; }
-.brief-min { font-size: 11px; text-align: center; }
-.brief-tag { font-size: 10.5px; font-weight: 500; padding: 0 6px; border-radius: 8px; background: var(--bg-3, var(--bg-2)); color: var(--text-muted); vertical-align: 1px; }
-.brief-tag.hot { background: #c061cb; color: #fff; }
-.brief-by { font-size: 12px; margin-top: 12px; display: flex; align-items: center; gap: 6px; }
-.brief-actions { align-items: center; }
-.brief-auto { margin-right: auto; font-size: 12.5px; display: flex; align-items: center; gap: 6px; }
+/* Today is a document tab, with the same reading measure as notes. */
+#today-view[hidden] {display:none}
+#main:has(> #today-view:not([hidden])) > :is(#topbar,section,#status) {display:none}
+#today-view {flex:1; min-height:0; min-width:0; overflow:auto; background:var(--bg); container-type:inline-size}
+.today-inner {max-width:810px; margin:auto; padding:clamp(28px,6cqi,62px) clamp(24px,6cqi,48px) 80px; overflow-wrap:anywhere}
+.today-head {display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 14px; padding-bottom:16px; border-bottom:1px solid var(--border)}
+.today-head h1 {font-size:28px; letter-spacing:-.025em; margin:0; font-weight:650}
+.today-head time,.today-head button,.today-why,.today-more summary,.brief-empty {color:var(--text-muted); font-size:13px}
+.today-head button {margin-left:auto; padding:5px 0 5px 10px}
+.today-inner button:hover:not(.mod-button), .today-inner summary:hover {color:var(--link)}
+.brief-list,.today-recent {list-style:none; margin:0; padding:0}
+.brief-item {display:grid; grid-template-columns:22px minmax(0,1fr) auto; align-items:center; gap:16px; padding:calc(20px * var(--ui-gap, 1)) 0; border-bottom:1px solid var(--border-soft)}
+.today-inner .i {width:19px; height:19px; fill:none; stroke:currentColor; stroke-linejoin:round; stroke-linecap:round; stroke-width:1.65; color:var(--text-muted)}
+.brief-item.is-urgent .i {color:#ad5923}
+:root[data-theme=dark] .brief-item.is-urgent .i {color:#eaa16d}
+.brief-title {font-size:16px; font-weight:600; line-height:1.55}
+.brief-detail {margin-top:3px; font-size:13px; color:var(--text-muted); line-height:1.6}
+.brief-detail p {margin:0}
+.brief-do button {min-width:100px; max-width:185px; font-size:13px; line-height:1.5; padding:7px 13px}
+.today-inner h2 {margin:34px 0 9px; font-size:14px; font-weight:600}
+.today-recent button {display:grid; align-items:center; text-align:left; gap:13px; padding:10px 0; width:100%; grid-template-columns:20px minmax(0,1fr) fit-content(35%); font-size:14px}
+.today-recent span,.today-recent small {overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.today-recent small {color:var(--text-muted); font-size:12px}
+.today-recent .i {width:16px; height:16px}
+.today-inner summary {cursor:pointer; padding:12px 0; width:fit-content}
+.today-why {margin-top:26px; border-top:1px solid var(--border-soft); line-height:1.6}
+.today-why > button {color:var(--link); padding:6px 0}
+.today-why p {margin:5px 0}
+.today-reason {display:flex; align-items:center; justify-content:space-between; padding:9px 0; border-bottom:1px solid var(--border-soft); gap:10px; flex-wrap:wrap}
+.today-reason b {color:var(--text); font-weight:500}
+.today-reason .mod-button {margin-right:6px}
+@container (max-width:530px) {
+  .today-inner {padding:24px 18px 42px}
+  .today-head h1 {font-size:24px}
+  .brief-item {gap:10px 12px; grid-template-columns:20px minmax(0,1fr) auto; align-items:start; padding:calc(16px * var(--ui-gap, 1)) 0}
+  .brief-item .i {align-self:start; margin-top:3px}
+  .brief-do {grid-column:3; align-self:center}
+  .brief-do button {min-height:40px; min-width:64px; max-width:110px; padding:6px 12px}
+  .today-recent button {min-height:44px}
+}

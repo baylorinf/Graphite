@@ -220,7 +220,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     if (!right || !tabs) return;
 
     this.tabBtn = tabs.createEl('button', { cls: 'cc-chat-tab', attr: { title: T('Chat with Graphie') } });
-    this.tabBtn.innerHTML = ICON.spark;
+    this.tabBtn.innerHTML = svg('<path d="M21 11.5A9 9 0 0 1 7.5 19.3L3 21l1.6-4.7a9 9 0 1 1 16.4-4.8Z"/>');
     this.tabBtn.onclick = () => this.show();
     // The app's own tabs (links, outline) hide the chat.
     for (const b of tabs.querySelectorAll('[data-rtab]')) b.addEventListener('click', () => this.hide());
@@ -248,23 +248,17 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       topbar.insertBefore(this.connectBtn, anchor);
     }
 
-    // Header: a pill saying who answers ("● DeepSeek Flash ⌄"; dot = ready/listening) with a menu to switch,
-    // and save / new chat on the right.
     const head = pane.createDiv({ cls: 'cc-head' });
-    const brand = head.createDiv({ cls: 'cc-title' });
-    brand.createSpan({ cls: 'cc-logo' }).innerHTML = ICON.spark;
-    // The feature is Graphite's; the AI doing the work is shown next to it ("Run by"), and changes with the choice.
-    brand.createSpan({ cls: 'cc-brand-name', text: T('Graphite study assistant') });
-    brand.title = 'Graphie';
-    head.createSpan({ cls: 'cc-model-by', text: T('Run by') });
-    this.titleEl = head.createEl('button', { cls: 'cc-model', attr: { type: 'button', 'aria-haspopup': 'menu' } });
-    this.titleEl.onclick = e => { e.stopPropagation(); this.toggleModelMenu(); };
-    this.renderModelPill();
-    const off = AIAPI()?.onChange(() => { this.renderModelPill(); this.renderStatus(); });
+    const brand = head.createDiv({ cls: 'cc-title', attr: { title: T('Graphite study assistant') } });
+    brand.createSpan({ cls: 'cc-brand-name', text: 'Graphie' });
+    this.titleEl = head.createEl('button', { cls: 'cc-model', attr: { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' } });
+    this.titleEl.onclick = e => { e.stopPropagation(); this.menuEl ? this.closeModelMenu() : this.openModelMenu(); };
+    this.renderModelButton();
+    const off = AIAPI()?.onChange(() => this.renderModelButton());
     if (off) this.register(off);
-    this.registerDomEvent(document, 'mousedown', e => { if (this.menuEl && !this.menuEl.contains(e.target) && !this.titleEl.contains(e.target)) this.closeModelMenu(); });
-    this.registerDomEvent(document, 'keydown', e => { if (e.key === 'Escape' && this.menuEl) this.closeModelMenu(); });
-    head.createDiv({ cls: 'cc-grow' });
+    this.registerDomEvent(document, 'pointerdown', e => {
+      if (this.menuEl && !this.menuEl.contains(e.target) && !this.titleEl.contains(e.target)) this.closeModelMenu();
+    });
     const tools = head.createDiv({ cls: 'cc-tools' });
     const hb = (icon, t, fn) => { const b = tools.createEl('button', { cls: 'cc-hbtn', attr: { title: t, type: 'button' } }); b.innerHTML = icon; b.onclick = fn; };
     hb(ICON.save, T('Save this chat as a note'), () => this.saveChat());
@@ -289,51 +283,78 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     this.renderChips();
   }
 
-  // The pill: status dot, provider name, model in grey, chevron.
-  renderModelPill() {
+  renderModelButton() {
     const el = this.titleEl;
-    if (!el) return;
-    const { name, model } = this.engineParts();
+    const model = AIAPI()?.chatModel?.() || { name: this.engineLabel(), full: this.engineLabel() };
     el.empty();
     this.statusEl = el.createSpan({ cls: 'cc-status' });
-    el.createSpan({ cls: 'cc-model-name', text: name });
-    if (model) el.createSpan({ cls: 'cc-model-sub', text: model });
+    el.createSpan({ cls: 'cc-model-name', text: model.name });
     el.createSpan({ cls: 'cc-model-chev' }).innerHTML = ICON.chev;
     el.dataset.executor = this.engine();
-    el.setAttribute('aria-label', T('Run by {name}. Click to choose who answers.', { name: this.engineLabel() }));
-    this.renderStatus?.();
+    el.setAttribute('aria-label', T('Switch model · {model}', { model: model.full }));
+    this.renderStatus();
   }
 
-  // The menu: Claude Code first, then each API provider (greyed out until it has a key), then AI settings.
-  toggleModelMenu() { this.menuEl ? this.closeModelMenu() : this.openModelMenu(); }
-  closeModelMenu() { this.menuEl?.remove(); this.menuEl = null; this.titleEl?.removeClass('is-open'); }
+  closeModelMenu(back = false) {
+    this.menuEl?.remove();
+    this.menuEl = null;
+    this.titleEl.removeClass('is-open');
+    this.titleEl.setAttribute('aria-expanded', 'false');
+    if (back) this.titleEl.focus({ preventScroll: true });
+  }
+
   openModelMenu() {
     const ai = AIAPI();
-    const opts = ai ? ai.options('chat') : [{ value: CC, label: 'Claude Code', ready: true }];
-    const cur = this.engine();
-    const m = this.menuEl = this.titleEl.parentElement.createDiv({ cls: 'cc-model-menu', attr: { role: 'menu' } });
-    m.style.left = this.titleEl.offsetLeft + 'px';
+    const models = ai?.chatModels?.() || (ai?.options('chat') || []).map(o => ({
+      ...o, name: this.engineLabel(o.value), selected: o.value === this.engine()
+    }));
+    const m = this.menuEl = this.titleEl.parentElement.createDiv({ cls: 'cc-model-menu',
+      attr: { role: 'dialog', 'aria-label': T('Switch model') } });
     this.titleEl.addClass('is-open');
-    m.createDiv({ cls: 'cc-mm-head', text: T('Who answers') });
-    for (const o of opts) {
-      const { name, model } = this.engineParts(o.value);
-      const b = m.createEl('button', { cls: 'cc-mm-item' + (o.value === cur ? ' is-current' : '') + (o.ready ? '' : ' is-off'), attr: { type: 'button', role: 'menuitem' } });
-      const txt = b.createDiv({ cls: 'cc-mm-text' });
-      txt.createDiv({ cls: 'cc-mm-name', text: name });
-      txt.createDiv({ cls: 'cc-mm-sub', text: o.value === CC ? T('This computer · no key · while connected') : o.ready ? model : T('Add a key in Settings → AI') });
-      const mark = b.createSpan({ cls: 'cc-mm-mark' });
-      if (o.value === cur) mark.innerHTML = ICON.check;
-      b.onclick = () => {
-        this.closeModelMenu();
-        if (o.ready) ai?.setChoice('chat', o.value); else ai?.openSettings?.();
-      };
-    }
-    const set = m.createEl('button', { cls: 'cc-mm-item cc-mm-settings', attr: { type: 'button' } });
-    set.createDiv({ cls: 'cc-mm-name', text: T('AI settings…') });
-    set.onclick = () => { this.closeModelMenu(); ai?.openSettings?.(); };
-    // Keep the menu inside the panel: under the pill, shifted left if the sidebar is narrow.
-    const head = this.titleEl.parentElement;
-    m.style.left = Math.max(8, Math.min(this.titleEl.offsetLeft, head.clientWidth - m.offsetWidth - 8)) + 'px';
+    this.titleEl.setAttribute('aria-expanded', 'true');
+    const search = models.length > 8 ? m.createEl('input', { cls: 'cc-mm-search',
+      attr: { type: 'search', placeholder: T('Search models'), 'aria-label': T('Search models') } }) : null;
+    const list = m.createDiv({ cls: 'cc-mm-list' });
+    const draw = () => {
+      list.empty();
+      const q = search?.value.trim().toLowerCase();
+      for (const o of models) {
+        if (q && !(o.name + ' ' + o.full).toLowerCase().includes(q)) continue;
+        const b = list.createEl('button', { cls: 'cc-mm-item' + (o.selected ? ' is-current' : '') + (o.ready ? '' : ' is-off'),
+          attr: { type: 'button', title: o.full || o.name, 'aria-pressed': String(!!o.selected) } });
+        const txt = b.createDiv({ cls: 'cc-mm-text' });
+        txt.createDiv({ cls: 'cc-mm-name', text: o.name });
+        if (o.full && o.full !== o.name) txt.createDiv({ cls: 'cc-mm-sub', text: o.full });
+        if (o.selected) b.createSpan({ cls: 'cc-mm-mark' }).innerHTML = ICON.check;
+        b.onclick = () => {
+          this.closeModelMenu(true);
+          if (!o.ready) ai?.openSettings?.(o.value, this.titleEl);
+          else if (!o.selected) {
+            if (ai?.selectChatModel) ai.selectChatModel(o.value, o.id);
+            else ai?.setChoice('chat', o.value);
+          }
+        };
+      }
+      if (!list.childElementCount) list.createDiv({ cls: 'cc-mm-none', text: T('No matching models') });
+    };
+    draw();
+    if (search) search.oninput = draw;
+    const set = m.createEl('button', { cls: 'cc-mm-item cc-mm-settings', text: T('AI settings…'), attr: { type: 'button' } });
+    set.onclick = () => { this.closeModelMenu(); ai?.openSettings?.(null, this.titleEl); };
+    m.onkeydown = e => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeModelMenu(true); }
+      if (e.key === 'Enter' && e.target === search) { e.preventDefault(); list.querySelector('button')?.click(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const items = [...m.querySelectorAll('input,button')];
+        items[(items.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+      }
+    };
+    m.onfocusout = e => {
+      if (e.relatedTarget && !m.contains(e.relatedTarget) && !this.titleEl.contains(e.relatedTarget)) this.closeModelMenu();
+    };
+    (search || list.querySelector('.is-current,button') || set).focus({ preventScroll: true });
   }
 
   show() {
@@ -352,6 +373,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
 
   hide() {
     if (!this.pane || this.pane.hidden) return;
+    this.closeModelMenu();
     this.pane.hidden = true;
     this.tabBtn.removeClass('active');
   }
@@ -420,7 +442,8 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     if (!this.statusEl) return;
     const api = this.engine() !== CC;
     this.statusEl.toggleClass('is-on', api || this.listening);
-    this.titleEl.title = api ? T('Answers come from {model}. Click to switch.', { model: this.engineLabel() })
+    this.statusEl.hidden = api;
+    this.titleEl.title = api ? T('Switch model · {model}', { model: AIAPI()?.chatModel?.().full || this.engineLabel() })
       : this.listening ? T('Listening: your Claude Code window is reading this chat.')
       : T('Claude Code isn’t connected: in your Claude Code window say “{phrase}”, or pick an API model in the menu.', { phrase: CONNECT_PHRASE });
     this.renderAll();
@@ -472,7 +495,9 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       this.app.workspace.openLinkText(decodeURIComponent(href.replace(/^#/, '')), m.note || '', false);
     });
     const acts = c.createDiv({ cls: 'cc-acts' });
-    acts.createSpan({ cls: 'cc-via', text: m.via ? this.engineLabel(m.via) : 'Claude Code' });
+    const answer = m.model && AIAPI()?.chatModel?.(m.via, m.model);
+    const via = m.via ? this.engineParts(m.via).name : 'Claude Code';
+    acts.createSpan({ cls: 'cc-via', text: answer?.name || via, attr: { title: answer?.full || via } });
     const act = (icon, t, fn) => { const b = acts.createEl('button', { attr: { title: t, type: 'button' } }); b.innerHTML = icon; b.createSpan({ text: t }); b.onclick = fn; };
     act(ICON.copy, T('Copy'), () => { navigator.clipboard?.writeText(m.reply); new Notice(T('Copied.')); });
     act(ICON.note, T('Add to note'), () => this.insertIntoNote(m.reply));
@@ -517,6 +542,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       type: 'user', id: 'm-' + moment().format('YYYYMMDD-HHmmss-SSS'), text, at: moment().format('YYYY-MM-DD HH:mm'),
       note: this.useNote && file ? file.path : '', study: this.useNote ? study : '', selection: this.useSel ? selection : '',
       ...(engine !== CC ? { via: engine } : {}),
+      ...(AIAPI()?.isApi?.(engine) ? { model: AIAPI().modelFor('chat', engine) } : {}),
     };
     this.input.value = ''; this.autosize();
     try { await this.appendOutbox(m); }
@@ -544,7 +570,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
         if (/\.md$/i.test(m.note)) { try { note = { title, content: await this.app.vault.adapter.read(m.note) }; } catch { /* note gone */ } }
         else note = { title, content: `(The open file is "${m.note}"${m.page ? `, page ${m.page}` : ''}. It is not a text note; the selected text, if any, is above.)` };
       }
-      const r = await AIAPI().request('chat', 'chat', { text: m.text, history, note, selection: m.selection, study: m.study, ...(m.note ? { path: m.note } : {}) }, { provider: m.via });
+      const r = await AIAPI().request('chat', 'chat', { text: m.text, history, note, selection: m.selection, study: m.study, ...(m.note ? { path: m.note } : {}) }, { provider: m.via, model: m.model });
       reply = String(r.text || '').trim() || '_' + T('(empty answer)') + '_';
     } catch (e) {
       reply = '⚠️ ' + T('{model} couldn’t answer: {msg}', { model: this.engineLabel(m.via), msg: e.message });

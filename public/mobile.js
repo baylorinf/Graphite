@@ -4,12 +4,12 @@
 const mq = matchMedia('(max-width: 760px)');
 const app = document.getElementById('app');
 const zh = () => /^zh/i.test(document.documentElement.lang || navigator.language);
-const close = () => { app.classList.add('left-collapsed', 'right-collapsed'); };
+const close = () => { if (mq.matches) app.classList.add('left-collapsed', 'right-collapsed'); };
 
-let filesBtn, moreBtn, scrim, sheet = null;
+let moreBtn, scrim, sheet = null;
 
 // The bottom bar keeps five buttons; everything else the rail shows on a computer is in the More sheet.
-const PRIMARY = '#m-files, #brief-btn, #review-btn, [data-short="graphie"], #m-more';
+const PRIMARY = '#files-btn, #brief-btn, #canvas-btn, #review-btn, #m-more';
 function markPrimary() {
   for (const b of document.querySelectorAll('#ribbon > *')) b.classList.toggle('m-primary', b.matches(PRIMARY));
 }
@@ -45,20 +45,10 @@ function toggleSheet() {
 document.addEventListener('pointerdown', e => { if (sheet && !sheet.contains(e.target) && !e.target.closest('#m-more')) closeSheet(); });
 addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 function setup() {
-  if (!mq.matches || filesBtn) return;
+  if (!mq.matches) return;
   close();
-  // Side-by-side editing doesn't fit a phone: start in Read (Edit is one tap away in the note header).
-  const toRead = () => { if (document.querySelector('#mode-switch [data-mode="split"].active, #mode-switch [data-mode="split"][aria-pressed="true"]')) document.querySelector('#mode-switch [data-mode="preview"]')?.click(); };
-  setTimeout(toRead, 400);
-  filesBtn = document.createElement('button');
-  filesBtn.id = 'm-files';
-  filesBtn.dataset.cmd = 'toggle-left';
-  filesBtn.innerHTML = '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
-  const label = () => { filesBtn.dataset.label = zh() ? '文件' : 'Files'; filesBtn.title = filesBtn.dataset.label; };
-  label();
-  new MutationObserver(label).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  if (moreBtn) return;
   const ribbon = document.getElementById('ribbon');
-  ribbon.prepend(filesBtn);
   moreBtn = document.createElement('button');
   moreBtn.id = 'm-more';
   moreBtn.type = 'button';
@@ -77,8 +67,7 @@ function setup() {
   app.after(scrim);
 }
 
-// The app's toggle saves the choice; on a phone a drawer should not reopen by itself next time.
-function forget() { try { localStorage.removeItem('mo:left-collapsed'); localStorage.removeItem('mo:right-collapsed'); } catch { /* private mode */ } }
+// Drawers never overwrite the desktop's saved layout.
 
 document.addEventListener('click', e => {
   if (!mq.matches) return;
@@ -87,14 +76,23 @@ document.addEventListener('click', e => {
     // Only one drawer at a time.
     const other = cmd === 'toggle-left' ? 'right-collapsed' : 'left-collapsed';
     app.classList.add(other);
-    setTimeout(forget);
+    closeSheet();
     return;
   }
   // Graphie fills the screen on a phone: tapping it again (while it shows) puts it away.
   if (e.target.closest('#ribbon [data-short="graphie"]') && !app.classList.contains('right-collapsed')) { e.stopPropagation(); e.preventDefault(); close(); return; }
   // Opening something from the file list, search results, outline or a ribbon view closes the drawers.
-  if (e.target.closest('#left .tree-item:not(.folder), #search-results [data-path], #search-results .search-result, #outline a, #outline [data-line], #ribbon button:not(#m-files):not(#m-more):not([data-short="graphie"])')) setTimeout(close, 60);
+  if (e.target.closest('#left .tree-item:not(.folder), #search-results [data-path], #search-results .search-result, #outline a, #outline [data-line], #ribbon button:not(#files-btn):not(#m-more):not([data-short="graphie"]), #left [data-cmd="graph"], #file-open')) setTimeout(close, 60);
 }, true);
 
 if (mq.matches) setup();
-mq.addEventListener('change', () => { if (mq.matches) setup(); });
+mq.addEventListener('change', () => {
+  if (mq.matches) return setup();
+  closeSheet();
+  for (const side of ['left', 'right']) {
+    const key = side + '-collapsed';
+    let collapsed = side === 'right';
+    try { collapsed = JSON.parse(localStorage.getItem('mo:' + key)) ?? collapsed; } catch {}
+    app.classList.toggle(key, !!collapsed);
+  }
+});

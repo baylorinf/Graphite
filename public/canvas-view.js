@@ -1,5 +1,5 @@
 import katex from '/lib/katex/katex.mjs';
-import { getLang } from '/i18n.js';
+import { getLang, t } from '/i18n.js';
 import { canvasText } from '/canvas-strings.js';
 import { createSubmissionDialog, supportedTypes, answersDraft, evidenceOf, explicitEvidence, verdict } from '/canvas-submit.js';
 
@@ -7,6 +7,7 @@ const ORIGIN = 'https://oc.sjtu.edu.cn';
 const GROUPS = ['files', 'assignments', 'requirements', 'announcements', 'modules', 'quizzes', 'events', 'discussions', 'pages'];
 const STEP = 12;
 const CHANGE_STEP = 3;
+const AGENDA_PREVIEW = 3;
 const label = key => canvasText(getLang(), key);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function schoolLink(value) {
@@ -168,9 +169,10 @@ function upcoming(state) {
 export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
   let state = null, message = '', failed = false, busy = '', readVersion = 0, poll = 0, authUntil = 0;
   let awaitWrite = false, pendingVerification = null, summaryReceipt = '', firstSyncUntil = 0;
-  let selected = '', group = 'files', limit = STEP, dateLimit = STEP, confirmDisconnect = false;
+  let selected = '', group = 'files', limit = STEP, agendaOpen = false, confirmDisconnect = false;
   let receipt = null, bulkFailures = [], visible = false, lastPull = null, progressTimer = 0, reader = null;
   let changesOpen = false;
+  let openingStatus = null;
   // Reader requests: readerSeq marks the newest request, accountEpoch changes whenever the signed-in context changes
   // (another account, sign-in, sign-out, a sign-in verification starting, close). agendaRows: the rows last rendered.
   let readerSeq = 0, accountEpoch = 0, statusDown = false, agendaRows = [];
@@ -220,7 +222,7 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     // A different student (accountKey, never the display name, which two students can share).
     const otherAccount = !!(state?.accountKey && next.accountKey && state.accountKey !== next.accountKey);
     if (otherAccount || (state?.connected && !next.connected && !next.snapshot?.courses?.length)) {
-      selected = ''; receipt = null; bulkFailures = []; lastPull = null; limit = STEP; dateLimit = STEP; summaryReceipt = ''; pendingVerification = null; changesOpen = false;
+      selected = ''; receipt = null; bulkFailures = []; lastPull = null; limit = STEP; agendaOpen = false; summaryReceipt = ''; pendingVerification = null; changesOpen = false;
     }
     const previous = state;
     const signedIn = !!previous && !previous.connected && !!next.connected;
@@ -353,7 +355,7 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
   function agenda() {
     const entries = upcoming(state);
     const courses = state.snapshot?.courses || [];
-    agendaRows = entries.slice(0, dateLimit);
+    agendaRows = agendaOpen ? entries : entries.slice(0, AGENDA_PREVIEW);
     return `<section class="cv-block cv-agenda"><h2>${esc(label('upcoming'))}</h2>${entries.length
       ? `<ul class="cv-list">${agendaRows.map((item, index) => {
         const a = item.assignmentId != null ? findAssignment(item.courseId, item.assignmentId) : null;
@@ -366,7 +368,7 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
         const text = deco ? `${esc(deco.base)}<span class="cv-sr">${esc(deco.tail)}</span>` : esc(full);
         const title = `<a href="${esc(schoolLink(item.url) || '#')}" data-cv-item="${index}"${deco ? ` title="${esc(full)}"` : ''}>${text}</a>`;
         return `<li class="cv-row">${daysLeft(item)}<div class="cv-row-text"><div class="cv-title">${title}</div><div class="cv-meta">${esc([formatTime(item.date, item.allDay), item.allDay ? label('allDay') : '', item.course].filter(Boolean).join(' · '))}</div></div>${quick}</li>`;
-      }).join('')}</ul>${entries.length > dateLimit ? button('more-dates', label('more')) : ''}`
+      }).join('')}</ul>${entries.length > AGENDA_PREVIEW ? button('more-dates', agendaOpen ? label('showFewer') : label('showAll').replace('{n}', entries.length), '', `aria-expanded="${agendaOpen}"`) : ''}`
       : `<p class="cv-meta">${esc(label('noDates'))}</p>`}</section>`;
   }
   // Due dates Canvas moved since the last sync (from the status endpoint). Hidden while the list is empty.
@@ -387,9 +389,20 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
   function newFiles() {
     const m = lastPull?.mirror;
     if (!m || (!m.added?.length && !m.unlinked?.length && !m.failed?.length)) return '';
-    const added = m.added || [];
+    const byCourse = new Map();
+    for (const f of m.added || []) {
+      if (!f.path) continue;
+      const name = f.course || f.folder || f.path.split('/')[0];
+      const key = f.courseId != null ? 'id-' + f.courseId : 'folder-' + (f.folder || name);
+      if (!byCourse.has(key)) byCourse.set(key, { name, files: [] });
+      byCourse.get(key).files.push(f);
+    }
+    // A single new file stays directly accessible. Larger sets take one line per course.
+    const fileList = files => `<ul class="cv-list">${files.map(f => `<li class="cv-row"><div class="cv-row-text"><div class="cv-title">${esc(f.path.split('/').pop())}</div><div class="cv-meta">${esc(f.path.split('/').slice(0, -1).join(' / '))}</div></div>${button('open-path', label('openFile'), '', `data-path="${esc(f.path)}"`)}</li>`).join('')}</ul>`;
+    const groups = [...byCourse].map(([key, { name, files }]) => m.added.length === 1 ? fileList(files) :
+      `<details class="cv-new-course" data-keep="new-${accountEpoch}-${esc(key)}"><summary>${esc(name)} <small>${files.length}</small></summary>${fileList(files)}</details>`).join('');
     return `<section class="cv-block cv-new" data-cv-new><h2>${esc(label('newFiles'))} <small>${esc(formatTime(lastPull.finishedAt))}</small></h2>
-      ${added.length ? `<ul class="cv-list">${added.slice(0, 30).map(f => `<li class="cv-row"><div class="cv-row-text"><div class="cv-title">${esc(f.path.split('/').pop())}</div><div class="cv-meta">${esc(f.path.split('/').slice(0, -1).join(' / '))}</div></div>${button('open-path', label('openFile'), '', `data-path="${esc(f.path)}"`)}</li>`).join('')}</ul>` : `<p class="cv-meta">${esc(label('noNewFiles'))}</p>`}
+      ${groups || `<p class="cv-meta">${esc(label('noNewFiles'))}</p>`}
       ${m.duplicates ? `<p class="cv-meta">${esc(label('duplicates').replace('{n}', m.duplicates))}</p>` : ''}
       ${m.unlinked?.length ? `<p class="cv-meta">${esc(label('unlinked'))} ${esc(m.unlinked.join('、'))}</p>` : ''}
       ${m.index?.length ? `<p class="cv-meta">${esc(label('indexUpdated'))} ${m.index.map(p => `<a href="#" data-open-path="${esc(p)}">${esc(p.split('/').pop().replace(/\.md$/, ''))}</a>`).join('、')}</p>` : ''}
@@ -512,7 +525,9 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     const draft = root.querySelector('#cv-feed-input')?.value || '';
     const focus = document.activeElement;
     const restore = root.contains(focus) && (focus.id || ['cv','group'].some(key => key in focus.dataset)) ? {id:focus.id, action:focus.dataset.cv, group:focus.dataset.group, file:focus.dataset.file, item:focus.dataset.id, kind:focus.dataset.kind} : null;
-    const header = `<header class="cv-head"><div class="cv-head-title"><h1>${esc(label('title'))}</h1>${state?.user ? `<div class="cv-meta">${esc(state.user)}</div>` : ''}</div>${button('portal', label('portal'))}</header>`;
+    const sync = (state?.connected || state?.calendar) && !state.syncing ? button('sync', label('sync')) : '';
+    const header = `<header class="cv-head"><div class="cv-head-title"><h1>${esc(label('title'))}</h1>${state?.user ? `<span class="cv-meta">${esc(state.user)}</span>` : ''}</div>
+      <div class="cv-actions">${sync}${button('portal', label('portal'))}</div></header>`;
     if (!state) {
       root.innerHTML = `<div class="cv-inner">${header}${feedback()}${failed ? button('refresh', label('retry')) : `<p>${esc(label('loading'))}</p>`}</div>`;
       return;
@@ -529,19 +544,35 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     const tokenMode = state.tokenSupported && !state.portalSupported;
     const authActions = [!connected && !state.authPending && !state.syncing && !tokenMode ? button(state.portalSupported ? 'web-connect' : state.configured ? 'connect' : 'login-portal', label('login'), 'mod-cta') : '',
       logout, state.configured && state.portalSupported && (!connected || state.authMode === 'web') ? button('connect', label('apiConnect')) : ''].join('');
-    root.innerHTML = `<div class="cv-inner">${header}${feedback()}
-      <div class="cv-context">
-      ${state.authError ? `<p class="cv-feedback cv-error" role="alert">${esc(state.authError)}</p>` : ''}
+    const syncStatus = state.syncing ? label('syncRunning') + (state.syncProgress?.total ? ` ${state.syncProgress.done}/${state.syncProgress.total}` : '')
+      : latest ? label('synced') + ' · ' + formatTime(latest) : '';
+    const compact = connected && !state.authError && !state.authPending;
+    const pullIssues = lastPull?.failed?.length || lastPull?.warnings?.length || lastPull?.retainedCopies?.length;
+    const settings = `<div class="cv-context">
       ${state.authPending && !state.syncing && (!connected || awaitWrite) && !authUntil ? `<p class="cv-meta">${esc(label('waiting'))}</p>` : ''}
-      ${!connected && !tokenMode ? `<p>${esc(label(state.syncing ? 'syncRunning' : state.authPending ? 'waiting' : state.portalSupported ? 'webHelp' : state.configured ? 'authHint' : 'browserHelp'))}</p>
-      ` : ''}${!connected && tokenMode ? tokenForm() : ''}${!connected && state.tokenSupported && !tokenMode && !state.authPending && !state.syncing ? `<details class="cv-feed" data-keep="token"><summary>${esc(label('tokenAlt'))}</summary>${tokenForm()}</details>` : ''}${connected && state.authMode === 'token' && confirmDisconnect ? `<p class="cv-meta">${esc(label('tokenForget'))}</p>` : ''}${authActions ? `<div class="cv-auth">${authActions}</div>` : ''}
+      ${!connected && !tokenMode ? `<p>${esc(label(state.syncing ? 'syncRunning' : state.authPending ? 'waiting' : state.portalSupported ? 'webHelp' : state.configured ? 'authHint' : 'browserHelp'))}</p>` : ''}
+      ${!connected && tokenMode ? tokenForm() : ''}
+      ${!connected && state.tokenSupported && !tokenMode && !state.authPending && !state.syncing ? `<details class="cv-feed" data-keep="token"><summary>${esc(label('tokenAlt'))}</summary>${tokenForm()}</details>` : ''}
+      ${connected && state.authMode === 'token' && confirmDisconnect ? `<p class="cv-meta">${esc(label('tokenForget'))}</p>` : ''}
+      ${authActions ? `<div class="cv-auth">${authActions}</div>` : ''}
+      ${calendarForm()}
+      ${hasData ? `<div class="cv-bar"><label class="cv-auto" title="${esc(label('autoHelp'))}"><input type="checkbox" data-cv-auto${state.autoMirror !== false ? ' checked' : ''}> ${esc(label('auto'))}</label>
+        ${connected ? button('pull', label('pullAll')) : ''}</div>` : ''}
+      ${state.lastDownload ? `<div class="cv-bar"><span class="cv-meta">${esc(label('latestFile'))} · ${esc(state.lastDownload)}</span>${button('open-latest', label('openFile'))}</div>` : ''}
+      ${hasData && !pullIssues ? pullReport() : ''}
+    </div>`;
+    root.innerHTML = `<div class="cv-inner">${header}${feedback()}
+      ${state.authError ? `<p class="cv-feedback cv-error" role="alert">${esc(state.authError)}</p>` : ''}
+      ${compact ? `<details class="cv-settings" data-keep="settings-${accountEpoch}"><summary>${esc(label('accountSync'))} <small>${esc(syncStatus)}</small></summary>${settings}</details>` :
+        settings + (syncStatus ? `<p class="cv-meta">${esc(syncStatus)}</p>` : '')}
       ${summaryReceipt ? `<p class="cv-feedback" data-cv-receipt>${esc(summaryReceipt)}</p>` : ''}
       ${pendingVerification ? `<div class="cv-bar"><span class="cv-meta">${esc(pendingVerification.title)}</span>${button('verify-submission',label('verify'))}</div>` : ''}
-      ${state.lastDownload ? `<div class="cv-bar"><span class="cv-meta">${esc(label('latestFile'))} · ${esc(state.lastDownload)}</span>${button('open-latest', label('openFile'))}</div>` : ''}
       ${state.sessionOnly && (connected || state.calendar) ? `<p class="cv-meta">${esc(label('sessionOnly'))}</p>` : ''}
-      ${migrationNote()}${calendarForm()}</div>
-      ${hasData ? `<div class="cv-bar cv-sync"><label class="cv-auto" title="${esc(label('autoHelp'))}"><input type="checkbox" data-cv-auto${state.autoMirror !== false ? ' checked' : ''}> ${esc(label('auto'))}</label><span class="cv-meta">${esc([state.syncing ? label('syncRunning') + (state.syncProgress?.total ? ` ${state.syncProgress.done}/${state.syncProgress.total}` : '') : '', latest ? label('synced') + ' · ' + formatTime(latest) : ''].filter(Boolean).join('　'))}</span><div class="cv-actions">${(connected || state.calendar) && !state.syncing ? button('sync', label('sync')) : ''}${connected ? button('pull', label('pullAll'), 'mod-cta') : ''}</div></div>${pullReport()}${state.snapshot?.courses?.length && (!connected || state.syncing || state.authError) ? `<p class="cv-meta">${esc(label('cache'))}</p>` : ''}${warnings(state.snapshot?.warnings)}` : ''}
-      <div class="cv-grid"><div class="cv-col">${hasData ? newFiles() + deadlineChanges() + agenda() : ''}</div>
+      ${migrationNote()}
+      ${hasData && pullIssues ? pullReport() : ''}
+      ${state.snapshot?.courses?.length && (!connected || state.syncing || state.authError) ? `<p class="cv-meta">${esc(label('cache'))}</p>` : ''}
+      ${hasData ? warnings(state.snapshot?.warnings) : ''}
+      <div class="cv-grid"><div class="cv-col">${hasData ? deadlineChanges() + agenda() + newFiles() : ''}</div>
       <div class="cv-col cv-col-main">${reader ? readerPanel() : connected || state.snapshot?.courses?.length ? coursePanel() : ''}</div></div></div>`;
     for (const el of root.querySelectorAll('details[data-keep]')) el.open = open.has(el.dataset.keep);
     const input = root.querySelector('#cv-feed-input'); if (input && draft) input.value = draft;
@@ -596,6 +627,7 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
       updateState(next);
       if (wasDown) retryReader(); // the connection is back after a failure: one retry if the reader shows a fallback
       if (changed || !quiet) render();
+      return true;
     } catch (error) {
       if (version === readVersion) statusDown = true;
       if (version === readVersion && visible && !quiet) { notice(error.message || label('error'), true); render(); }
@@ -763,7 +795,7 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
         if (!readerCurrent(r, token)) return;
         if (next && version === readVersion) updateState(next);
         if (!readerCurrent(r, token)) { render(); return; }
-        if (state.connected && !state.authError && !state.authPending) return void loadReader(r, true);
+        if (state.connected && !state.authError && !state.authPending) return loadReader(r, true);
       }
       if (kind === 'forbidden' || kind === 'missing' || kind === 'locked') deny(r, kind);
       else {
@@ -820,10 +852,41 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     const base = item.courseId != null && item.assignmentId != null ? { courseId: String(item.courseId), id: String(item.assignmentId) } : m ? { courseId: m[1], id: m[2] } : null;
     const baseCourse = item.courseId != null ? String(item.courseId) : !feed && path.match(/^\/courses\/(\d+)/)?.[1] || null;
     reader = { item: { ...item, url: href }, base, assignment: base, baseCourse, courseId: baseCourse, data: null, error: null, loading: false, retryOnRestore: false, denied: false };
-    void loadReader(reader);
-    root.querySelector('[data-cv-reader]')?.scrollIntoView({ block: 'nearest' });
+    const request = loadReader(reader);
+    root.querySelector('[data-cv-reader]')?.scrollIntoView({ block: 'start' });
+    return request;
   }
   const openReader = (url, title) => openItem({ title, url });
+  // Today's brief identifies an assignment, never a row number or a title. Share the tab's
+  // initial status request, but re-check the owner when the tab was already open.
+  async function openAssignment({ accountKey, courseId, assignmentId } = {}) {
+    if (!visible) return false;
+    const fail = key => {
+      notice(label(key), true);
+      render();
+      root.querySelector('.cv-feedback')?.scrollIntoView({ block: 'nearest' });
+      return false;
+    };
+    reader = parked = null;
+    ++readerSeq;
+    const ready = await (openingStatus || refresh(true));
+    if (!visible || reader) return false; // another selection won the race
+    if (!ready) return fail('readerNetwork');
+    if (!accountKey || state.accountKey !== accountKey || state.authPending) return fail('assignmentAccount');
+    const cid = String(courseId), aid = String(assignmentId);
+    const item = findAssignment(cid, aid);
+    if (!item || !/^\d+$/.test(cid) || !/^\d+$/.test(aid)) return fail('readerMissing');
+    if (assignmentBlocked(cid, item)) return fail('readerRestricted');
+    notice('');
+    const request = openItem({ courseId: cid, assignmentId: aid, title: item.title, date: item.dueAt,
+      url: '/courses/' + cid + '/assignments/' + aid });
+    const target = reader;
+    await request;
+    if (!visible) return false;
+    if (state?.accountKey !== accountKey || state.authPending) return fail('assignmentAccount');
+    // An error may leave a cached hint visible. Only a successful read starts the brief task.
+    return reader === target && !!target?.data && !target.error && !target.denied;
+  }
   async function saveAndOpen(courseId, fileId) {
     if (busy) return;
     busy = 'download'; busyControls();
@@ -866,7 +929,7 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
     }
     if (action === 'toggle-changes') { changesOpen = !changesOpen; render(); return; }
     if (action === 'more' || action === 'more-dates') {
-      if (action === 'more') limit += STEP; else dateLimit += STEP;
+      if (action === 'more') limit += STEP; else agendaOpen = !agendaOpen;
       render(); return;
     }
     if (action === 'download') return void perform(action, { courseId: selected, fileId: el.dataset.file });
@@ -927,7 +990,8 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
   });
   document.addEventListener('visibilitychange', () => { if (visible && !document.hidden) void refresh(true); });
   return {
-    id: 'sjtu-canvas', title: () => label('title'),
+    id: 'sjtu-canvas', title: () => t('ribbon.short.canvas'),
+    openAssignment,
     async openPrepared(key,paths){
       const next=await call('GET','status');updateState(next);
       const [owner,cid,aid]=JSON.parse(key);
@@ -941,7 +1005,9 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
       visible = true; root.hidden = false;
       // A read interrupted by hiding the tab starts again (its late answer was dropped).
       if (reader?.resume && state) void loadReader(reader); else render();
-      void refresh(); (onSeen || this.onSeen)?.();
+      const request = openingStatus = refresh();
+      request.finally(() => { if (openingStatus === request) openingStatus = null; });
+      (onSeen || this.onSeen)?.();
     },
     // For the ribbon badge: the latest status (it holds the last pull and its "new files" summary).
     status: () => call('GET', 'status'),
@@ -949,7 +1015,7 @@ export function createCanvasView(root, { api, openFile, onSeen,openDelivery }) {
       visible = false; root.hidden = true; submission.dismiss(); clearTimeout(poll); ++readVersion;
       if (reader?.loading) { reader.token = 0; reader.loading = false; reader.resume = true; }
     },
-    close() { root.replaceChildren(); submission.clear(); state = null; reader = null; parked = null; deniedIds.clear(); ++readerSeq; ++accountEpoch; agendaRows = []; statusDown = false; changesOpen = false; receipt = null; lastPull = null; bulkFailures = []; message = ''; failed = false; authUntil = 0; awaitWrite = false; confirmDisconnect = false; pendingVerification = null; summaryReceipt = ''; },
+    close() { root.replaceChildren(); submission.clear(); state = null; reader = null; parked = null; deniedIds.clear(); ++readerSeq; ++accountEpoch; agendaRows = []; agendaOpen = false; statusDown = false; changesOpen = false; receipt = null; lastPull = null; bulkFailures = []; message = ''; failed = false; authUntil = 0; awaitWrite = false; confirmDisconnect = false; pendingVerification = null; summaryReceipt = ''; },
     relabel() { if (visible) render(); },
   };
 }

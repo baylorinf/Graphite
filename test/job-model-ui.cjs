@@ -42,6 +42,7 @@ async function main() {
     await p.goto(origin, { waitUntil: 'domcontentloaded' });
     await p.waitForFunction(() => window.app?.commands);
     await p.evaluate(() => import('/settings.js').then(m => m.openSettings('ai')));
+    await p.locator('[data-ai-section="jobs"] > summary').click();
     const row = f => p.locator(`.job-model[data-job-model="${f}"]`);
     const jbtn = f => p.locator(`[data-job-model-picker="${f}"]`);
     await row('check').waitFor({ state: 'attached' });

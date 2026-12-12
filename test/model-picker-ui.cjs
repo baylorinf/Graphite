@@ -60,7 +60,11 @@ async function main() {
     catch (e) { results.push({ name, pass: false }); console.log('FAIL ' + name + '\n  ' + e.message.split('\n').slice(0, 10).join('\n  ')); }
     finally { await p?.context().close(); }
   }
-  const openAI = async p => { await p.evaluate(() => import('/settings.js').then(m => m.openSettings('ai'))); await p.locator('[data-model-picker]').first().waitFor({ state: 'attached' }); };
+  const openAI = async p => {
+    await p.evaluate(() => import('/settings.js').then(m => m.openSettings('ai')));
+    await p.locator('[data-ai-section="keys"] > summary').click();
+    await p.locator('[data-model-picker]').first().waitFor({ state: 'attached' });
+  };
   const box = (p, provider) => p.locator('details.ai-provider').filter({ has: p.locator(`[data-model-picker="${provider}"]`) });
   const btn = (p, provider) => p.locator(`[data-model-picker="${provider}"]`);
   const options = (p, provider) => box(p, provider).locator('.model-list [role=option]');

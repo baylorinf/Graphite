@@ -153,6 +153,8 @@ async function startPage(browser, origin, fixture) {
   const context = await browser.newContext({locale:'zh-CN',viewport:{width:1365,height:850}});
   await context.addInitScript(() => {
     localStorage.setItem('mo:lang','"zh-CN"');
+    // Exercise the new-tab launcher, including the very first failed status request.
+    localStorage.setItem('mo:briefAuto','false');
     window.testOpenedUrls = [];
     window.open = url => { window.testOpenedUrls.push(String(url)); return null; };
   });
@@ -174,7 +176,12 @@ async function startPage(browser, origin, fixture) {
 }
 
 function textVisible(root, text) { return root.getByText(text,{exact:true}).first().waitFor(); }
+async function showSettings(view) {
+  const settings = view.locator('details.cv-settings');
+  if (await settings.count() && !await settings.evaluate(el => el.open)) await settings.locator(':scope > summary').click();
+}
 async function showFeed(view) {
+  await showSettings(view);
   const feed = view.locator('details[data-keep="feed"]');
   if (!await feed.evaluate(el => el.open)) await feed.locator('summary').click();
 }
@@ -231,7 +238,11 @@ async function authorizedCourses(browser, origin) {
     for (const name of ['已上传向量习题','向量习题（测验入口）','往期小作业','下学期项目']) {
       assert.equal(await agenda.getByText(name,{exact:true}).count(),0,'Upcoming list should omit '+name);
     }
+    assert.equal(await agenda.locator('.cv-row').count(),3);
+    await button('more-dates').click();
     for(const name of ['答疑课','实验室开放']) await textVisible(agenda,name);
+    await button('more-dates').click();
+    assert.equal(await agenda.locator('.cv-row').count(),3);
     const group = key => view.locator('[data-group="'+key+'"]');
     const details = view.locator('.cv-block').filter({has:page.locator('#cv-course')});
     await group('assignments').click();
@@ -262,7 +273,7 @@ async function authorizedCourses(browser, origin) {
     assert.deepEqual(downloads.map(c=>c.body),[{courseId:'101',fileId:'501'},{courseId:'101',fileId:'501'}]);
     await button('open-file').click();
     await page.waitForFunction(()=>document.title.includes('讲义'));
-    await page.locator('#tabbar .tab').filter({hasText:'交大 Canvas'}).click();
+    await page.locator('#tabbar .tab').filter({hasText:'课程'}).click();
     await course.waitFor();
     await addCalendar(view);
     assert.equal(await agenda.getByText('已上传向量习题',{exact:true}).count(),0,'Same submitted assignment from the private feed should not reappear in upcoming work');
@@ -437,6 +448,7 @@ async function nativeSchoolSession(browser, origin, vault) {
     fixture.activate(false,'web');
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
     await textVisible(view,'课程测试生');
+    await showSettings(view);
     await button('pull').evaluate(el=>{el.click();el.click();});
     const report=view.locator('[data-pull-result]');
     await textVisible(report,/已保存 3/);
@@ -509,6 +521,82 @@ async function nativeSchoolSession(browser, origin, vault) {
   } finally {await context.close();}
 }
 
+// The brief may link to a task outside the first three rows or to a course with
+// the same name. Exercise the public method directly, independently of the ranking.
+async function briefAssignment(browser, origin) {
+  const context = await browser.newContext({locale:'zh-CN',viewport:{width:390,height:740}});
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      if (url.pathname !== '/canvas-test') return route.continue();
+      return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/canvas-view.css"><div id="canvas-view" style="height:100vh;width:100%"></div>'});
+    });
+    await page.goto(origin+'/canvas-test');
+    const first = await page.evaluate(async ({due, old}) => {
+      localStorage.setItem('mo:lang','"zh-CN"');
+      const {createCanvasView} = await import('/canvas-view.js');
+      const hw = {id:101, title:'同名作业', dueAt:due, submissionTypes:['online_upload'],description:'本地说明'};
+      window.statusData = {
+        connected:true, accountKey:'A', authMode:'oauth', user:'示例', syncedAt:old,
+        snapshot:{courses:[{id:7,name:'课程',assignments:[hw]}, {id:8,name:'课程',assignments:[hw,{...hw,id:102,locked:true}]}]},
+        lastPull:{saved:33,unchanged:0,finishedAt:old,mirror:{added:Array.from({length:33},(_,n)=>({
+          courseId:n===32?8:7,course:'课程',path:'资料/第'+(n+1)+'讲.pdf'
+        }))}},
+        deadlineChanges:[{courseId:7,assignmentId:101,title:'改期作业',from:old,to:due,kind:'later'}]
+      };
+      window.reads = [];
+      window.canvasTest = createCanvasView(document.querySelector('#canvas-view'), {
+        openFile: async path=>{window.fileOpened=path;},
+        api: async (_,route,query,body) => {
+          if (route==='canvas/status') return structuredClone(window.statusData);
+          if (route!=='canvas/read') throw Error('Unexpected request: '+route);
+          window.reads.push(body.url);
+          if (window.readError) throw Object.assign(Error('Read failed'),{status:window.readError});
+          return {courseId:8,assignmentId:101,title:'同名作业',text:'指定课程作业详情',attachments:[{id:3,name:'题目.pdf'}]};
+        }
+      });
+      window.target = {accountKey:'A',courseId:'8',assignmentId:101};
+      canvasTest.show();
+      return canvasTest.openAssignment(target);
+    },{due:when(2),old:when(0)});
+    const view = page.locator('#canvas-view'), panel = view.locator('[data-cv-reader]');
+    assert.equal(first,true);
+    assert.deepEqual(await page.evaluate(()=>window.reads),[site+'/courses/8/assignments/101']);
+    await textVisible(panel,'指定课程作业详情');
+    await textVisible(panel,'题目.pdf');
+    assert.equal(await panel.locator('[data-cv="quick-submit"]').count(),1);
+    assert.equal(await page.locator('#cv-submit-dialog').count(),0);
+    assert.equal(await view.locator('.cv-settings').evaluate(el=>el.open),false);
+    assert.equal(await view.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    assert(await panel.evaluate(el=>el.getBoundingClientRect().top < document.querySelector('.cv-agenda').getBoundingClientRect().top));
+    await panel.locator('[data-cv="reader-back"]').click();
+    assert.deepEqual(await view.locator('.cv-col:first-child > section').evaluateAll(items=>items.map(el=>el.classList[1])),['cv-changes','cv-agenda','cv-new']);
+    const groups = view.locator('.cv-new-course');
+    assert.deepEqual(await groups.evaluateAll(items=>items.map(i=>i.open)),[false,false]);
+    await groups.first().locator('summary').click();
+    await page.evaluate(()=>canvasTest.relabel());
+    await groups.first().locator('[data-cv="open-path"]').last().click();
+    assert.equal(await page.evaluate(()=>window.fileOpened),'资料/第32讲.pdf');
+    for (const wrong of [{accountKey:'B'},{accountKey:null},{courseId:9},{assignmentId:102}]) {
+      assert.equal(await page.evaluate(w=>canvasTest.openAssignment({...target,...w}),wrong),false);
+      await view.locator('.cv-feedback.cv-error').waitFor();
+      assert.equal(await panel.count(),0);
+    }
+    assert.equal(await page.evaluate(()=>reads.length),1);
+    assert.equal(await page.evaluate(()=>{window.readError=503;return canvasTest.openAssignment(target);}),false);
+    await panel.locator('.cv-error').waitFor();
+    assert.match(await panel.innerText(),/本地说明/);
+    assert.equal(await page.evaluate(()=>{window.readError=403;return canvasTest.openAssignment(target);}),false);
+    await panel.locator('.cv-error').waitFor();
+    assert.doesNotMatch(await panel.innerText(),/本地说明|指定课程作业详情/);
+    assert.equal(await panel.locator('[data-cv="quick-submit"]').count(),0);
+    console.log('PASS brief opens exact assignment, narrow layout, grouped files and account, lock and access checks');
+  } finally {await context.close();}
+}
+
 async function main() {
   const vault = await fs.mkdtemp(path.join(process.env.GRAPHITE_TEST_ISOLATED,'canvas-vault-'));
   await fs.writeFile(path.join(vault,'示例课程.md'),'# 测试笔记\n');
@@ -522,6 +610,7 @@ async function main() {
   const browser=await chromium.launch({headless:true,executablePath:process.env.GRAPHITE_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
     args:['--disable-background-networking']});
   try {
+    await briefAssignment(browser,origin);
     await calendarWithoutOAuth(browser,origin);
     await authorizedCourses(browser,origin);
     await deadlineChanges(browser,origin);

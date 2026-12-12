@@ -175,7 +175,9 @@ async function main() {
     await p.locator(`${wb} [data-node="inc"]`).click();
     await p.locator(`${wb} [data-node="inc/util.h"]`).waitFor();
     await p.locator(`${wb} [data-node="main.cpp"]`).click();
+    await p.locator(`${wb} .wb-tab.is-active[data-tab="main.cpp"]`).waitFor();
     await p.locator(`${wb} [data-node="util.cpp"]`).click();
+    await p.locator(`${wb} .wb-tab.is-active[data-tab="util.cpp"]`).waitFor();
     assert.equal(await p.locator(`${wb} .wb-tab`).count(), 2);
     await p.locator(`${wb} .CodeMirror`).click(); await p.keyboard.press('Control+End'); await p.keyboard.type('// edited util');
     await p.locator(`${wb} .wb-tab.is-dirty`).waitFor();
@@ -920,6 +922,10 @@ async function main() {
 
   await test('Study ↔ Code: the ribbon keeps its width and the side columns line up with the study sidebars (also after resizing them)', async p => {
     await p.evaluate(() => window.__fake.set('proj', { id: 'ext-1', name: 'proj', root: 'C:/fake/proj' }));
+    // Today doesn't need an outline. Compare against an open note with its outline visible.
+    await p.locator('#tree [data-path="Welcome.md"]').click();
+    await run(p, 'toggle-right');
+    await p.locator('#right').waitFor();
     await p.evaluate(() => document.getElementById('app').style.setProperty('--left-w', '300px'));
     const box = s => p.evaluate(s => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && r.width ? { l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width) } : null; }, s);
     const study = { ribbon: await box('#ribbon'), left: await box('#left'), right: await box('#right') };
@@ -932,6 +938,7 @@ async function main() {
     await modeBtn(p, 'Study').click();
     assert.deepEqual(await box('#ribbon'), study.ribbon, 'unchanged after coming back');
     assert.deepEqual(await box('#left'), study.left);
+    assert.deepEqual(await box('#right'), study.right);
   });
 
   await browser.close();

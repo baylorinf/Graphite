@@ -9,11 +9,12 @@
 //             brief says how many were kept.
 //   confirm   Nothing happens until the student presses a task's button (open the file, summarise it, start the
 //             review, open the assignment).
-//   memory    What was shown, done and skipped is kept per vault on this computer; a task left undone yesterday
-//             moves up today and says so.
+//   memory    Keep starts separate from completion. Assignment state comes from Canvas,
+//             and review counts come from the scheduler after each session.
 import { t, getLang } from '/i18n.js';
 import * as AI from '/ai.js';
 import * as RV from '/review.js';
+import { ICON, TAB_ICON } from '/icons.js';
 
 let H = null;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -28,7 +29,8 @@ function memory() { return H.store.get(memKey(), { days: {} }); }
 function remember(day, patch) {
   const m = memory();
   const d = m.days[day] || { shown: [], done: [], skipped: [] };
-  for (const k of ['shown', 'done', 'skipped']) if (patch[k]) d[k] = [...new Set([...d[k], ...patch[k]])];
+  for (const k of ['shown', 'started', 'skipped']) if (patch[k]) d[k] = [...new Set([...(d[k] || []), ...patch[k]])];
+  if (patch.restore) d.skipped = d.skipped.filter(id => id !== patch.restore);
   m.days[day] = d;
   // Two weeks are enough to know what was left undone.
   for (const k of Object.keys(m.days).sort().slice(0, -14)) delete m.days[k];
@@ -38,7 +40,7 @@ function remember(day, patch) {
 function leftOver() {
   const m = memory(), today = todayKey(), out = new Set();
   const days = Object.keys(m.days).filter(k => k < today).sort().slice(-3);
-  const done = new Set(Object.values(m.days).flatMap(d => [...d.done, ...d.skipped]));
+  const done = new Set(days.flatMap(k => m.days[k].skipped || []));
   for (const k of days) for (const id of m.days[k].shown) if (!done.has(id)) out.add(id);
   return out;
 }
@@ -104,10 +106,11 @@ export async function gather() {
         if (!Number.isFinite(at) || a.submitted || a.excused || at < now || at - now > 7 * DAY) continue;
         due.push({ c, a, at });
       }
-      due.sort((x, y) => x.at - y.at).slice(0, 3).forEach(({ c, a, at }) => {
+      due.sort((x, y) => x.at - y.at).forEach(({ c, a, at }) => {
         const hours = (at - now) / 3600000;
-        cands.push({ id: 'due:' + c.id + ':' + a.id, kind: 'due', minutes: 60, score: hours <= 48 ? 100 - hours / 4 : 35 - hours / 24, urgent: hours <= 48,
-          title: t('brief.due', { title: a.title }), detail: c.name + ' · ' + t('brief.dueIn', { when: when(at, lang) }) });
+        cands.push({ id: ['due', cs.accountKey, c.id, a.id].join(':'), kind: 'due',
+          target: { accountKey: cs.accountKey, courseId: c.id, assignmentId: a.id }, minutes: 60, score: hours <= 48 ? 100 - hours / 4 : 35 - hours / 24, urgent: hours <= 48,
+          title: a.title || t('brief.doCanvas'), detail: c.name + ' · ' + t('brief.dueIn', { when: when(at, lang) }) });
       });
       sources.canvas = { files: files.length, due: due.length };
     }
@@ -119,12 +122,15 @@ export async function gather() {
     const s = RV.stats();
     const today = RV.today();
     const mistakes = RV.items('mistake').filter(i => (RV.dueOf(i.id) ?? Infinity) <= today).length;
-    const queue = RV.todaysQueue();
+    const queue = RV.dueQueue();
     const hot = confused.length ? queue.filter(c => mentions(c.path, confused)).length : 0;
-    const n = s.due + s.newToday;
+    const n = s.due;
     sources.review = { due: s.due, fresh: s.newToday, mistakes, streak: s.streak };
-    if (n || mistakes) cands.push({ id: 'review:' + todayKey(), kind: 'review', minutes: Math.max(10, Math.round(n * 0.8 + mistakes * 4)), score: 50 + (mistakes ? 10 : 0) + (hot ? 10 : 0), hot: !!hot,
-      title: t('brief.review', { n }), detail: [mistakes ? t('brief.mistakes', { n: mistakes }) : '', hot ? t('brief.hotCards', { n: hot }) : '', s.streak ? t('brief.streak', { n: s.streak }) : ''].filter(Boolean).join(' · ') });
+    if (n) cands.push({ id: 'review:' + todayKey(), kind: 'review', count: n, minutes: Math.max(10, Math.round(n * 0.8 + mistakes * 4)), score: 50 + (mistakes ? 10 : 0) + (hot ? 10 : 0), hot: !!hot,
+      title: queue.length && queue.every(c => c.path === queue[0].path) && queue[0].note ? queue[0].note : t('review.title'),
+      detail: [t('today.due', {n}), s.newToday ? t('today.fresh', { n: s.newToday }) : '', mistakes ? t('brief.mistakes', { n: mistakes }) : '', hot ? t('brief.hotCards', { n: hot }) : ''].filter(Boolean).join(' · ') });
+    if (!n && s.newToday) cands.push({ id: 'fresh:' + todayKey(), kind: 'fresh', count: s.newToday, minutes: s.newToday, score: 25,
+      title: t('today.fresh', { n: s.newToday }), detail: t('today.noDue') });
   } catch { /* review not ready */ }
 
   // The oldest open confusion and the first next step.
@@ -162,10 +168,11 @@ function ruleReason(c) {
   if (c.kind === 'confusion') r.push(c.since ? t('brief.why.since', { n: c.since }) : t('brief.why.confusion'));
   if (c.kind === 'next') r.push(t('brief.why.next'));
   if (c.carried) r.push(t('brief.why.carried'));
+  if (c.kind === 'fresh') r.push(t('today.noDue'));
   return r.join(' ');
 }
 function rank(cands) {
-  return cands.slice().sort((a, b) => b.score - a.score).slice(0, 4).map(c => ({ ...c, why: ruleReason(c) }));
+  return cands.slice().sort((a, b) => b.score - a.score).map(c => ({ ...c, why: ruleReason(c) }));
 }
 // The AI sees each candidate under a short id (T1, T2, …) and may only reorder them; anything else is left out
 // (and counted).
@@ -181,7 +188,7 @@ export function checkAiOrder(cands, out) {
   }
   return { items: items.slice(0, 5), proposed: given.length, kept: Math.min(items.length, 5), headline: String(out?.headline || '') };
 }
-const aiUsable = () => { const v = AI.choice('brief'); return v !== 'off' && v !== AI.CC && (AI.isLocal(v) || !!AI.PROVIDERS[v]); };
+const aiUsable = () => { const v = AI.choice('brief'); return v !== 'off' && v !== AI.CC && AI.options('brief').some(o => o.value === v && o.ready); };
 function factsText(cands, sources) {
   const lines = [`Today: ${todayKey()} (${new Date().toLocaleDateString('en', { weekday: 'long' })})`, ''];
   lines.push('Candidate tasks (id | kind | estimated minutes | task | details):');
@@ -190,120 +197,157 @@ function factsText(cands, sources) {
   return lines.join('\n');
 }
 
-/* ---------- the window ---------- */
-let win = null;
-function close() { win?.ctl?.abort(); win?.el.remove(); win = null; document.removeEventListener('keydown', onKey, true); }
-const onKey = e => { if (e.key === 'Escape' && win) { e.preventDefault(); e.stopPropagation(); close(); } };
-
+/* ---------- Today tab ---------- */
+const view = () => document.getElementById('today-view');
+let request, cache, renderedDay;
 export const autoOpen = () => H.store.get('briefAuto', true);
-// The student already started doing something: a brief popping up now would get in the way.
-let busySince = 0;
-for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { busySince ||= Date.now(); }, { capture: true, once: true });
-const otherWindowOpen = () => !!document.querySelector('.review-modal:not(.brief-modal), .settings-modal:not(.hidden), dialog[open], #modal:not(.hidden)');
-// Once a day, at start of the desktop app: only when there is something to say and nothing else is going on.
-export async function maybeAutoOpen() {
-  if (!window.myobsidianDesktop || !autoOpen() || busySince || H.store.get('briefShownOn') === todayKey() + (H.S.vault || '')) return;
-  const g = await gather().catch(() => null);
-  if (!g?.cands.length || busySince || otherWindowOpen()) return;
-  H.store.set('briefShownOn', todayKey() + (H.S.vault || ''));
-  openBrief(g);
+export function show() {
+  view().hidden = false;
+  document.title = t('ribbon.short.brief') + ' - Graphite';
+  refresh();
+}
+export function hide() {
+  request?.abort();
+  view().hidden = true;
+}
+export function refreshIfVisible() {
+  if (!view().hidden) refresh();
+}
+export function checkDay() {
+  if (renderedDay !== todayKey()) refreshIfVisible();
 }
 
-export async function openBrief(pre) {
-  close();
-  const el = document.body.appendChild(document.createElement('div'));
-  el.className = 'review-modal ai-tool brief-modal';
-  el.innerHTML = `<div class="review-bg"></div><div class="review-box">
-    <div class="review-head"><span class="review-title">${esc(t('brief.title'))}</span><span class="review-progress muted">${esc(new Date().toLocaleDateString(getLang(), { weekday: 'long', month: 'long', day: 'numeric' }))}</span><button class="review-x">×</button></div>
-    <div class="review-card scroll brief-body"><div class="check-busy"><span class="spinner"></span><span>${esc(t('brief.gathering'))}</span></div></div>
-    <div class="review-actions brief-actions"></div></div>`;
-  win = { el, ctl: new AbortController() };
-  el.querySelector('.review-bg').onclick = close;
-  el.querySelector('.review-x').onclick = close;
-  document.addEventListener('keydown', onKey, true);
-  const me = win;
-  const g = pre || await gather().catch(() => ({ cands: [], sources: {} }));
-  if (win !== me) return;
-  let items = rank(g.cands), headline = '', check = null, aiState = aiUsable() && g.cands.length > 1 ? 'busy' : 'off';
-  const draw = () => { if (win === me) render(me, g, items, headline, check, aiState); };
-  draw();
-  remember(todayKey(), { shown: items.map(c => c.id) });
-  if (aiState !== 'busy') return;
+// Opening files and returning to Today should not send the same facts to an AI again.
+// Recompute the local queue every time. Keep any AI ordering in memory only.
+async function refresh(force = false) {
+  request?.abort();
+  const ctl = request = new AbortController();
+  const el = view();
+  renderedDay = todayKey();
+  if (!el.childElementCount) el.textContent = t('brief.gathering');
   try {
-    const out = await AI.request('brief', 'brief', { title: 'Today', content: factsText(g.cands, g.sources) }, { signal: me.ctl.signal });
-    const r = checkAiOrder(g.cands, out);
-    if (r.items.length) { items = r.items; headline = r.headline; remember(todayKey(), { shown: items.map(c => c.id) }); }
-    check = r; aiState = r.items.length ? 'done' : 'empty';
-  } catch (e) {
-    if (e?.name === 'AbortError') return;
-    aiState = 'failed'; check = { error: AI.errorText(e, AI.choice('brief')) };
+    const g = await gather();
+    if (ctl.signal.aborted) return;
+    // More deadlines stay accessible locally without expanding the brief sent for ranking.
+    let due = 0;
+    const candidates = g.cands.filter(c => c.kind !== 'due' || ++due <= 3);
+    const facts = factsText(candidates, g.sources);
+    const key = JSON.stringify([getLang(), H.S.vault, AI.choice('brief'), AI.label(AI.choice('brief'), 'brief'), facts, candidates.map(c => c.id)]);
+    const ai = aiUsable() && candidates.length > 1;
+    const saved = !force && ai && cache?.key === key ? cache.result : null;
+    render(g, saved, !!ai && !saved);
+    if (!ai || saved) return;
+    let result;
+    try {
+      const out = await AI.request('brief', 'brief', { title: 'Today', content: facts }, { signal: ctl.signal });
+      result = checkAiOrder(candidates, out);
+    } catch (error) {
+      result = { error: AI.errorText(error, AI.choice('brief')) };
+    }
+    if (ctl.signal.aborted) return;
+    cache = { key, result };
+    render(g, result, false);
+  } catch (error) {
+    if (!ctl.signal.aborted) {
+      el.textContent = String(error.message || error);
+      const retry = el.appendChild(document.createElement('button'));
+      retry.className = 'mod-button'; retry.textContent = t('today.refresh');
+      retry.onclick = () => refresh(true);
+    }
   }
-  draw();
 }
 
-const ICON = { new: '📥', due: '⏰', review: '🔁', confusion: '❓', next: '➡️' };
-function render(me, g, items, headline, check, aiState) {
-  const body = me.el.querySelector('.brief-body'), actions = me.el.querySelector('.brief-actions');
-  const s = g.sources, m = memory().days[todayKey()] || { done: [], skipped: [] };
-  const sensed = [
-    s.canvas ? t('brief.src.canvas', { files: s.canvas.files, due: s.canvas.due }) : t('brief.src.noCanvas'),
-    s.review ? t('brief.src.review', { n: s.review.due + s.review.fresh, m: s.review.mistakes }) : '',
-    s.brain ? t('brief.src.brain', { n: s.brain.confusions }) : t('brief.src.noBrain'),
+function glyph(kind) {
+  const shape = {due: ICON.calendar, review: ICON.brain, fresh: ICON.cap, confusion: ICON.help,
+    new: TAB_ICON.pdf, next: ICON.checklist, read: TAB_ICON.pdf, note: TAB_ICON.note}[kind];
+  return `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${shape}</svg>`;
+}
+
+function render(g, result, busy) {
+  const el = view(), day = todayKey(), m = memory().days[day] || {};
+  const skipped = new Set(m.skipped), started = new Set([...(m.started || []), ...(m.done || [])]);
+  const all = rank(g.cands);
+  const priorities = result?.items || [];
+  // Missing recommendations and postponed tasks must remain reachable.
+  const items = [...priorities, ...all.filter(c => !priorities.some(p => p.id === c.id))];
+  const active = items.filter(c => !skipped.has(c.id));
+  const later = items.filter(c => skipped.has(c.id));
+  const visible = active.slice(0, 3);
+  remember(day, { shown: visible.map(c => c.id) });
+
+  const btn = (what, text, primary = false) => `<button type="button" data-do="${what}" class="mod-button${primary ? ' mod-cta' : ''}">${esc(text)}</button>`;
+  const row = c => {
+    const idx = items.indexOf(c), was = started.has(c.id), paused = skipped.has(c.id);
+    const action = { due: 'canvas', review: 'review', fresh: 'fresh' }[c.kind] || 'open';
+    const label = c.kind === 'due' ? t(was ? 'today.continueWork' : 'brief.doCanvas')
+      : c.kind === 'review' ? t(was ? 'today.continueReview' : 'today.review', { n: c.count })
+      : c.kind === 'fresh' ? t('today.learn') : t(was ? 'today.resume' : 'brief.doOpen');
+    return `<li class="brief-item${c.urgent ? ' is-urgent' : ''}" data-i="${idx}">
+      ${glyph(c.kind)}
+      <div class="brief-main"><div class="brief-title">${esc(c.title)}</div>
+        ${c.detail ? `<div class="brief-detail" data-md="${idx}"></div>` : ''}</div>
+      <div class="brief-do">${paused ? btn('restore', t('today.restore')) : btn(action, label, visible[0] === c)}</div></li>`;
+  };
+  const other = active.slice(3).concat(later);
+  const recent = H.recentReading().filter(p => !items.some(c => c.path === p)).slice(0, 3);
+  const keptOpen = new Set([...el.querySelectorAll('details[open]')].map(x => x.className));
+  const by = busy ? t('brief.aiBusy', {who: AI.label(AI.choice('brief'), 'brief')})
+    : result?.kept ? t('brief.byAi', {who: AI.label(AI.choice('brief'), 'brief'), kept: result.kept, proposed: result.proposed})
+      : result?.error ? t('brief.aiFailed') + ' ' + result.error : t('today.rules');
+  const s = g.sources;
+  const sources = [
+    s.canvas && t('brief.src.canvas', s.canvas),
+    s.review && t('brief.src.review', {n:s.review.due, m:s.review.mistakes}),
+    s.brain && t('brief.src.brain', {n:s.brain.confusions}),
   ].filter(Boolean);
-  const minutes = items.filter(c => !m.done.includes(c.id) && !m.skipped.includes(c.id)).reduce((a, c) => a + c.minutes, 0);
-  const by = aiState === 'busy' ? `<span class="spinner"></span> ${esc(t('brief.aiBusy', { who: AI.label(AI.choice('brief'), 'brief') }))}`
-    : aiState === 'done' ? esc(t('brief.byAi', { who: AI.label(AI.choice('brief'), 'brief'), kept: check.kept, proposed: check.proposed }))
-      : aiState === 'failed' ? `<span class="mod-warning">${esc(t('brief.aiFailed'))}</span> <span class="muted">${esc(check.error || '')}</span>`
-        : esc(t(aiUsable() && items.length <= 1 ? 'brief.byRulesOne' : 'brief.byRules'));
-  if (!items.length) {
-    body.innerHTML = `<p class="brief-sensed muted">${esc(t('brief.sensed'))} ${esc(sensed.join(' · '))}</p>
-      <div class="review-done"><div class="review-done-icon">✔</div><h2>${esc(t('brief.nothing'))}</h2></div>`;
-  } else {
-    body.innerHTML = `      <p class="brief-sensed muted">${esc(t('brief.sensed'))} ${esc(sensed.join(' · '))}</p>
-      <h2 class="brief-h">${esc(headline || t('brief.headline', { n: items.length, min: minutes }))}</h2>
-      <ol class="brief-list">${items.map((c, i) => {
-        const done = m.done.includes(c.id), skipped = m.skipped.includes(c.id);
-        return `<li class="brief-item${done ? ' is-done' : ''}${skipped ? ' is-skipped' : ''}${c.urgent ? ' is-urgent' : ''}" data-i="${i}">
-          <div class="brief-ico">${ICON[c.kind] || '•'}</div>
-          <div class="brief-main"><div class="brief-title">${esc(c.title)}${c.carried ? ` <span class="brief-tag">${esc(t('brief.carried'))}</span>` : ''}${c.hot ? ` <span class="brief-tag hot">${esc(t('brief.hot'))}</span>` : ''}</div>
-            ${c.detail ? `<div class="brief-detail muted" data-md="${i}"></div>` : ''}
-            <div class="brief-why">${esc(c.why)}</div></div>
-          <div class="brief-do">${done ? `<span class="muted">${esc(t('brief.started'))}</span>` : skipped ? `<span class="muted">${esc(t('brief.skipped'))}</span>`
-            : `${buttons(c)}<button class="mod-button brief-skip" data-skip="${i}" title="${esc(t('brief.skip'))}">${esc(t('brief.skip'))}</button>`}
-            <span class="brief-min muted">${esc(t('brief.min', { n: c.minutes }))}</span></div></li>`;
-      }).join('')}</ol>`;
+  el.innerHTML = `<div class="today-inner">
+    <header class="today-head"><h1 id="today-title">${esc(t('ribbon.short.brief'))}</h1>
+      <time>${esc(new Date().toLocaleDateString(getLang(), {weekday:'long', month:'long', day:'numeric'}))}</time>
+      <button type="button" data-a="again">${esc(t('today.refresh'))}</button></header>
+    ${visible.length ? `<ol class="brief-list">${visible.map(row).join('')}</ol>` : `<p class="brief-empty">${esc(t('today.clear'))}</p>`}
+    ${other.length ? `<details class="today-more"><summary>${esc(t('today.more', {n:other.length}))}</summary>
+      <ol class="brief-list">${other.map(row).join('')}</ol></details>` : ''}
+    ${recent.length ? `<h2>${esc(t('today.read'))}</h2><ul class="today-recent">${recent.map((path, i) => {
+      const pdf = /\.pdf$/i.test(path), page = pdf && H.pdfPage(path);
+      return `<li><button type="button" data-recent="${i}" title="${esc(path)}">${glyph(pdf ? 'read' : 'note')}
+        <span>${esc(H.baseName(path))}</span><small>${esc(page ? t('today.page', { n:page }) : path.split('/').slice(-2,-1).join(''))}</small></button></li>`;
+    }).join('')}</ul>` : ''}
+    <details class="today-why"><summary>${esc(t('today.why'))}</summary>
+      ${result?.headline ? `<p>${esc(result.headline)}</p>` : ''}
+      ${active.map(c => `<div class="today-reason" data-i="${items.indexOf(c)}"><div><b>${esc(c.title)}</b>
+        <p>${esc(c.why)} · ${esc(t('brief.min',{n:c.minutes}))}</p></div>
+        <div>${c.pdf ? btn('summary', t('brief.doSummary')) : ''}${btn('skip', t('brief.skip'))}</div></div>`).join('')}
+      <p>${esc(sources.join(' · '))}</p><p>${esc(by)}</p>
+      <button type="button" data-a="ai">${esc(t('brief.aiSettings'))}</button>
+    </details></div>`;
+  for (const det of el.querySelectorAll('details')) det.open = keptOpen.has(det.className);
+  for (const d of el.querySelectorAll('[data-md]')) {
+    const c = items[+d.dataset.md];
+    if (c.kind === 'confusion' || c.kind === 'next') H.renderInto(d, c.detail, '', 1);
+    else d.textContent = c.detail;
   }
-  // Details come from the student's own notes: Markdown with $maths$, shown rendered and on one line.
-  body.querySelectorAll('[data-md]').forEach(el => {
-    H.renderInto(el, items[+el.dataset.md].detail, '', 1);
-    el.innerHTML = el.innerHTML.replace(/<\/?p>/g, ' ').trim();
-  });
-  body.insertAdjacentHTML('beforeend', `<p class="brief-by muted">${by}</p>`);
-  actions.innerHTML = `<label class="brief-auto"><input type="checkbox" ${autoOpen() ? 'checked' : ''}> ${esc(t('brief.auto'))}</label>
-    <button class="mod-button" data-a="ai">${esc(t('brief.aiSettings'))}</button>
-    <button class="mod-button" data-a="again">${esc(t('brief.again'))}</button>
-    <button class="mod-button mod-cta" data-a="close">${esc(t('review.close'))}</button>`;
-  actions.querySelector('input').onchange = e => H.store.set('briefAuto', e.target.checked);
-  actions.querySelector('[data-a=close]').onclick = close;
-  actions.querySelector('[data-a=again]').onclick = () => openBrief();
-  actions.querySelector('[data-a=ai]').onclick = () => { close(); H.openSettings('ai'); };
-  body.querySelectorAll('[data-do]').forEach(b => b.onclick = () => act(items[+b.closest('[data-i]').dataset.i], b.dataset.do));
-  body.querySelectorAll('[data-skip]').forEach(b => b.onclick = () => { remember(todayKey(), { skipped: [items[+b.dataset.skip].id] }); render(me, g, items, headline, check, aiState); });
-}
-function buttons(c) {
-  const b = (what, label, cta) => `<button class="mod-button${cta ? ' mod-cta' : ''}" data-do="${what}">${esc(label)}</button>`;
-  if (c.kind === 'new') return (c.pdf ? b('summary', t('brief.doSummary'), true) : '') + b('open', t('brief.doOpen'), !c.pdf);
-  if (c.kind === 'due') return b('canvas', t('brief.doCanvas'), true);
-  if (c.kind === 'review') return b('review', t('brief.doReview'), true);
-  return b('open', t('brief.doOpen'), true);
-}
-// Every action is the student's own click, and each one opens what the task is about; nothing is changed here.
-async function act(c, what) {
-  if (!c) return;
-  remember(todayKey(), { done: [c.id] });
-  close();
-  if (what === 'summary') { await H.openFile(c.path); H.summarize(c.path); }
-  else if (what === 'open') await H.openFile(c.path);
-  else if (what === 'canvas') H.runCommand('sjtu-canvas');
-  else if (what === 'review') RV.startDailyReview();
+  el.querySelector('[data-a=again]').onclick = () => refresh(true);
+  el.querySelector('[data-a=ai]').onclick = () => H.openSettings('ai');
+  for (const b of el.querySelectorAll('[data-recent]')) b.onclick = () => H.openFile(recent[+b.dataset.recent]);
+  for (const b of el.querySelectorAll('[data-do]')) b.onclick = async () => {
+    const c = items[+b.closest('[data-i]').dataset.i], what = b.dataset.do;
+    if (what === 'skip' || what === 'restore') {
+      remember(day, what === 'skip' ? { skipped: [c.id] } : { restore: c.id });
+      render(g, result, busy);
+      return;
+    }
+    b.disabled = true;
+    try {
+      let ok = true;
+      if (what === 'canvas') ok = await H.openAssignment(c.target);
+      else if (what === 'review') ok = await RV.startDueReview({ onClose: refreshIfVisible });
+      else if (what === 'fresh') ok = await RV.startNewReview({ onClose: refreshIfVisible });
+      else {
+        ok = await H.openFile(c.path);
+        if (ok && what === 'summary') H.summarize(c.path);
+      }
+      if (ok) remember(day, { started: [c.id] });
+    } catch (error) { H.toast(error.message); }
+    finally { b.disabled = false; }
+  };
 }

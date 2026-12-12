@@ -4,7 +4,7 @@ require('./isolate.cjs'); // never touch the real ~/.graphite or ~/.claude
 //   node test/v1141.cjs [filter]
 // Covers: tab close button, page ranges (exam + summary), PDF position per vault, review "done" page keys,
 // Study settings (migration, save, used by API / local framework / Claude Code jobs), Graphite names and the
-// "Run by" label, Summarize this PDF (two same-named lectures, page links, regenerate choices, scanned pages,
+// chat model switcher, Summarize this PDF (two same-named lectures, page links, regenerate choices, scanned pages,
 // stop, write failure), the feature manual.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
@@ -400,17 +400,17 @@ async function main() {
       assert.match(await p.locator('.settings-nav').innerText(), /学习设置/);
       await p.evaluate(() => import('/settings.js').then(m => m.closeSettings()));
     });
-    await test('names: the study assistant keeps its name; "Run by" follows the chosen executor', async () => {
+    await test('names: Graphie stays visible and the model button follows the chosen executor', async () => {
       const head = p.locator('.cc-head');
       await p.evaluate(() => { const b = document.querySelector('.cc-chat-tab'); b?.click(); });
       await head.waitFor();
-      assert.match(await head.locator('.cc-brand-name').innerText(), /Graphite 学习助手/);
-      assert.match(await head.innerText(), /执行者/);
-      for (const [v, re] of [['dsh', /DeepSeek Harness/], ['codex', /Codex CLI/], ['claude-code', /Claude Code/]]) {
+      assert.match(await head.locator('.cc-title').getAttribute('title'), /Graphite 学习助手/);
+      assert.doesNotMatch(await head.innerText(), /执行者/);
+      for (const [v, re] of [['dsh', /^DS Harness$/], ['codex', /^Codex$/], ['claude-code', /^Claude Code$/]]) {
         await p.evaluate(v => window.myobsidianAI.setChoice('chat', v), v);
         await p.waitForFunction(v => document.querySelector('.cc-model')?.dataset.executor === v, v);
         assert.match(await head.locator('.cc-model').innerText(), re);
-        assert.match(await head.locator('.cc-brand-name').innerText(), /Graphite 学习助手/);
+        assert.equal(await head.locator('.cc-brand-name').innerText(), 'Graphie');
       }
       const cmds = await p.evaluate(() => [...document.querySelectorAll('*')].length && window.myobsidianAI && true);
       void cmds;

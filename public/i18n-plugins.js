@@ -3,6 +3,10 @@
 // text up here for the chosen language. Columns: English, fr, es, ja, ko, zh-CN, zh-TW.
 const ROWS = [
   // Graphie chat
+  ['Switch model', 'Changer de modèle', 'Cambiar de modelo', 'モデルを切り替え', '모델 전환', '切换模型', '切換模型'],
+  ['Switch model · {model}', 'Changer de modèle · {model}', 'Cambiar de modelo · {model}', 'モデルを切り替え · {model}', '모델 전환 · {model}', '切换模型 · {model}', '切換模型 · {model}'],
+  ['Search models', 'Rechercher un modèle', 'Buscar modelos', 'モデルを検索', '모델 검색', '搜索模型', '搜尋模型'],
+  ['No matching models', 'Aucun modèle trouvé', 'No se encontraron modelos', '該当するモデルがありません', '일치하는 모델 없음', '没有匹配的模型', '沒有符合的模型'],
   ['Chat with Graphie', 'Discuter avec Graphie', 'Chatear con Graphie', 'Graphie とチャット', 'Graphie와 채팅', '与 Graphie 聊天', '與 Graphie 聊天'],
   ['Open the Graphie chat', 'Ouvrir la discussion Graphie', 'Abrir el chat de Graphie', 'Graphie チャットを開く', 'Graphie 채팅 열기', '打开 Graphie 聊天', '開啟 Graphie 聊天'],
   ['Start a new Graphie chat', 'Nouvelle discussion avec Graphie', 'Nuevo chat con Graphie', 'Graphie と新しいチャット', 'Graphie 새 채팅', '新建 Graphie 聊天', '新增 Graphie 聊天'],
@@ -31,7 +35,7 @@ const ROWS = [
   ['Copied.', 'Copié.', 'Copiado.', 'コピーしました。', '복사했습니다.', '已复制。', '已複製。'],
   ['Add to note', 'Ajouter à la note', 'Añadir a la nota', 'ノートに追加', '노트에 추가', '加入笔记', '加入筆記'],
   ['Ask Graphie while you study', 'Interrogez Graphie pendant vos révisions', 'Pregunta a Graphie mientras estudias', '勉強しながら Graphie に質問', '공부하면서 Graphie에게 질문하세요', '学习时随时问 Graphie', '學習時隨時問 Graphie'],
-  ['Graphie sees the note you have open and anything you select. Try “explain this”, “quiz me on this note” or “add an example to this note”.', 'Graphie voit la note ouverte et ce que vous sélectionnez. Essayez « explique ceci », « interroge-moi sur cette note » ou « ajoute un exemple à cette note ».', 'Graphie ve la nota abierta y lo que selecciones. Prueba «explica esto», «hazme preguntas sobre esta nota» o «añade un ejemplo a esta nota».', 'Graphie は開いているノートと選択した部分を読みます。「これを説明して」「このノートで問題を出して」「例を追加して」などと聞いてみてください。', 'Graphie는 열린 노트와 선택한 내용을 봅니다. “이거 설명해 줘”, “이 노트로 퀴즈 내 줘”, “이 노트에 예시 추가해 줘”처럼 물어보세요.', 'Graphie 能看到你打开的笔记和选中的内容。试试“解释一下这个”“用这篇笔记考考我”或“给这篇笔记加个例子”。', 'Graphie 能看到你開啟的筆記和選取的內容。試試「解釋一下這個」「用這篇筆記考考我」或「給這篇筆記加個例子」。'],
+  ['Graphie sees the note you have open and anything you select. Try “explain this”, “quiz me on this note” or “add an example to this note”.', 'Graphie voit la note ouverte et ce que vous sélectionnez. Essayez « explique ceci », « interroge-moi sur cette note » ou « ajoute un exemple à cette note ».', 'Graphie ve la nota abierta y lo que selecciones. Prueba «explica esto», «hazme preguntas sobre esta nota» o «añade un ejemplo a esta nota».', 'Graphie は開いているノートと選択した部分を読みます。「これを説明して」「このノートで問題を出して」「例を追加して」などと聞いてみてください。', 'Graphie는 열린 노트와 선택한 내용을 봅니다. “이거 설명해 줘”, “이 노트로 퀴즈 내 줘”, “이 노트에 예시 추가해 줘”처럼 물어보세요.', '提问时会附上当前笔记或选中的段落。可以在输入框上方取消引用。', 'Graphie 能看到你開啟的筆記和選取的內容。試試「解釋一下這個」「用這篇筆記考考我」或「給這篇筆記加個例子」。'],
   ['Claude Code isn’t listening yet', 'Claude Code n’écoute pas encore', 'Claude Code aún no está escuchando', 'Claude Code はまだ接続していません', 'Claude Code가 아직 연결되지 않았습니다', 'Claude Code 尚未连接', 'Claude Code 尚未連線'],
   ['In your Claude Code window, say ', 'Dans votre fenêtre Claude Code, dites ', 'En tu ventana de Claude Code, di ', 'Claude Code のウィンドウで次のように入力：', 'Claude Code 창에서 이렇게 입력하세요: ', '在 Claude Code 窗口中输入 ', '在 Claude Code 視窗中輸入 '],
   ['Copied. Paste it into Claude Code.', 'Copié. Collez-le dans Claude Code.', 'Copiado. Pégalo en Claude Code.', 'コピーしました。Claude Code に貼り付けてください。', '복사했습니다. Claude Code에 붙여 넣으세요.', '已复制，粘贴到 Claude Code 中。', '已複製，貼到 Claude Code 中。'],

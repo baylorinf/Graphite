@@ -1863,7 +1863,7 @@ const COMMANDS = [
   { id: 'palette', name: 'Open command palette', kbd: 'Ctrl+P', run: () => palette() },
   { id: 'daily', name: "Open today's daily note", kbd: 'Alt+D', run: openDaily },
   { id: 'random', name: 'Open random note', run: openRandom },
-  { id: 'graph', name: 'Toggle graph view', kbd: 'Ctrl+G', run: () => (S.view === 'graph' ? showNoteView() : showGraph()) },
+  { id: 'graph', name: 'Toggle graph view', kbd: 'Ctrl+G', run: () => (activeTab()?.kind === 'graph' ? showNoteView() : showGraph()) },
   { id: 'local-graph', name: 'Open local graph of current note', run: () => { $('#g-local').checked = true; showGraph(); } },
   { id: 'search', name: 'Search in all files', kbd: 'Ctrl+Shift+F', run: () => searchFor($('#search-input').value) },
   { id: 'toggle-mode', name: 'Toggle reading / editing view', kbd: 'Ctrl+E', run: () => setMode(S.mode === 'preview' ? S.lastEditMode : 'preview') },
@@ -1896,11 +1896,20 @@ const COMMANDS = [
   { id: 'help', name: 'Open help', kbd: 'F1', run: () => (S.view === 'help' && S.helpPage === 'guide' ? showNoteView() : showHelp('guide')) },
   { id: 'markdown-cheatsheet', name: 'Open Markdown cheatsheet', run: () => (S.view === 'help' && S.helpPage === 'markdown' ? showNoteView() : showHelp('markdown')) },
   { id: 'snip-region', name: 'Snip a region of the screen', kbd: 'Alt+S', run: () => SNIP.startSnip() },
-  { id: 'review', name: 'Open review', kbd: 'Alt+R', run: () => showReview() }, // always opens Review (going back is the tab or Back)
+  { id: 'review', name: 'Open review', kbd: 'Alt+R', run: () => {
+    const existing = TABS.list.find(x => x.kind === 'review');
+    if (existing && existing !== activeTab()) return activateTab(existing.id);
+    if (!booting && !existing && activeTab()?.kind !== 'empty') {
+      const tab = newTabObj({ kind:'review' });
+      TABS.list.push(tab);
+      return activateTab(tab.id);
+    }
+    showReview();
+  } },
   { id: 'start-review', name: 'Start today’s review', run: () => RV.startDailyReview() },
   { id: 'check-note', name: 'Check this note for mistakes', kbd: 'Ctrl+Shift+E', available: () => !!S.current, run: async () => { if (S.dirty) await saveNow(); CK.checkNote(S.current); } },
   { id: 'tidy-format', name: 'Tidy this note\'s format to match its folder', kbd: 'Ctrl+Shift+Y', available: () => !!S.current, run: () => SA.tidyFormat(S.current) },
-  { id: 'daily-brief', name: "Today's study brief", run: () => BRIEF.openBrief() },
+  { id: 'daily-brief', name: "Today's study brief", run: () => openCustomTab('today', 'today', { here: true }) },
   { id: 'revision-plan', name: 'Make an exam revision plan', run: () => SA.planDialog() },
   { id: 'find-course-files', name: 'Find new course files on this computer', run: () => FJ.runFileJob('import', 'import') },
   { id: 'find-course-files-manual', name: 'Find new course files (Graphite scan only, no AI)', run: () => FJ.runFileJob('import', 'import', { manual: true }) },
@@ -1976,6 +1985,8 @@ function changeLanguage(code) {
   window.myobsidianDesktop?.setLanguage(code);
   refreshSettings();
   canvasWorkspace.relabel();
+  BRIEF.refreshIfVisible();
+  if (S.view === 'review' && RV.isReady()) RV.renderReviewPage($('#review-view'));
   codeWorkbench.relabel(); relabelMode();
   renderTabs();
   if (activeTab()?.kind === 'empty') renderStartPage();
@@ -2118,6 +2129,8 @@ function navigate(dir) {
 function updateTopbar() {
   const editing = S.view === 'note' && !!S.current && !$('#main').classList.contains('tab-custom');
   const readingPdf = S.view === 'file' && /\.pdf$/i.test(S.filePath || '');
+  $('#main').classList.toggle('with-note', editing);
+  if (!editing) closeNoteTools();
   const shown = reference.refresh(editing);
   $('#reference-button').classList.toggle('hidden', shown || !(editing || readingPdf));
   $('#nav-back').disabled = S.hIdx <= 0;
@@ -2138,27 +2151,122 @@ function updateTopbar() {
 $('#nav-back').addEventListener('click', () => navigate(-1));
 $('#nav-fwd').addEventListener('click', () => navigate(1));
 
+// Keep commands and plugin callbacks in one place. The compact toolbar only
+// delegates to the original buttons, including any keyboard shortcuts.
+function closeNoteTools() {
+  $('#note-actions').hidden = true;
+  $('#note-tools').setAttribute('aria-expanded', 'false');
+}
+$('#note-tools').addEventListener('click', e => {
+  const menu = $('#note-actions'), anchor = e.currentTarget;
+  if (!menu.hidden) return closeNoteTools();
+  menu.replaceChildren();
+  for (const source of $$('#reference-button:not(.hidden), #fix-btn, #tidy-btn, #check-btn, #topbar .cc-connect-note')) {
+    if (source.id === 'reference-button' && source.offsetWidth) continue;
+    const item = menu.appendChild(document.createElement('button'));
+    item.type = 'button';
+    const svg = source.querySelector('svg');
+    if (svg) item.append(svg.cloneNode(true));
+    item.append(t(source.dataset.i18nTitle || 'today.connect'));
+    if (source.dataset.kbd) item.append(Object.assign(document.createElement('kbd'), {textContent: source.dataset.kbd}));
+    item.onclick = () => { closeNoteTools(); source.click(); };
+  }
+  anchor.setAttribute('aria-expanded','true');
+  menu.hidden = false;
+  menu.style.top = (anchor.offsetTop + anchor.offsetHeight + 3) + 'px';
+  menu.firstElementChild?.focus();
+});
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('#note-tools, #note-actions')) closeNoteTools();
+});
+$('#note-actions').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.stopPropagation(); closeNoteTools(); $('#note-tools').focus(); }
+});
+$('#note-actions').addEventListener('focusout', e => {
+  if (!e.relatedTarget?.closest('#note-tools, #note-actions')) closeNoteTools();
+});
+
 /* =====================================================================
    Layout: modes, sidebars, theme
    ===================================================================== */
-function setMode(mode) {
-  S.mode = mode; store.set('mode', mode);
-  if (mode !== 'preview') { S.lastEditMode = mode; store.set('lastEditMode', mode); }
+const narrowWindow = matchMedia('(max-width: 760px)');
+function setMode(mode, userAction = true) {
+  const narrow = narrowWindow.matches;
+  if (narrow && mode === 'split') mode = userAction ? 'source' : 'preview';
+  S.mode = mode;
+  if (userAction) store.set(narrow ? 'mobileMode' : 'mode', mode);
+  if (mode !== 'preview') {
+    S.lastEditMode = mode;
+    if (!narrow && userAction) store.set('lastEditMode', mode);
+  }
   $('#panes').className = 'mode-' + mode;
   $$('#mode-switch button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
-  if (S.view === 'graph') showNoteView();
+  if (userAction && S.view === 'graph') showNoteView();
   renderPreview();
   requestAnimationFrame(autosize);
+}
+function restoreMode() {
+  S.lastEditMode = narrowWindow.matches ? 'source' : store.get('lastEditMode', 'split');
+  setMode(narrowWindow.matches ? store.get('mobileMode', 'preview') : store.get('mode', 'split'), false);
+}
+narrowWindow.addEventListener('change', restoreMode);
+
+// Split view: the editor's share of the width (20–80 %), dragged on the divider and saved.
+const SPLIT_MIN = 20, SPLIT_MAX = 80;
+function setSplit(pct, save = false) {
+  const v = Math.round(Math.max(SPLIT_MIN, Math.min(SPLIT_MAX, Number(pct) || 50)) * 10) / 10;
+  $('#panes').style.setProperty('--split', v + '%');
+  const r = $('#split-resizer');
+  r.setAttribute('aria-valuenow', String(Math.round(v))); r.setAttribute('aria-valuemin', String(SPLIT_MIN)); r.setAttribute('aria-valuemax', String(SPLIT_MAX));
+  if (save) store.set('split', v);
+  return v;
+}
+setSplit(store.get('split', 50));
+{
+  const r = $('#split-resizer');
+  r.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    r.setPointerCapture(e.pointerId);
+    r.classList.add('active'); document.body.classList.add('resizing');
+    const box = $('#panes').getBoundingClientRect();
+    let v = store.get('split', 50);
+    const move = ev => { v = setSplit((ev.clientX - box.left) / box.width * 100); };
+    const up = () => {
+      r.classList.remove('active'); document.body.classList.remove('resizing');
+      r.removeEventListener('pointermove', move); r.removeEventListener('pointerup', up); r.removeEventListener('lostpointercapture', up);
+      setSplit(v, true); autosize();
+    };
+    r.addEventListener('pointermove', move); r.addEventListener('pointerup', up); r.addEventListener('lostpointercapture', up);
+  });
+  r.addEventListener('dblclick', () => { setSplit(50, true); autosize(); });
+  r.addEventListener('keydown', e => {
+    const step = e.shiftKey ? 10 : 2;
+    const cur = store.get('split', 50);
+    if (e.key === 'ArrowLeft') setSplit(cur - step, true);
+    else if (e.key === 'ArrowRight') setSplit(cur + step, true);
+    else if (e.key === 'Home' || e.key === 'Enter') setSplit(50, true);
+    else return;
+    e.preventDefault(); autosize();
+  });
 }
 $('#mode-switch').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); });
 
 function toggleSide(side) {
   const app = $('#app'), cls = side + '-collapsed';
   app.classList.toggle(cls);
-  store.set(cls, app.classList.contains(cls));
+  if (!matchMedia('(max-width: 760px)').matches) store.set(cls, app.classList.contains(cls));
   fitSides();
   if (S.view === 'graph') requestAnimationFrame(drawGraph);
 }
+
+// The chat must also be closable on views without document tools.
+$('#ribbon').addEventListener('click', e => {
+  if (!e.target.closest('[data-short="graphie"]') || matchMedia('(max-width:760px)').matches) return;
+  if ($('#app:not(.right-collapsed) #right .cc-chat:not([hidden])')) {
+    e.stopPropagation(); toggleSide('right');
+  }
+}, true);
 
 function applyTheme(t = store.get('theme', matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')) {
   document.documentElement.dataset.theme = t; store.set('theme', t);
@@ -2188,7 +2296,7 @@ function sideWidth(side) {
 }
 function setSideWidth(side, want) {
   const other = side === 'left' ? 'right' : 'left';
-  const room = innerWidth - 44 - 8 - MAIN_MIN - sideWidth(other);
+  const room = innerWidth - 62 - 16 - MAIN_MIN - sideWidth(other);
   const v = Math.round(Math.max(SIDE_MIN, Math.min(SIDE_MAX, want, room)));
   $('#app').style.setProperty(`--${side}-w`, v + 'px');
   return v;
@@ -2977,7 +3085,21 @@ const host = {
   checkUpdates, installUpdate,
   store, onReviewChange, applyRibbonExtras, applyLabs, labsOn,
   canvasStatus: () => canvasWorkspace.status(),
-  openFile: async path => { await sync(); await openInTab(path, { where: 'new', keep: true }); },
+  async openAssignment(target) {
+    await openCustomTab(canvasWorkspace.id, 'courses');
+    if (activeTab()?.provider !== canvasWorkspace.id) return false;
+    return canvasWorkspace.openAssignment(target);
+  },
+  openFile: async path => {
+    await sync();
+    if (!S.files.has(path)) { toast(fileName(path) + ' ' + t('embed.notFound')); return false; }
+    await openInTab(path, { where: 'new', keep: true });
+    return true;
+  },
+  recentReading: () => recentOpened.list().filter(p => switcherListed(p) && /\.(md|pdf)$/i.test(p)),
+  pdfPage: p => pdfPos(p)?.page,
+  hasStudyPages: () => !!$('#ribbon [data-short="study"]'),
+  openStudyPages: () => $('#ribbon [data-short="study"]')?.click(),
   summarize: path => SUM.summaryDialog(path),
   checkNote: p => CK.checkNote(p),
   // The quiz asks Claude for extra questions when AI is set up and the Review setting allows it.
@@ -3009,6 +3131,7 @@ const host = {
    - Plugins can add their own tabs (the 🎓 study pages do) through window.moTabs.
    ===================================================================== */
 const TABS = { list: [], active: null, closed: [], seq: 0, providers: new Map(), restoring: false };
+TABS.providers.set('today', { title: () => t('ribbon.short.brief'), show: BRIEF.show, hide: BRIEF.hide });
 const canvasWorkspace = createCanvasView($('#canvas-view'), {
   api,
   openDelivery:opts=>localTools.open('delivery',opts),
@@ -3096,7 +3219,7 @@ window.addEventListener('keydown', e => {
 const tabById = id => TABS.list.find(x => x.id === id) || null;
 const activeTab = () => tabById(TABS.active);
 const newTabObj = (o = {}) => ({ id: 't' + (++TABS.seq), kind: 'empty', path: null, preview: false, history: [], hIdx: -1, ...o });
-const tabSvg = k => `<svg class="i" viewBox="0 0 24 24">${TAB_ICON[k] || TAB_ICON.file}</svg>`;
+const tabSvg = k => `<svg class="i" viewBox="0 0 24 24">${k === 'today' ? ICON.checklist : k === 'courses' ? ICON.landmark : TAB_ICON[k] || TAB_ICON.file}</svg>`;
 function tabIconKind(tab) {
   if (tab.kind !== 'path') return tab.kind;
   if (isMd(tab.path)) return 'note';
@@ -3116,12 +3239,22 @@ function renderTabs() {
   const bar = $('#tabbar');
   if (!bar) return;
   const box = bar.querySelector('.tabs');
+  $('#tab-picker').textContent = TABS.list.length;
+  $('#tab-picker').hidden = TABS.list.length < 2;
+  const current = activeTab();
+  const place = current?.kind === 'custom' ? current.provider : current?.kind || '';
+  $('#app').dataset.place = place;
+  for (const [id, name] of [['brief-btn','today'], ['review-btn','review'], ['canvas-btn','sjtu-canvas']]) {
+    const b = document.getElementById(id);
+    if (place === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  }
   box.innerHTML = TABS.list.map(tab => {
     const pr = tab.kind === 'custom' ? TABS.providers.get(tab.provider) : null;
-    const icon = pr?.icon ? `<span class="tab-emoji">${esc(pr.icon)}</span>` : tabSvg(tabIconKind(tab));
+    const icon = tab.provider === 'today' ? tabSvg('today') : tab.provider === 'sjtu-canvas' ? tabSvg('courses')
+      : pr?.icon ? `<span class="tab-emoji">${esc(pr.icon)}</span>` : tabSvg(tabIconKind(tab));
     const title = tabTitle(tab), badge = tab.badge?.text || '';
     const tip = tab.kind === 'path' ? tab.path : tab.badge?.title || title;
-    return `<div class="tab${tab.id === TABS.active ? ' active' : ''}${tab.preview ? ' preview' : ''}${tab.kind === 'path' && isMd(tab.path || '') ? '' : ' k-' + tabIconKind(tab)}" data-tab="${tab.id}" draggable="true" role="tab" title="${esc(tip + (tab.preview ? '\n' + t('tabs.previewHint') : ''))}">
+    return `<div class="tab${tab.id === TABS.active ? ' active' : ''}${tab.preview ? ' preview' : ''}${tab.kind === 'path' && isMd(tab.path || '') ? '' : ' k-' + tabIconKind(tab)}" data-tab="${tab.id}" draggable="true" role="tab" aria-selected="${tab.id === TABS.active}" title="${esc(tip + (tab.preview ? '\n' + t('tabs.previewHint') : ''))}">
       ${icon}<span class="tab-title">${esc(title)}</span>${badge ? `<span class="tab-badge">${esc(badge)}</span>` : ''}
       <button type="button" class="tab-x" data-close="${tab.id}" draggable="false" title="${esc(t('tabs.close'))} (Ctrl+W)" aria-label="${esc(t('tabs.close') + ': ' + title)}">×</button>
       ${tab.badge?.progress ? `<span class="tab-read" style="width:calc((100% - 20px) * ${Math.max(0, Math.min(1, tab.badge.progress))})"></span>` : ''}
@@ -3187,7 +3320,10 @@ async function activateTab(id) {
   const tab = tabById(id);
   if (!tab) return;
   const cur = activeTab();
-  if (cur === tab && !TABS.restoring) { renderTabs(); return; }
+  if (cur === tab && !TABS.restoring) {
+    if (tab.provider === 'today') BRIEF.refreshIfVisible();
+    renderTabs(); return;
+  }
   if (S.dirty) await saveNow();
   if (cur && cur !== tab) {
     saveTabView(cur);
@@ -3350,7 +3486,7 @@ function renderStartPage() {
   const iconFor = p => tabSvg(tabIconKind({ kind: 'path', path: p }));
   box.innerHTML = `
     <div class="sp">
-      <h2>${esc(t('tabs.startTitle'))}</h2>
+      <h2>${esc(t('tabs.newTab'))}</h2>
       <input id="start-search" type="search" autocomplete="off" spellcheck="false" placeholder="${esc(t('tabs.searchPh'))}">
       <div id="start-results" class="sp-grid"></div>
       ${launchers.length ? `<h3>${esc(t('tabs.study'))}</h3><div class="sp-grid">${launchers.map(l => item(`data-launch="${esc(l.provider)}" data-key="${esc(l.key)}" title="${esc(l.subtitle || '')}"`, `<span class="tab-emoji">${esc(l.icon || '🎓')}</span>`, l.title, l.badge || '')).join('')}</div>` : ''}
@@ -3364,7 +3500,6 @@ function renderStartPage() {
         ${item('data-cmd="sjtu-canvas"', icon('calendar'), t('cmd.sjtu-canvas'), '')}
         ${item('data-cmd="help"', tabSvg('help'), t('empty.help'), 'F1')}
       </div>
-      <p class="sp-tip">${esc(t('tabs.tip'))}</p>
     </div>`;
   const input = $('#start-search'), res = $('#start-results');
   const run = () => {
@@ -3434,6 +3569,19 @@ window.moTabs = {
 /* ---------- tab bar: mouse ---------- */
 {
   const bar = $('#tabbar'), box = bar.querySelector('.tabs');
+  new ResizeObserver(() => {
+    box.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }).observe(box);
+  $('#tab-picker').onclick = () => Modal.open({
+    placeholder: t('today.tabs'),
+    items: q => TABS.list.filter(tab => fuzzy(q, tabTitle(tab)) || (tab.path && fuzzy(q, tab.path)))
+      .map(tab => ({label:tabTitle(tab), detail:tab.path ? dirName(tab.path) : '', run:() => activateTab(tab.id)})),
+  });
+  box.addEventListener('wheel', e => {
+    if (e.ctrlKey || e.deltaX || !e.deltaY || box.scrollWidth <= box.clientWidth) return;
+    e.preventDefault();
+    box.scrollLeft += e.deltaY;
+  }, { passive:false });
   bar.addEventListener('click', e => {
     const x = e.target.closest('[data-close]');
     if (x) { e.stopPropagation(); closeTab(x.dataset.close); return; }
@@ -3585,8 +3733,14 @@ async function restoreTabs() {
     const p = last && S.files.has(last) ? last : welcome;
     TABS.list.push(newTabObj(p ? { kind: 'path', path: p, history: [p], hIdx: 0 } : {}));
   }
+  // Restore the previous document in front. A background Today tab never starts an AI job.
+  const front = act || TABS.list[0];
+  if (BRIEF.autoOpen() && !TABS.list.some(x => x.provider === 'today')) {
+    if (!act && front.kind === 'empty') Object.assign(front, {kind:'custom', provider:'today', key:'today'});
+    else TABS.list.push(newTabObj({kind:'custom', provider:'today', key:'today'}));
+  }
   TABS.restoring = true;
-  try { await activateTab((act || TABS.list[0]).id); } finally { TABS.restoring = false; }
+  try { await activateTab(front.id); } finally { TABS.restoring = false; }
   renderTabs();
 }
 
@@ -3612,9 +3766,9 @@ async function boot() {
   applyLabs();
   applyTheme();
   const app = $('#app');
-  for (const side of ['left', 'right']) if (store.get(side + '-collapsed', false)) app.classList.add(side + '-collapsed');
+  for (const side of ['left', 'right']) if (store.get(side + '-collapsed', side === 'right')) app.classList.add(side + '-collapsed');
   fitSides();
-  setMode(S.mode);
+  restoreMode();
   try { await loadAll(); } catch (e) { toast(t('toast.loadFailed', { msg: e.message })); return; }
   loadDrafts();
   renderTree(); refreshSidePanels();
@@ -3655,8 +3809,8 @@ async function boot() {
     if (orphans.length) closeTabs(orphans);
   }, 4000);
   if (S.current) { renderPreview(); PM.emitFileOpen(S.current); }
-  // Today's study brief, once a day, after Canvas and the review data have had a moment to load.
-  setTimeout(() => BRIEF.maybeAutoOpen().catch(console.error), 3500);
+  if (activeTab()?.kind === 'review') RV.renderReviewPage($('#review-view'));
+  setInterval(BRIEF.checkDay, 60_000);
 }
 
 /* =====================================================================

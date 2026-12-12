@@ -36,6 +36,8 @@ const chrome = process.env.GRAPHITE_CHROME || 'C:/Program Files/Google/Chrome/Ap
     p.setDefaultTimeout(10000);
     await p.goto(origin, { waitUntil: 'domcontentloaded' });
     await p.locator('#tree [data-path="Welcome.md"]').waitFor();
+    if (await p.locator('#app.right-collapsed').count()) await p.locator('#topbar [data-cmd="toggle-right"]').click();
+    await p.locator('#right [data-rtab="links"]').click();
     const related = async file => {
       await p.evaluate(f => window.app.workspace.openLinkText(f.replace(/\.md$/, ''), ''), file);
       await p.waitForFunction(f => document.querySelector('#topbar')?.textContent.includes(f.split('/').pop().replace('.md', '')), file);
