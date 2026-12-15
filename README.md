@@ -16,7 +16,13 @@ Plain Markdown notes, a graph that behaves like memory, spaced repetition, and A
 
 ![Graphite in dark mode](docs/screenshot-dark.png)
 
-▶ **[Watch the 80-second demo](docs/video/graphite-demo.mp4)**: notes, memory graph, Canvas, snip, Graphie and the code workbench.
+**Try a card.** Put this line in a new Markdown note, then press `Alt+R` to open Review:
+
+```text
+What does a zero determinant tell you? :: The square matrix is not invertible.
+```
+
+To keep the source with a card, open a lecture PDF and clip a formula with the scissors. During review you can jump back to that page.
 
 Your notes stay plain `.md` files in a folder on your computer (the **vault**), so nothing is locked in, and existing Obsidian vaults open as they are. Graphite was previously called MyObsidian.
 
@@ -25,7 +31,7 @@ Your notes stay plain `.md` files in a folder on your computer (the **vault**), 
 1. Download `Graphite-Setup-<version>.exe` from the [latest release](https://github.com/baylorinf/Graphite/releases/latest) and run it.
 2. On first launch, open a folder of notes or create a new vault with starter notes.
 
-The installer isn't code-signed, so Windows SmartScreen may say "Windows protected your PC". Click **More info → Run anyway**.
+Windows builds are unsigned. If Windows shows a warning, check the source and version before deciding whether to install.
 
 Graphite updates itself: when a newer release is published here, an **Update** button appears in the left rail. Clicking it downloads the new version (the button fills up as it goes), installs it silently and reopens the app.
 
@@ -197,3 +203,11 @@ Other scripts: `npm run icon` renders `build/icon.png` from `build/icon.svg`; `n
 
 - **Data:** notes are plain files. Review progress is in the vault at `.obsidian/myobsidian/review.json`, so it syncs with your notes. App settings and API keys stay in the app's own settings folder.
 - **Adding a language:** add an entry to `LANGS` and a dictionary to `D` in [public/i18n.js](public/i18n.js); missing keys fall back to English. The guides are in `public/help/<language>.md`.
+
+## Contributing
+
+Found a bug? [Open an issue](https://github.com/baylorinf/Graphite/issues/new) with the Graphite version, your operating system and the steps to reproduce it. For examples and two offline test suites, see [Contributing](CONTRIBUTING.md).
+
+## License
+
+Graphite's own code is available under the [ISC License](LICENSE). The bundled [CodeMirror editor](public/vendor/codemirror-5.65.20/LICENSE), [VS Code indentation rules](public/vendor/vscode-indentation-LICENSE.txt) and [Lucide and Feather icons](public/vendor/lucide-LICENSE.txt) retain their respective licenses.
