@@ -35,7 +35,7 @@ function pdf(n, label = 'Page') {
     await p.goto('http://127.0.0.1:' + port);
     const open = async name => p.locator(`#tree [data-path="${name}"]`).click();
     await open('A.pdf');
-    await p.locator('.page[data-page-number="2"]').waitFor({ timeout: 15000 });
+    await p.locator('#file-view .page[data-page-number="2"]').waitFor({ timeout: 15000 });
     await p.evaluate(() => { const s = document.querySelector('#file-view .pdf-scroll'); s.dataset.mark = 'A'; s.scrollTop = 2500; });
     await p.waitForTimeout(300);
 
@@ -50,7 +50,7 @@ function pdf(n, label = 'Page') {
 
     // To another PDF and back; both stay loaded.
     await open('B.pdf');
-    await p.locator('.page[data-page-number="2"]').waitFor({ timeout: 15000 });
+    await p.locator('#file-view .page[data-page-number="2"]').waitFor({ timeout: 15000 });
     await p.evaluate(() => { document.querySelector('#file-view .pdf-scroll').dataset.mark = 'B'; });
     await open('A.pdf');
     assert.equal(await p.evaluate(() => document.querySelector('#file-view .pdf-scroll')?.dataset.mark), 'A');
@@ -63,7 +63,7 @@ function pdf(n, label = 'Page') {
     await fs.writeFile(path.join(vault, 'A.pdf'), pdf(3, 'Changed'));
     await p.waitForTimeout(1200); // the server's file watcher tells the page
     await open('A.pdf');
-    await p.locator('.page[data-page-number="1"]').waitFor({ timeout: 15000 });
+    await p.locator('#file-view .page[data-page-number="1"]').waitFor({ timeout: 15000 });
     const pages = await p.evaluate(() => ({ mark: document.querySelector('#file-view .pdf-scroll')?.dataset.mark, n: document.querySelectorAll('#file-view .page').length }));
     assert.notEqual(pages.mark, 'A', 'a changed PDF was shown from memory');
     assert.equal(pages.n, 3);

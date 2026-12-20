@@ -23,6 +23,8 @@
 
 .cc-list { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 12px 8px; display: flex; flex-direction: column; gap: 12px; }
 .cc-msg { display: flex; flex-direction: column; max-width: 100%; animation: cc-in .16s ease-out; }
+/* A long history: messages out of view are not laid out again on every key typed below them. */
+.cc-msg { content-visibility: auto; contain-intrinsic-block-size: auto 120px; }
 @keyframes cc-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .cc-user { align-items: flex-end; }
 .cc-user .cc-bubble {
@@ -82,7 +84,7 @@
   border: 1px solid var(--border); background: var(--bg); transition: border-color .15s, box-shadow .15s;
 }
 .cc-box:focus-within { border-color: #7b5cff; box-shadow: 0 0 0 3px rgba(123,92,255,.15); }
-.cc-input { flex: 1; resize: none; border: 0; outline: none; background: transparent; font-size: 13.5px; line-height: 1.45; max-height: 180px; padding: 4px 0; }
+.cc-input { field-sizing: content; flex: 1; resize: none; border: 0; outline: none; background: transparent; font-size: 13.5px; line-height: 1.45; max-height: 180px; padding: 4px 0; }
 .cc-send { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #7b5cff, #4f86ff); }
 .cc-send:hover { filter: brightness(1.08); }
 .cc-send svg { width: 16px; height: 16px; }

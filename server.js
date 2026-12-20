@@ -1182,6 +1182,18 @@ async function serveFile(res, abs, req, contentType) {
     streamFile(res, fs.createReadStream(abs));
   } catch { send(res, 404, 'Not found', 'text/plain'); }
 }
+// PDF.js's viewer with Graphite's fixes (see pdfjs-patches.js), made once and kept in memory.
+let pdfViewerCode = null;
+async function servePdfViewer(res, abs) {
+  if (!pdfViewerCode) {
+    const { patchPdfViewer } = require('./pdfjs-patches');
+    const r = patchPdfViewer(await fsp.readFile(abs, 'utf8'));
+    if (r.skipped.length) console.warn('PDF.js viewer: patches not applied (different PDF.js version?):', r.skipped.join(', '));
+    pdfViewerCode = Buffer.from(r.code);
+  }
+  res.writeHead(200, { 'Content-Type': MIME['.mjs'], 'Content-Length': pdfViewerCode.length, 'Cache-Control': 'no-cache' });
+  res.end(pdfViewerCode);
+}
 // A file that disappears or can't be read mid-way ends that one response; it must not crash the server.
 function streamFile(res, stream) {
   stream.on('error', () => { if (!res.headersSent) send(res, 404, 'Not found', 'text/plain'); else res.destroy(); });
@@ -1277,6 +1289,7 @@ const server = http.createServer(async (req, res) => {
       const abs = path.resolve(base, '.' + decoded.slice('/lib/pdfjs'.length));
       const top = path.relative(base, abs).split(path.sep)[0];
       if (!['build', 'web', 'cmaps', 'standard_fonts', 'wasm', 'iccs'].includes(top) || abs.endsWith('.map')) throw new HttpError(404, 'Not found');
+      if (abs === path.join(base, 'web', 'pdf_viewer.mjs')) return servePdfViewer(res, abs);
       return serveFile(res, abs);
     }
     const icon = u.pathname.match(/^\/lib\/lucide\/([a-z0-9-]+)\.svg$/);

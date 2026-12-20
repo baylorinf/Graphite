@@ -207,7 +207,7 @@ async function main() {
       // Back to the page.
       await p.evaluate(async id => { const RV = await import('/review.js'); RV.startSession(RV.itemCards().filter(c => c.id === id)); }, id);
       await p.locator('.review-goto').click();
-      await p.waitForFunction(() => document.querySelector('.pdf-page')?.value === '2', null, { timeout: 15000 });
+      await p.waitForFunction(() => document.querySelector('#file-view .pdf-page')?.value === '2', null, { timeout: 15000 });
     });
 
     await test('B card from selected PDF text (exact file and page), and a clipped image card saved in the vault', async p => {
@@ -301,7 +301,7 @@ async function main() {
       await p.evaluate(() => document.querySelector('[data-mode="preview"]')?.click());
       assert.equal(await p.locator('#preview a.internal-link.unresolved').count(), 0, 'a source link does not resolve');
       await p.locator('#preview a.internal-link').filter({ hasText: '2024 midterm Q2 p.2' }).click();
-      await p.waitForFunction(() => document.querySelector('.pdf-page')?.value === '2', null, { timeout: 15000 });
+      await p.waitForFunction(() => document.querySelector('#file-view .pdf-page')?.value === '2', null, { timeout: 15000 });
     });
 
     await test('rename a source PDF: mistakes and cards follow it', async p => {
@@ -377,7 +377,7 @@ async function main() {
       await p.locator('.review-try').fill(draft);
       const progress = await p.locator('.review-progress').innerText();
       await p.locator('.review-goto').click();
-      await p.waitForFunction(() => document.querySelector('.pdf-page')?.value === '2');
+      await p.waitForFunction(() => document.querySelector('#file-view .pdf-page')?.value === '2');
       await p.locator('[data-review-return]').click();
       assert.equal(await p.locator('.review-progress').innerText(), progress);
       assert.equal(await p.locator('.review-try').inputValue(), draft);
