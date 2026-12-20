@@ -11,6 +11,7 @@ const T = (s, v = {}) => (window.graphiteT ? window.graphiteT(s, v) : String(s).
 const { Plugin, Notice, Modal, MarkdownView, MarkdownRenderer, moment } = require('obsidian');
 
 const LISTEN_FRESH_MS = 15000;
+const FIELD_SIZING = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
 const CC = 'claude-code';
 const AIAPI = () => window.myobsidianAI || null;
 const CONNECT_PHRASE = 'connect to Graphite';
@@ -394,7 +395,11 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     this.tabBtn.removeClass('active');
   }
 
+  // The box grows with its text. Where the browser can do that itself (field-sizing in styles.css) nothing is
+  // measured here: measuring on every key made the whole chat history lay out again, a noticeable lag per key
+  // once the history is long.
   autosize() {
+    if (FIELD_SIZING) return;
     this.input.style.height = 'auto';
     this.input.style.height = Math.min(this.input.scrollHeight, 180) + 'px';
   }

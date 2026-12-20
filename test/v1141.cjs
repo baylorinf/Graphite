@@ -236,9 +236,9 @@ async function main() {
     /* ---------- 3.3 PDF page and zoom are kept per vault ---------- */
     const pdfPage = async (f, page) => {
       await expand('Algebra'); await openFile(f);
-      const box = p.locator('.pdf-page');
-      await p.waitForFunction(() => /\d/.test(document.querySelector('.pdf-pages')?.textContent || ''));
-      if (page) { await box.fill(String(page)); await box.press('Enter'); await p.waitForFunction(n => document.querySelector('.pdf-page').value === String(n), page); await sleep(600); }
+      const box = p.locator('#file-view .pdf-page');
+      await p.waitForFunction(() => /\d/.test(document.querySelector('#file-view .pdf-pages')?.textContent || ''));
+      if (page) { await box.fill(String(page)); await box.press('Enter'); await p.waitForFunction(n => document.querySelector('#file-view .pdf-page').value === String(n), page); await sleep(600); }
       return +(await box.inputValue());
     };
     await test('PDF position: two vaults with Algebra/Lecture.pdf keep their own page (A=12, B=1→3, A=12, B=3)', async () => {
@@ -431,7 +431,7 @@ async function main() {
     await test('summary: entry points in the PDF toolbar and the file tree menu, with who runs it shown', async () => {
       await p.evaluate(() => window.myobsidianAI.setChoice('summary', 'deepseek'));
       await expand('Linear Algebra'); await openFile('Linear Algebra/讲义.pdf');
-      await p.locator('.pdf-summary').click();
+      await p.locator('#file-view .pdf-summary').click();
       await p.locator('.ai-summary .sum-avail').waitFor();
       assert.match(await p.locator('.ai-summary .sum-avail').innerText(), /Run by: DeepSeek/);
       await p.evaluate(() => document.querySelector('.ai-tool .review-x')?.click());
@@ -458,7 +458,7 @@ async function main() {
       await p.evaluate(() => import('/app.js').catch(() => null));
       await p.locator('[data-cmd="mode-preview"], #mode-switch [data-mode="preview"]').first().click().catch(() => {});
       await p.locator('#preview a', { hasText: 'p. 2' }).first().click();
-      await p.waitForFunction(() => document.querySelector('.pdf-page')?.value === '2');
+      await p.waitForFunction(() => document.querySelector('#file-view .pdf-page')?.value === '2');
       assert.match(await p.locator('#breadcrumb').innerText(), /Calculus/);
       aiReply = null;
     });

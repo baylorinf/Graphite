@@ -116,6 +116,9 @@ const S = {
   selectedFolder: null,
 };
 let nameIdx = new Map(); // lowercased "name" / "name.md" / "file.png" -> [paths]
+// Lowercased full path -> [paths], and each path's place in S.files, so links with a folder ("Course/Note")
+// resolve without reading every file name (resolving all links of every note is part of each tab switch).
+let pathIdx = new Map(), pathOrder = new Map(), indexedFiles = null, indexedSize = -1;
 const localLabel=(zh,en)=>String(getLang()).startsWith('zh')?zh:en;
 let practiceScope = '';
 let materialSession={scope:'',revision:0,token:null,ratings:new Map()};
@@ -200,14 +203,21 @@ function errataContext() {
 }
 
 function rebuildNameIndex() {
-  nameIdx = new Map();
-  const add = (k, p) => { if (!nameIdx.has(k)) nameIdx.set(k, []); nameIdx.get(k).push(p); };
+  nameIdx = new Map(); pathIdx = new Map(); pathOrder = new Map();
+  const add = (m, k, p) => { if (!m.has(k)) m.set(k, []); m.get(k).push(p); };
   for (const p of S.files.keys()) {
     const n = fileName(p).toLowerCase();
-    add(n, p);
-    if (n.endsWith('.md')) add(n.slice(0, -3), p);
+    add(nameIdx, n, p);
+    if (n.endsWith('.md')) add(nameIdx, n.slice(0, -3), p);
+    add(pathIdx, p.toLowerCase(), p);
+    pathOrder.set(p, pathOrder.size);
   }
+  indexedFiles = S.files; indexedSize = S.files.size;
 }
+// A file added or removed without a rebuild yet (e.g. in the middle of a sync): rebuild before using the index.
+function freshIndex() { if (indexedFiles !== S.files || indexedSize !== S.files.size) rebuildNameIndex(); }
+// The first of these paths in vault order (the order a full scan of S.files would meet them).
+const firstInVault = list => list.reduce((a, p) => (a == null || pathOrder.get(p) < pathOrder.get(a) ? p : a), null);
 
 function addFolderChain(p) { let acc = ''; for (const s of dirName(p).split('/').filter(Boolean)) { acc = joinPath(acc, s); S.folders.add(acc); } }
 
@@ -223,12 +233,11 @@ function resolve(name, from = '') {
 function resolveExact(name, from) {
   let t = name.replace(/\\/g, '/').trim();
   // An explicitly rooted link can distinguish a root file from its namesake beside the note.
+  freshIndex();
   if (t.startsWith('/')) {
     const root = t.slice(1).toLowerCase();
-    for (const path of S.files.keys()) {
-      const candidate = path.toLowerCase();
-      if (candidate === root || candidate === root + '.md') return path;
-    }
+    const hit = firstInVault([...(pathIdx.get(root) || []), ...(pathIdx.get(root + '.md') || [])]);
+    if (hit) return hit;
   }
   if (from && (t.startsWith('./') || t.startsWith('../'))) { const rel = normalize(joinPath(dirName(from), t)); if (S.files.has(rel)) return rel; }
   t = t.replace(/^\.?\//, '');
@@ -236,12 +245,13 @@ function resolveExact(name, from) {
   const prefer = list => list.length === 1 ? list[0] : [...list].sort((a, b) => score(a, from) - score(b, from))[0];
   if (!tl.includes('/')) { const c = nameIdx.get(tl); return c ? prefer(c) : null; }
   const tlMd = tl.endsWith('.md') ? tl : tl + '.md';
-  const hits = [];
-  for (const p of S.files.keys()) {
-    const pl = p.toLowerCase();
-    if (pl === tlMd || pl === tl) return p;
-    if (pl.endsWith('/' + tlMd) || pl.endsWith('/' + tl)) hits.push(p);
-  }
+  const exact = firstInVault([...(pathIdx.get(tlMd) || []), ...(tl !== tlMd ? pathIdx.get(tl) || [] : [])]);
+  if (exact) return exact;
+  // A path ending in "/<tl>" has tl's last part as its file name (or that name + ".md").
+  const last = tl.slice(tl.lastIndexOf('/') + 1);
+  const hits = [...new Set([...(nameIdx.get(last) || []), ...(nameIdx.get(last + '.md') || [])])]
+    .filter(p => { const pl = p.toLowerCase(); return pl.endsWith('/' + tlMd) || pl.endsWith('/' + tl); })
+    .sort((a, b) => pathOrder.get(a) - pathOrder.get(b));
   return hits.length ? prefer(hits) : null;
 }
 const score = (p, from) => (isMd(p) ? 0 : 500) + (dirName(p) === dirName(from) ? 0 : 1000) + p.length;
@@ -2775,20 +2785,27 @@ function closePdf() {
 // Leaving a loaded PDF (another tab, a note, another file) keeps it loaded: its whole view is set aside, so going
 // back shows it at once, at the same place and zoom, instead of a blank pane while the PDF loads again.
 // The last PDF_KEEP are kept; a PDF that changed on disk meanwhile is loaded again.
-const PDF_KEEP = 3, pdfParked = new Map(); // path → { nodes, token, mtime, scroll }
+// The set-aside view is not taken out of the page: its element stays where it is, hidden with
+// content-visibility (style.css, .pdf-parked), and a new empty #file-view takes its place. Taking a long PDF's
+// thousands of elements out and putting them back made the browser work them all out again (0.2–0.5 s per
+// tab switch); hidden this way, the browser keeps what it worked out, and the scroll position with it.
+const PDF_KEEP = 3, pdfParked = new Map(); // path → { el, token, mtime }
 function dropParkedPdf(path) {
   const p = pdfParked.get(path);
   if (!p) return;
   pdfParked.delete(path);
   try { p.token.ctl?.destroy(); } catch { /* ignore */ }
+  p.el.remove();
 }
 function parkPdf() {
   const tok = S.pdf, box = $('#file-view');
   if (!tok?.ctl || tok.path !== S.filePath) return closePdf();
   dropParkedPdf(tok.path);
-  const sc = box.querySelector('.pdf-scroll');
-  pdfParked.set(tok.path, { nodes: [...box.childNodes], token: tok, mtime: S.files.get(tok.path)?.mtime, scroll: sc ? [sc.scrollTop, sc.scrollLeft] : null });
-  box.replaceChildren();
+  const fresh = document.createElement(box.tagName);
+  fresh.id = 'file-view'; fresh.className = box.className;
+  box.removeAttribute('id'); box.className = 'pdf-parked'; box.setAttribute('aria-hidden', 'true');
+  box.after(fresh);
+  pdfParked.set(tok.path, { el: box, token: tok, mtime: S.files.get(tok.path)?.mtime });
   S.pdf = null;
   while (pdfParked.size > PDF_KEEP) dropParkedPdf(pdfParked.keys().next().value);
 }
@@ -2796,12 +2813,12 @@ function unparkPdf(path) {
   const p = pdfParked.get(path);
   if (!p) return false;
   pdfParked.delete(path);
-  if (p.mtime !== S.files.get(path)?.mtime) { try { p.token.ctl?.destroy(); } catch { /* ignore */ } return false; }
-  const box = $('#file-view');
-  box.replaceChildren(...p.nodes);
+  if (p.mtime !== S.files.get(path)?.mtime) { try { p.token.ctl?.destroy(); } catch { /* ignore */ } p.el.remove(); return false; }
+  const cur = $('#file-view');
+  p.el.className = cur.className; p.el.removeAttribute('aria-hidden');
+  cur.remove();
+  p.el.id = 'file-view';
   S.pdf = p.token;
-  const sc = box.querySelector('.pdf-scroll');
-  if (sc && p.scroll) { sc.scrollTop = p.scroll[0]; sc.scrollLeft = p.scroll[1]; }
   return true;
 }
 // Go where the last link asked: a source paragraph (scrolled into view and highlighted; its page when the PDF
