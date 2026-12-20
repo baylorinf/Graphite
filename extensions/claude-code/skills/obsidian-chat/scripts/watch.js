@@ -85,6 +85,7 @@ function tick() {
     if (seen.has(m.id) || answered(m.id)) continue;
     seen.add(m.id);
     const ev = { id: m.id, text: m.text, note: m.note || "", selection: m.selection || "", study: m.study || "", at: m.at || "" };
+    if (/^\.obsidian\/graphite\/clips\/[\p{L}\p{N}_-]+\.(?:png|jpe?g|webp)$/iu.test(m.image?.path || '')) ev.image = m.image.path;
     if (m.task) ev.task = m.task; // e.g. "import": the "Find new course files" button
     process.stdout.write("MSG " + JSON.stringify(ev) + "\n");
   }

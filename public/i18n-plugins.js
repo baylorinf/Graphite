@@ -3,6 +3,13 @@
 // text up here for the chosen language. Columns: English, fr, es, ja, ko, zh-CN, zh-TW.
 const ROWS = [
   // Graphie chat
+  ["Attach image","Attach image","Attach image","Attach image","Attach image","添加图片","加入圖片"],
+  ["Attached image","Attached image","Attached image","Attached image","Attached image","图片附件","圖片附件"],
+  ["Remove image","Remove image","Remove image","Remove image","Remove image","移除图片","移除圖片"],
+  ["Could not attach the image.","Could not attach the image.","Could not attach the image.","Could not attach the image.","Could not attach the image.","无法添加图片。","無法加入圖片。"],
+  ["Choose a PNG, JPEG or WebP image up to 5 MB.","Choose a PNG, JPEG or WebP image up to 5 MB.","Choose a PNG, JPEG or WebP image up to 5 MB.","Choose a PNG, JPEG or WebP image up to 5 MB.","Choose a PNG, JPEG or WebP image up to 5 MB.","请选择不超过 5 MB 的 PNG、JPEG 或 WebP 图片。","請選擇不超過 5 MB 的 PNG、JPEG 或 WebP 圖片。"],
+  ["This image is no longer available.","This image is no longer available.","This image is no longer available.","This image is no longer available.","This image is no longer available.","找不到这张图片。","找不到這張圖片。"],
+  ["Please explain this image.","Please explain this image.","Please explain this image.","Please explain this image.","Please explain this image.","请解释这张图。","請解釋這張圖。"],
   ['Switch model', 'Changer de modèle', 'Cambiar de modelo', 'モデルを切り替え', '모델 전환', '切换模型', '切換模型'],
   ['Switch model · {model}', 'Changer de modèle · {model}', 'Cambiar de modelo · {model}', 'モデルを切り替え · {model}', '모델 전환 · {model}', '切换模型 · {model}', '切換模型 · {model}'],
   ['Search models', 'Rechercher un modèle', 'Buscar modelos', 'モデルを検索', '모델 검색', '搜索模型', '搜尋模型'],

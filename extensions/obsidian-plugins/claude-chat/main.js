@@ -14,6 +14,8 @@ const LISTEN_FRESH_MS = 15000;
 const CC = 'claude-code';
 const AIAPI = () => window.myobsidianAI || null;
 const CONNECT_PHRASE = 'connect to Graphite';
+const CLIP = /^\.obsidian\/graphite\/clips\/[\p{L}\p{N}_-]+\.(?:png|jpe?g|webp)$/iu;
+const CLIP_URL = p => '/vault/' + p.split('/').map(encodeURIComponent).join('/');
 
 const svg = (body, fill) => `<svg viewBox="0 0 24 24" aria-hidden="true" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}>${body}</svg>`;
 const ICON = {
@@ -270,6 +272,20 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     this.chipsEl = comp.createDiv({ cls: 'cc-chips' });
     const box = comp.createDiv({ cls: 'cc-box' });
     this.input = box.createEl('textarea', { cls: 'cc-input', attr: { rows: '1', placeholder: T('Ask Graphie about your notes…'), spellcheck: 'false' } });
+    const pick = box.createEl('input', { attr: { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: '' } });
+    const attach = box.createEl('button', { cls: 'cc-hbtn cc-attach', attr: { type: 'button', title: T('Attach image'), 'aria-label': T('Attach image') } });
+    attach.innerHTML = ICON.plus;
+    attach.onclick = () => pick.click();
+    pick.onchange = () => { this.addImage(pick.files[0]); pick.value = ''; };
+    this.input.addEventListener('paste', e => {
+      const image = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+      if (image) { e.preventDefault(); this.addImage(image); }
+    });
+    comp.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+    comp.addEventListener('drop', e => {
+      const file = e.dataTransfer?.files[0];
+      if (file) { e.preventDefault(); e.stopPropagation(); this.addImage(file); }
+    });
     this.sendBtn = box.createEl('button', { cls: 'cc-send', attr: { title: T('Send (Enter)'), type: 'button' } });
     this.sendBtn.innerHTML = ICON.send;
     this.sendBtn.onclick = () => this.send();
@@ -421,12 +437,49 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     if (sig !== this.ctxSig) { this.ctxSig = sig; this.renderChips(c); }
   }
 
+  attachImage(path, label) {
+    if (!CLIP.test(path)) return;
+    this.image = { path, label: label || T('Attached image') };
+    this.renderChips();
+  }
+
+  async addImage(file) {
+    if (!file || this.imageBusy) return;
+    const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[file.type];
+    if (!ext || !file.size || file.size > 5 * 1024 * 1024) {
+      new Notice(T('Choose a PNG, JPEG or WebP image up to 5 MB.'));
+      return;
+    }
+    const path = '.obsidian/graphite/clips/chat-' + crypto.randomUUID() + '.' + ext;
+    this.imageBusy = true;
+    try {
+      const res = await fetch('/api/file?path=' + encodeURIComponent(path), { method: 'POST', headers: { 'X-Vault': '1' }, body: file });
+      if (!res.ok) throw new Error(await res.text());
+      this.attachImage(path, file.name);
+    } catch { new Notice(T('Could not attach the image.')); }
+    finally { this.imageBusy = false; }
+  }
+
+  imagePreview(parent, image) {
+    if (!CLIP.test(image?.path || '')) return;
+    const frame = parent.createDiv({ cls: 'cc-image' });
+    const img = frame.createEl('img', { attr: { src: CLIP_URL(image.path), alt: image.label || T('Attached image'), loading: 'lazy' } });
+    img.onerror = () => { img.remove(); frame.createSpan({ text: T('This image is no longer available.') }); };
+    return frame;
+  }
+
   // Context chips: the open note (or study section) and the current selection go along with the message.
   renderChips(ctx) {
     if (!this.chipsEl) return;
     const { file, selection, study } = ctx || this.context();
     if (selection !== this.lastChipSel) { this.useSel = true; this.lastChipSel = selection; }
     this.chipsEl.empty();
+    if (this.image) {
+      const preview = this.imagePreview(this.chipsEl, this.image);
+      const remove = preview.createEl('button', { cls: 'cc-hbtn', attr: { type: 'button', title: T('Remove image'), 'aria-label': T('Remove image') } });
+      remove.innerHTML = ICON.x;
+      remove.onclick = () => { this.image = null; this.renderChips(); };
+    }
     const chip = (icon, text, on, toggle, title) => {
       const c = this.chipsEl.createEl('button', { cls: 'cc-chip' + (on ? '' : ' is-off'), attr: { type: 'button', title } });
       c.innerHTML = icon; c.createSpan({ text });
@@ -455,6 +508,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     if (!this.msgs.length) this.renderEmpty();
     for (const m of this.msgs) {
       const u = this.list.createDiv({ cls: 'cc-msg cc-user' });
+      if (m.image) this.imagePreview(u, m.image);
       if (m.selection) u.createDiv({ cls: 'cc-quote', text: m.selection.length > 220 ? m.selection.slice(0, 220) + '…' : m.selection });
       u.createDiv({ cls: 'cc-bubble', text: m.text });
       const ctx = m.study || (m.note ? m.note.replace(/^.*\//, '').replace(/\.md$/, '') : '');
@@ -528,7 +582,9 @@ module.exports = class ClaudeChatPlugin extends Plugin {
   /* ---------- actions ---------- */
 
   async send() {
-    const text = this.input.value.trim();
+    if (this.imageBusy || this.sending) return;
+    const image = this.image;
+    const text = this.input.value.trim() || (image ? T('Please explain this image.') : '');
     if (!text) return;
     const { file, selection, study } = this.context();
     const engine = this.engine();
@@ -536,17 +592,21 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     if (engine !== CC) {
       const job = /^(please\s+)?(update (my |the )?(claude )?brain|save what i learned)\b/i.test(text) ? 'brain'
         : /^(please\s+)?(check my inbox|file my captures|process my (notes|captures))\b/i.test(text) ? 'inbox' : null;
-      if (job && this.agentVia('inbox')) { this.input.value = ''; this.autosize(); return job === 'brain' ? this.updateBrain(text) : this.fileInbox(text); }
+      if (!image && job && this.agentVia('inbox')) { this.input.value = ''; this.autosize(); return job === 'brain' ? this.updateBrain(text) : this.fileInbox(text); }
     }
     const m = {
       type: 'user', id: 'm-' + moment().format('YYYYMMDD-HHmmss-SSS'), text, at: moment().format('YYYY-MM-DD HH:mm'),
       note: this.useNote && file ? file.path : '', study: this.useNote ? study : '', selection: this.useSel ? selection : '',
+      ...(image ? { image } : {}),
       ...(engine !== CC ? { via: engine } : {}),
       ...(AIAPI()?.isApi?.(engine) ? { model: AIAPI().modelFor('chat', engine) } : {}),
     };
     this.input.value = ''; this.autosize();
+    this.sending = true;
     try { await this.appendOutbox(m); }
     catch (e) { new Notice(T('Couldn’t send: {msg}', { msg: e.message })); this.input.value = text; return; }
+    finally { this.sending = false; }
+    if (this.image === image) this.image = null;
     const cap = this.app.plugins?.getPlugin?.('claude-capture');
     if (m.selection && cap?.lastSel?.text === m.selection) cap.lastSel = { text: '', heading: '', at: 0 };
     this.lastChipSel = '';
@@ -570,7 +630,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
         if (/\.md$/i.test(m.note)) { try { note = { title, content: await this.app.vault.adapter.read(m.note) }; } catch { /* note gone */ } }
         else note = { title, content: `(The open file is "${m.note}"${m.page ? `, page ${m.page}` : ''}. It is not a text note; the selected text, if any, is above.)` };
       }
-      const r = await AIAPI().request('chat', 'chat', { text: m.text, history, note, selection: m.selection, study: m.study, ...(m.note ? { path: m.note } : {}) }, { provider: m.via, model: m.model });
+      const r = await AIAPI().request('chat', 'chat', { text: m.text, history, note, selection: m.selection, study: m.study, ...(m.note ? { path: m.note } : {}), ...(m.image ? { img: m.image.path } : {}) }, { provider: m.via, model: m.model });
       reply = String(r.text || '').trim() || '_' + T('(empty answer)') + '_';
     } catch (e) {
       reply = '⚠️ ' + T('{model} couldn’t answer: {msg}', { model: this.engineLabel(m.via), msg: e.message });
@@ -875,6 +935,8 @@ module.exports = class ClaudeChatPlugin extends Plugin {
   }
 
   async newChat() {
+    this.image = null;
+    this.renderChips();
     if (!this.msgs.length) return;
     await this.appendOutbox({ type: 'new', at: moment().format('YYYY-MM-DD HH:mm') });
     this.msgs = []; this.cleared = Date.now();
@@ -889,6 +951,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     for (const m of this.msgs) {
       lines.push(`**我 Me** · ${m.at || ''}${m.note ? ` · [[${m.note.replace(/\.md$/, '')}]]` : ''}`, '');
       if (m.selection) lines.push(m.selection.split('\n').map(l => '> ' + l).join('\n'), '');
+      if (CLIP.test(m.image?.path || '')) lines.push('![[' + m.image.path + ']]', '');
       lines.push(m.text, '', '**Graphie**', '', m.reply ?? '_(no answer yet)_', '', '---', '');
     }
     const folder = 'Claude Chats';
