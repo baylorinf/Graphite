@@ -53,7 +53,13 @@ async function main() {
   await fs.writeFile(path.join(vault, '.obsidian/community-plugins.json'), JSON.stringify(['claude-chat']));
   await fs.cp(plugSrc, path.join(vault, '.obsidian/plugins/claude-chat'), { recursive: true, filter: s => !/[\\/]chat([\\/]|$)/.test(s.slice(plugSrc.length)) });
 
-  const port = await require(path.join(repo, 'server.js')).start({ vault });
+  const visionCalls = [];
+  const geminiFetch = async (url, init) => {
+    assert.ok(url.endsWith('/chat/completions'));
+    visionCalls.push(JSON.parse(init.body));
+    return Response.json({ choices: [{ message: { content: 'Fixture received.' } }] });
+  };
+  const port = await require(path.join(repo, 'server.js')).start({ vault, geminiFetch });
   const origin = 'http://127.0.0.1:' + port;
   const browser = await chromium.launch({ executablePath: chrome, headless: true, args: ['--disable-background-networking'] });
   const aiCalls = [], canvasCalls = [];
@@ -73,12 +79,13 @@ async function main() {
     await ctx.addInitScript(() => {
       localStorage.setItem('mo:lang', JSON.stringify('en'));
       localStorage.setItem('mo:pluginsOn', '1');
-      localStorage.setItem('mo:ai', JSON.stringify({ keys: { deepseek: 'test-only' }, models: { deepseek: 'deepseek-flash' }, use: { check: 'deepseek', quiz: 'off', chat: 'claude-code', transcribe: 'deepseek' } }));
+      localStorage.setItem('mo:ai', JSON.stringify({ keys: { deepseek: 'test-only', gemini: 'test-only' }, models: { deepseek: 'deepseek-flash', gemini: 'fixture' }, use: { check: 'deepseek', quiz: 'off', chat: 'claude-code', transcribe: 'deepseek' } }));
       window.open = () => { window.__opened = (window.__opened || 0) + 1; return null; };
     });
     await ctx.route(origin + '/api/ai', async r => {
       const body = JSON.parse(r.request().postData() || '{}');
       aiCalls.push(body);
+      if (body.task === 'chat' && body.provider === 'gemini') return r.continue();
       if (body.task === 'transcribe') return r.fulfill({ json: { title: 'Injective', markdown: '**Injective.** $T(u) = T(w) \\Rightarrow u = w$' } });
       return r.fulfill({ status: 400, json: { error: 'unexpected ' + body.task } });
     });
@@ -127,7 +134,54 @@ async function main() {
     await p.locator('.snip-panel img.snip-img').waitFor();
   }
 
+  async function sendAndCheckImage(p, img, question) {
+    const input = p.locator('.cc-input');
+    await input.fill(question);
+    await input.press('Enter');
+    await p.locator('.cc-claude').filter({ hasText: 'Fixture received.' }).waitFor();
+    await p.locator('.cc-chips .cc-image').waitFor({ state: 'detached' });
+    assert.equal(await p.locator('.cc-chips .cc-image').count(), 0);
+    assert.equal(await p.locator('.cc-user .cc-image img').last().evaluate(el => el.complete && el.naturalWidth > 0), true);
+    assert.equal(aiCalls.at(-1).img, img);
+    const parts = visionCalls.at(-1).messages.at(-1).content;
+    assert.ok(parts[0].text.includes(question));
+    assert.equal(parts[1].image_url.url, 'data:image/png;base64,' + (await fs.readFile(path.join(vault, img))).toString('base64'));
+    await p.reload();
+    await p.locator('.cc-user .cc-image img').last().waitFor({ state: 'attached' });
+  }
+  async function chooseVision(p) {
+    await p.evaluate(async () => { window.myobsidianAI.setChoice('chat', 'gemini'); const chat = window.app.plugins.getPlugin('claude-chat'); await chat.whenLoaded(); await chat.newChat(); chat.show(); });
+  }
   try {
+    await test('Alt+S attachment reaches the model as actual PNG and survives reload', async p => {
+      await chooseVision(p);
+      await snipPdf(p);
+      await p.locator('.snip-panel [data-cap=ask]').click();
+      const preview = p.locator('.cc-chips .cc-image img');
+      await preview.waitFor();
+      assert.match(await preview.getAttribute('alt'), /Lecture.pdf p.1/);
+      const img = decodeURIComponent((await preview.getAttribute('src')).slice('/vault/'.length));
+      await sendAndCheckImage(p, img, 'Is this correct?');
+    });
+    await test('Paste, drag, select, and remove a direct image', async p => {
+      await chooseVision(p);
+      await snipPdf(p);
+      const data = await p.locator('.snip-panel img').evaluate(async el => Array.from(new Uint8Array(await (await fetch(el.src)).arrayBuffer())));
+      await p.locator('.snip-panel [data-cap=close]').click();
+      const dt = await p.evaluateHandle(bytes => { const d = new DataTransfer(); d.items.add(new File([new Uint8Array(bytes)], 'exercise.png', { type:'image/png' })); return d; }, data);
+      await p.locator('.cc-input').evaluate((el, d) => el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })), dt);
+      const preview = p.locator('.cc-chips .cc-image img');
+      await preview.waitFor().catch(e => { throw new Error('Paste: ' + e.message); });
+      await p.getByRole('button', { name: 'Remove image' }).click();
+      assert.equal(await preview.count(), 0);
+      await p.locator('.cc-composer').evaluate((el, d) => el.dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })), dt);
+      await preview.waitFor().catch(e => { throw new Error('Drop: ' + e.message); });
+      await p.getByRole('button', { name: 'Remove image' }).click();
+      await p.locator('.cc-box input[type=file]').setInputFiles({ name: 'exercise.png', mimeType: 'image/png', buffer: Buffer.from(data) });
+      await preview.waitFor();
+      const img = decodeURIComponent((await preview.getAttribute('src')).slice('/vault/'.length));
+      await sendAndCheckImage(p, img, 'Read this image.');
+    });
     await test('Add to note: pick a section; the quote goes at its end with a link to the page', async p => {
       await selectOnPdf(p);
       assert.equal(await p.locator('.fv-selbar [data-sel="snip"]').count(), 1, 'Snip on the bar');

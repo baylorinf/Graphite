@@ -82,14 +82,14 @@ const FRAMEWORKS = {
     },
     versionArgs: ['--version'],
     parseVersion: s => (String(s).match(/\d+\.\d+\.\d+(?:-[\w.]+)?/) || [''])[0],
-    args: ({ outFile, mode, answerArgs = [] }) => ['exec', ...(WIN ? ['-c', 'windows.sandbox="unelevated"'] : []),
+    args: ({ outFile, mode, image, answerArgs = [] }) => ['exec', ...(WIN ? ['-c', 'windows.sandbox="unelevated"'] : []),
       ...(mode === 'answer' ? ['--ignore-rules',
         ...['shell_tool', 'unified_exec', 'hooks', 'shell_snapshot', 'apps', 'plugins', 'multi_agent', 'multi_agent_v2',
           'code_mode', 'view_image', 'image_generation', 'memories', 'goals'].flatMap(name => ['--disable', name]),
         '-c', 'tools.experimental_request_user_input.enabled=false', '-c', 'tools.update_plan.enabled=false',
         '-c', 'mcp_servers={}', '-c', 'approval_policy="never"', '-c', 'project_doc_max_bytes=0', '-c', 'skills.include_instructions=false',
         '-c', 'skills.bundled.enabled=false', '-c', 'web_search="disabled"'] : []),
-      ...answerArgs, '--sandbox', mode === 'write' ? 'workspace-write' : 'read-only', '--skip-git-repo-check', '--ephemeral', '--color', 'never', '--json', '--output-last-message', outFile, '-'],
+      ...answerArgs, '--sandbox', mode === 'write' ? 'workspace-write' : 'read-only', '--skip-git-repo-check', '--ephemeral', '--color', 'never', '--json', '--output-last-message', outFile, ...(image ? ['--image=' + image] : []), '--', '-'],
     env: () => ({}),
     onLine(line, st) {
       let ev; try { ev = JSON.parse(line); } catch { return null; }
@@ -123,8 +123,33 @@ function launch(file, args, opts) {
   return spawn(file, args, { ...opts, windowsHide: true });
 }
 function inside(abs, dir) { const a = path.resolve(abs).toLowerCase(), d = path.resolve(dir).toLowerCase(); return a === d || a.startsWith(d.endsWith(path.sep) ? d : d + path.sep); }
-// Absolute paths mentioned in a shell command (C:\…, D:/…, \\server\share\…).
-function absPaths(cmd) { return String(cmd || '').match(/(?:[A-Za-z]:[\\/]|\\\\)[^"'`|;&<>\r\n]*?(?=["'`|;&<>\r\n]|\s+-|\s*$)/g) || []; }
+// Codex's Windows command event is a display string, not a list of file accesses.
+// It JSON-quotes the PowerShell script inside the already decoded JSON event.
+// Inspect the script once, without turning regex escapes like \w into UNC paths.
+function displayedScript(command) {
+  const wrapper = /^("(?:[^"\\]|\\.)*"|\S+)\s+(?:-[\w-]+\s+)*-(?:Command|c)\s+("(?:[^"\\]|\\.)*")\s*$/i.exec(command);
+  if (!wrapper || !/(?:^|[\\/"])(?:pwsh|powershell)(?:\.exe)?"?$/i.test(wrapper[1])) return command;
+  try { return JSON.parse(wrapper[2]); } catch { return command; }
+}
+function commandPaths(cmd) {
+  const paths = [];
+  const source = displayedScript(String(cmd || ''));
+  // UNC server names are hostnames, addresses, or the Windows device namespace.
+  // Require a separator after a plausible host, not just two escape characters.
+  const unc = /^(?:\\{2,}|\/{2,})(?:[\p{L}\p{N}_.-]+|\?)[\\/]+[^\\/\s]/u;
+  for (const field of source.split(/["'`|;&<>\r\n]/)) {
+    for (const arg of field.trim().split(/\s+(?=-)|[\s=,(\[]+(?=[A-Za-z]:[\\/]|\\\\|\/\/|\.\.?[\\/])/)) {
+      const drive = arg.search(/[A-Za-z]:[\\/]/);
+      if (drive >= 0) paths.push(arg.slice(drive));
+      else if (/^(?:\\{2,}|\/{2,})/.test(arg)) {
+        if (unc.test(arg)) paths.push(arg.replace(/^(?:\\{2,}|\/{2,})/, '\\\\'));
+      } else if (/^\.\.?[\\/]/.test(arg) || /^[\p{L}\p{N}_.-][^\\/()[\]{}=]*[\\/]+[^\\/]/u.test(arg)) {
+        paths.push(arg);
+      }
+    }
+  }
+  return paths;
+}
 function killTree(child) {
   if (!child || child.exitCode != null) return;
   if (WIN) execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
@@ -170,7 +195,7 @@ module.exports = function createFrameworks({ HttpError }) {
   }
 
   // Run one task. Resolves with { text, result, reads } or throws an HttpError with a code the app shows in words.
-  async function run(id, { prompt, cwd, key, paths = {}, signal, onProgress, timeoutMs = 15 * 60 * 1000, mode = 'read', allow = null, useNativeCodexInstructions = false }) {
+  async function run(id, { prompt, cwd, key, paths = {}, signal, onProgress, timeoutMs = 15 * 60 * 1000, mode = 'read', allow = null, image, useNativeCodexInstructions = false }) {
     // The web version (cloud.js) never starts programs on the server for a visitor.
     if (process.env.GRAPHITE_CLOUD === '1') throw Object.assign(new HttpError(403, 'Local AI programs are only in the desktop app'), { code: 'cloud' });
     const F = FRAMEWORKS[id];
@@ -197,13 +222,13 @@ module.exports = function createFrameworks({ HttpError }) {
     const answer = mode === 'answer' && id === 'codex'
       ? await require('./extensions/code-assistant/codex-answer.cjs')({launch,file:info.path,cwd,signal,killTree,HttpError,useNativeCodexInstructions}) : {};
     if (signal?.aborted) throw Object.assign(new HttpError(499, 'Stopped'), { code: 'stopped', framework: id });
-    const child = launch(info.path, F.args({ outFile, mode, patch, answerArgs:answer.args }), { cwd, env: { ...process.env, ...F.env({ key }), ...answer.env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = launch(info.path, F.args({ outFile, mode, patch, image, answerArgs:answer.args }), { cwd, env: { ...process.env, ...F.env({ key }), ...answer.env }, stdio: ['pipe', 'pipe', 'pipe'] });
     const st = { text: '', final: '', failure: '', reads: [], completed: null };
     let err = '', buf = '', timedOut = false, aborted = false, outside = '', operation = '';
     // Every path the framework touches must be inside the allowed folders (and not in a left-out folder).
     const check = p => {
       if (!allow || outside) return;
-      const list = [...(p.paths || []), ...absPaths(p.command || '')];
+      const list = [...(p.paths || []), ...commandPaths(p.command)];
       for (const raw of list) {
         const abs = path.resolve(cwd, String(raw).replace(/^["']|["']$/g, ''));
         const leftOut = (allow.skip || []).some(n => abs.split(/[\\/]/).some(seg => seg.toLowerCase() === String(n).toLowerCase()));

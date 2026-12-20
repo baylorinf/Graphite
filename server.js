@@ -211,14 +211,15 @@ const tooLong = c => { if (c.length > 400000) throw new HttpError(413, 'This not
 const attr = s => String(s || '').replace(/"/g, "'");
 const noteBlock = b => `<note title="${attr(b.title)}">\n${String(b.content || '')}\n</note>`;
 // Chat: earlier turns plus the new message, with the open note / selection / study page attached to the new one.
-function chatMessages(b) {
+function chatMessages(b, imageBlock) {
   const hist = (Array.isArray(b.history) ? b.history : []).slice(-20)
     .filter(m => (m.role === 'user' || m.role === 'assistant') && m.content).map(m => ({ role: m.role, content: String(m.content) }));
   let ctx = '';
   if (b.note && b.note.content != null) { tooLong(String(b.note.content)); ctx += `<open_note title="${attr(b.note.title)}">\n${b.note.content}\n</open_note>\n`; }
   if (b.study) ctx += `<study_page>${b.study}</study_page>\n`;
   if (b.selection) ctx += `<selection>\n${b.selection}\n</selection>\n`;
-  return [...hist, { role: 'user', content: ctx + String(b.text || '') }];
+  const text = ctx + String(b.text || '');
+  return [...hist, { role: 'user', content: imageBlock ? [{ type: 'text', text }, imageBlock] : text }];
 }
 // Pull the JSON object out of a reply that may have extra text or ``` fences around it.
 function parseJsonReply(text) {
@@ -341,7 +342,7 @@ async function compatTask(provider, key, body, signal) {
     tooLong(String(body.content || ''));
     messages = [{ role: 'system', content: `${body.__system || prompt(LANG_NAMES[body.lang] || 'English')}\n\nReply with JSON only, in exactly this format:\n${JSON.stringify(AI_EXAMPLES[body.task], null, 2)}` },
       { role: 'user', content: body.__image ? [{ type: 'image_url', image_url: { url: `data:${body.__image.type};base64,${body.__image.data}` } }, { type: 'text', text: 'Transcribe this screenshot.' }] : noteBlock(body) }];
-  } else messages = [{ role: 'system', content: body.__system || prompt() }, ...chatMessages(body)];
+  } else messages = [{ role: 'system', content: body.__system || prompt() }, ...chatMessages(body, body.__image && { type: 'image_url', image_url: { url: 'data:' + body.__image.type + ';base64,' + body.__image.data } })];
   const tokens = P.tokens || 'max_tokens';
   const full = { model, messages, [tokens]: 16000, ...(json ? { response_format: { type: 'json_object' } } : {}), ...(P.extra || {}) };
   const plain = { model, messages, [tokens]: 16000 };
@@ -397,7 +398,7 @@ async function anthropicTask(key, body, signal) {
     const params = {
       model, max_tokens: 16000,
       system: body.__system || (json ? prompt(LANG_NAMES[body.lang] || 'English') : prompt()),
-      messages: json ? [{ role: 'user', content: body.__image ? [{ type: 'image', source: { type: 'base64', media_type: body.__image.type, data: body.__image.data } }, { type: 'text', text: 'Transcribe this screenshot.' }] : noteBlock(body) }] : chatMessages(body),
+      messages: json ? [{ role: 'user', content: body.__image ? [{ type: 'image', source: { type: 'base64', media_type: body.__image.type, data: body.__image.data } }, { type: 'text', text: 'Transcribe this screenshot.' }] : noteBlock(body) }] : chatMessages(body, body.__image && { type: 'image', source: { type: 'base64', media_type: body.__image.type, data: body.__image.data } }),
       output_config: json
         ? { format: { type: 'json_schema', schema: AI_SCHEMAS[body.task] }, effort: body.task === 'questions' ? 'low' : 'medium' }
         : { effort: 'low' },
@@ -443,12 +444,24 @@ async function imageOf(rel) {
   if (bytes.length > 5 * 1024 * 1024) throw new HttpError(413, 'Image too large');
   return { type, data: bytes.toString('base64') };
 }
+async function chatClip(rel) {
+  if (typeof rel !== 'string' || !/^\.obsidian\/graphite\/clips\/[\p{L}\p{N}_-]+\.(?:png|jpe?g|webp)$/iu.test(rel)) throw new HttpError(400, 'Invalid chat image');
+  const abs = inVault(rel);
+  const [root, real] = await Promise.all([fsp.realpath(VAULT), fsp.realpath(abs)]).catch(() => { throw new HttpError(404, 'Attached image not found'); });
+  if (path.relative(path.resolve(root, rel), real) !== '') throw new HttpError(400, 'Invalid chat image');
+  const stat = await fsp.stat(real);
+  if (!stat.isFile() || !stat.size) throw new HttpError(400, 'Invalid chat image');
+  if (stat.size > 5 * 1024 * 1024) throw new HttpError(413, 'Attached image is larger than 5 MB');
+  return abs;
+}
 async function aiTask(req) {
   const key = String(req.headers['x-ai-key'] || '').trim();
   const body = JSON.parse((await readBody(req, 5 * 1024 * 1024)).toString('utf8') || '{}');
   delete body.__system;
+  delete body.__image;
   if (AI_PROMPTS[body.task]) body.__system = await jobSystem(body.task, body);
-  if (body.task === 'transcribe') body.__image = await imageOf(body.img);
+  if (body.task === 'chat' && body.img) await chatClip(body.img);
+  if (body.task === 'transcribe' || (body.task === 'chat' && body.img)) body.__image = await imageOf(body.img);
   const provider = body.provider || 'anthropic';
   if (provider === 'anthropic') return anthropicTask(key, body);
   if (!COMPAT[provider]) throw new HttpError(400, 'Unknown AI provider');
@@ -1199,10 +1212,12 @@ async function localAiTask(req, res) {
   const files = [...new Set([body.path, ...(Array.isArray(body.files) ? body.files : [])].filter(Boolean).map(String))]
     .map(f => { try { return inVault(f); } catch { return null; } }).filter(Boolean);
   const chat = body.task === 'chat';
+  const clip = chat && body.img ? await chatClip(body.img) : null;
   const parts = [await jobSystem(body.task, body), '',
     '## How to work here',
     `You are running as a local agent for Graphite, a notes app. The vault (the user's notes) is the folder: ${VAULT}`,
     files.length ? `Files for this task (open them with your own tools if you need to; the text below may be shortened): ${files.join(' ; ')}` : '',
+    clip ? (body.framework === 'codex' ? 'Use the image attached to this turn to answer the question.' : 'Read the attached image with your image-reading tool before answering: ' + clip + '. If you cannot read it, say so explicitly.') : '',
     'This is read-only: read files in the vault if useful, but do not create, change, move or delete anything, and do not read outside the vault.', ''];
   if (chat) parts.push(...chatMessages(body).map(m => `[${m.role}] ${typeof m.content === 'string' ? m.content : JSON.stringify(m.content)}`), '', 'Reply with your answer only, in Markdown.');
   else parts.push(noteBlock(body), '', '## Your answer',
@@ -1210,7 +1225,7 @@ async function localAiTask(req, res) {
     JSON.stringify(AI_EXAMPLES[body.task] || {}, null, 1));
   const ctl = new AbortController();
   res.on('close', () => { if (!res.writableFinished) ctl.abort(); }); // the app pressed Stop
-  const out = await frameworks.run(body.framework, { prompt: parts.filter(x => x !== null).join('\n'), cwd: VAULT, key, paths: body.frameworkPaths || {}, signal: ctl.signal, mode: 'read', allow: { roots: [VAULT], skip: [] } });
+  const out = await frameworks.run(body.framework, { prompt: parts.filter(x => x !== null).join('\n'), cwd: VAULT, key, paths: body.frameworkPaths || {}, signal: ctl.signal, mode: 'read', ...(clip && body.framework === 'codex' ? { image: body.img } : {}), allow: { roots: [VAULT], skip: [] } });
   if (chat) return { text: out.text.replace(/<graphite-result>[\s\S]*?<\/graphite-result>/g, '').trim(), framework: body.framework, reads: out.reads };
   if (!out.result) throw Object.assign(new HttpError(502, 'no result'), { code: 'noResult', framework: body.framework });
   return { ...tidyResult(body.task, out.result), framework: body.framework, reads: out.reads };
@@ -1430,6 +1445,27 @@ async function installClaudeKit(input) {
   return { ...done, config };
 }
 
+// After an update, refresh the kit files Claude Code already has from this app, so the two never drift apart
+// (an old chat watcher dropped screenshots the new chat panel sends). Only skills and hooks that are already
+// installed are touched, only files that differ are written, and nothing is installed for someone who never
+// set up the kit. Settings and the user's own extra files are left alone.
+async function refreshClaudeKit() {
+  const dir = CLAUDE_DIR(), updated = [];
+  const sync = async (from, to) => {
+    const a = await fsp.readFile(from).catch(() => null), b = await fsp.readFile(to).catch(() => null);
+    if (a && !(b && a.equals(b))) { await copyOut(from, to); updated.push(path.relative(dir, to)); }
+  };
+  for (const name of await fsp.readdir(path.join(CLAUDE_SHIP, 'skills')).catch(() => [])) {
+    if (!fs.existsSync(path.join(dir, 'skills', name, 'SKILL.md'))) continue;
+    for (const f of await listFiles(path.join(CLAUDE_SHIP, 'skills', name))) await sync(path.join(CLAUDE_SHIP, 'skills', name, f), path.join(dir, 'skills', name, f));
+  }
+  for (const h of KIT_HOOKS) {
+    const to = path.join(dir, 'hooks', 'graphite', h.file);
+    if (fs.existsSync(to)) await sync(path.join(CLAUDE_SHIP, 'hooks', h.file), to);
+  }
+  return updated;
+}
+
 async function start({ vault, port = 0, token = null, retry = 0, canvasOptions = {}, geminiFetch = fetch, printPdf } = {}) {
   localTools=require('./study-delivery').createLocalTools({vault:()=>VAULT,atomicWrite,withFileLock,corrections:()=>errata.handle('corrections'),printPdf});
   VAULT = path.resolve(vault);
@@ -1440,6 +1476,7 @@ async function start({ vault, port = 0, token = null, retry = 0, canvasOptions =
   TOKEN = token;
   await fsp.mkdir(VAULT, { recursive: true });
   await installBuiltinPlugins().catch(e => console.warn('built-in plugins:', e.message));
+  refreshClaudeKit().then(u => u.length && console.log('Claude Code kit refreshed:', u.join(', '))).catch(e => console.warn('Claude Code kit:', e.message));
   startWatcher();
   return new Promise((resolve, reject) => {
     let p = port;

@@ -62,7 +62,7 @@ In the panel the assistant is called **Graphie** (the chat's name in Graphite); 
 Each event is a line `MSG {json}`. For each:
 
 1. Read the JSON: `text` is the question, `note` is the note open in Graphite (vault-relative path; empty when a study tab is in front), `selection` is text they had selected in what they're reading (may be empty), `study` is the 🎓 study tab in front with the section they're on, e.g. `Calculus review › Week 3`. The study pages are HTML files in each course's study pages folder in the vault (`<vault>/<Course>/<studyPagesFolder>/`); any `.html` file in the vault opens as a study tab, and a new study page goes in that folder. Grep the page for that lecture or topic to see exactly what they're reading.
-2. Use that context. When the question says "this", "here" or "it", it means the selection, else the open note: read the note (`<vault>/<note>`) before answering. You can also read the brain folder (`<vault>/<brainFolder>/`) to pitch the answer at what they know.
+2. Use that context. If the event has an `image` field, open that vault-relative image with the Read tool first. Answer from the actual pixels; if opening fails, say so. When the question says "this", "here" or "it", it means the selection, else the open note: read the note (`<vault>/<note>`) before answering. You can also read the brain folder (`<vault>/<brainFolder>/`) to pitch the answer at what they know.
 3. Write the answer with the **Write** tool to `<vault>/.obsidian/plugins/claude-chat/chat/replies/<id>.md`. Never write it with a shell command (shells mangle `\\` in LaTeX).
 4. In this window, write at most one short line (for example "Answered: eigenvalues of a projection"). The user reads the answer in Graphite, not here.
 

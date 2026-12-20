@@ -196,11 +196,15 @@ export async function run(kind, item, anchor) {
   if (kind === 'mistake') return STUDY.mistakeForm({ src: item.src, page: item.page, question: item.text || '', ...(item.img ? { img: item.img } : {}) });
 }
 
-// The selection Graphie gets: the text (or the Markdown of a screenshot), where the screenshot is, and the page.
+// The selection Graphie gets: the text (or the Markdown of a screenshot) and the page. The screenshot itself goes
+// along as an attached image. A screenshot with no text also names its file here, so an AI that only reads the
+// selection (an older Claude Code chat watcher, say) still knows there is a picture to open.
 function forGraphie(item) {
   const where = item.src ? fileName(item.src) + (item.page ? ` p.${item.page}` : '') : '';
-  return [item.text, item.img ? `[${t('cap.title')}: ${item.img}]` : '', where ? '— ' + where : ''].filter(Boolean).join('\n');
+  const shot = item.img && !item.text ? `[${t('cap.title')}: ${item.img}]` : '';
+  return [item.text, shot, where ? '— ' + where : ''].filter(Boolean).join('\n');
 }
+const whereLabel = item => item.src ? fileName(item.src) + (item.page ? ' p.' + item.page : '') : '';
 function askGraphie(item, prompt = '') {
   const cap = plugins()?.getPlugin?.('claude-capture'), chat = plugins()?.getPlugin?.('claude-chat');
   if (!chat) { H.toast(t('cap.noChat')); return false; }
@@ -209,6 +213,7 @@ function askGraphie(item, prompt = '') {
   if (cap) cap.lastSel = { text, heading: item.page ? `page=${item.page}` : '', at: Date.now() + 1, path: item.src };
   else chat.extSel = { text, page: item.page, at: Date.now() + 1, path: item.src };
   chat.show?.();
+  if (item.img) chat.attachImage?.(item.img, whereLabel(item));
   chat.renderChips?.();
   if (prompt && chat.input) { chat.input.value = prompt; return chat.send?.(); }
   setTimeout(() => chat.input?.focus(), 50);
