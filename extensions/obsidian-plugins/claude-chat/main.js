@@ -56,12 +56,15 @@ const mouth = (cx, y, c = '#3a3150') => `<path d="M${cx - 2.2} ${y}q1.1 1.5 2.2 
 const cheeks = (cx, y, gap = 13.5, c = '#ff9db8') => `<ellipse cx="${cx - gap}" cy="${y}" rx="3" ry="1.9" fill="${c}" opacity=".5"/><ellipse cx="${cx + gap}" cy="${y}" rx="3" ry="1.9" fill="${c}" opacity=".5"/>`;
 const face = (cx, y, o = {}) => eyes(cx, y, o.gap, o.r) + mouth(cx, y + 3.6) + cheeks(cx, y + 3.4, (o.gap || 9) + 4.5);
 const MASCOTS = {
+  // A round cream face in a little graduation cap; the tassel swings while Graphie is thinking.
   graphie: { name: 'Graphie', art: () =>
     '<defs><radialGradient id="ccg-face" cx=".42" cy=".38" r=".7"><stop offset="0" stop-color="#fff3dc"/><stop offset="1" stop-color="#ffd59e"/></radialGradient></defs>' +
-    '<g class="cc-hat"><path d="M24.5 17.5L32 4l7.5 13.5z" fill="#f6c47c" stroke="#f6c47c" stroke-width="2" stroke-linejoin="round"/>' +
-    '<path d="M29.2 9L32 4l2.8 5z" fill="#4b4a58" stroke="#4b4a58" stroke-width="1.6" stroke-linejoin="round"/>' +
-    '<path d="M27 17.5q2.5 1.6 5 0 2.5 1.6 5 0" fill="none" stroke="#e3a95c" stroke-width="1.3" stroke-linecap="round"/></g>' +
-    '<circle cx="32" cy="37" r="21" fill="url(#ccg-face)" stroke="#ecb874" stroke-width="1.5"/>' + face(32, 37) },
+    '<circle cx="32" cy="38" r="21" fill="url(#ccg-face)" stroke="#ecb874" stroke-width="1.5"/>' + face(32, 38) +
+    '<path d="M21.5 15.5v5.2q10.5 4.6 21 0v-5.2z" fill="#2f3552"/>' +
+    '<path d="M32 5.5l18 7.2-18 7.2-18-7.2z" fill="#434b73" stroke="#434b73" stroke-width="1.6" stroke-linejoin="round"/>' +
+    '<circle cx="32" cy="12.7" r="1.6" fill="#ffc94d"/>' +
+    '<g class="cc-hat"><path d="M32 12.7L46.5 15v7" fill="none" stroke="#ffc94d" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="M44.8 21.5h3.4l.6 4.2h-4.6z" fill="#ffc94d"/></g>' },
   owl: { name: 'Owl', art: () =>
     '<path d="M16 20q0-8 6-9 1.5 4 2.5 7.5M48 20q0-8-6-9-1.5 4-2.5 7.5" fill="#c08c60"/>' +
     '<ellipse cx="32" cy="37" rx="21" ry="20" fill="#cf9d70"/>' +
