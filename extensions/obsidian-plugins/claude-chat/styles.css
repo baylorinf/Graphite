@@ -255,8 +255,8 @@ body.cc-float-open #ribbon [data-short=graphie] { background: var(--sel, var(--b
 
 /* Phones: the window is a sheet from the bottom; Graphie opens from the Graphie button */
 @media (max-width: 760px) {
-  .cc-float { left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important; width: auto !important;
-    height: 86dvh !important; border-radius: 16px 16px 0 0; border-bottom: 0; }
+  .cc-float { left: 0 !important; right: 0 !important; bottom: var(--m-bar, 0px) !important; top: auto !important; width: auto !important;
+    height: calc(86dvh - var(--m-bar, 0px)) !important; /* stops above the app's bottom bar */ border-radius: 16px 16px 0 0; border-bottom: 0; }
   .cc-float .cc-head { cursor: default; }
   .cc-rz, .cc-mascot, .cc-peek { display: none !important; }
 }

@@ -169,7 +169,7 @@ async function main() {
   /* ---------- 2. Review ratings that can't be saved ---------- */
   await test('review: a failed save shows "not saved" with Retry; __moFlush reports reviewUnsaved with the message in Chinese; retry saves', async p => {
     let fail = true;
-    await p.route(origin + '/api/file?path=.obsidian%2Fmyobsidian%2Freview.json', r => (fail && r.request().method() !== 'GET' ? r.fulfill({ status: 500, json: { error: 'disk full' } }) : r.continue()));
+    await p.route(origin + '/api/file?path=.obsidian%2Fgraphite%2Freview.json', r => (fail && r.request().method() !== 'GET' ? r.fulfill({ status: 500, json: { error: 'disk full' } }) : r.continue()));
     await p.evaluate(async () => { const RV = await import('/review.js'); RV.rate({ id: 'card-x', path: 'Cards.md' }, 3); });
     const flushed = await p.evaluate(() => window.__moFlush());
     assert.equal(flushed.ok, false); assert.equal(flushed.reviewUnsaved, true);
@@ -179,7 +179,7 @@ async function main() {
     fail = false;
     await p.locator('.review-unsaved-bar button').click();
     await p.locator('.review-unsaved-bar').waitFor({ state: 'detached' });
-    const disk = JSON.parse(await fs.readFile(path.join(vault, '.obsidian/myobsidian/review.json'), 'utf8'));
+    const disk = JSON.parse(await fs.readFile(path.join(vault, '.obsidian/graphite/review.json'), 'utf8'));
     assert.ok(disk.cards['card-x']);
     const after = await p.evaluate(() => window.__moFlush());
     assert.equal(after.ok, true); assert.ok(!after.reviewUnsaved);
@@ -198,7 +198,7 @@ async function main() {
     await p.evaluate(() => { localStorage.setItem('mo:reviewPending:w3', JSON.stringify({ vault: '', ops: [{ k: 'days', id: '99999', inc: 1, u: 'same-op-1' }] })); localStorage.setItem('mo:reviewPendingIndex', JSON.stringify(['w3'])); });
     await p.reload(); await p.waitForFunction(() => typeof window.__moFlush === 'function'); await sleep(400);
     await p.evaluate(() => window.__moFlush());
-    const disk = JSON.parse(await fs.readFile(path.join(vault, '.obsidian/myobsidian/review.json'), 'utf8'));
+    const disk = JSON.parse(await fs.readFile(path.join(vault, '.obsidian/graphite/review.json'), 'utf8'));
     assert.equal(disk.days['99999'], 1);
   });
 

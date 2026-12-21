@@ -44,7 +44,7 @@ async function main() {
       return { cards };
     }, note);
     assert.equal(Object.keys(initial.cards).length, 5);
-    const file = path.join(vault, '.obsidian/myobsidian/review.json');
+    const file = path.join(vault, '.obsidian/graphite/review.json');
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, JSON.stringify(initial));
     const openPage = async () => {

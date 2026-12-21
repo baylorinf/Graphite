@@ -273,7 +273,7 @@ async function main() {
         void reps;
       }
       assert.deepEqual(errors.filter(e => /review|undefined|null/i.test(e)), []);
-      const disk = JSON.parse(await fs.readFile(path.join(A, '.obsidian/myobsidian/review.json'), 'utf8'));
+      const disk = JSON.parse(await fs.readFile(path.join(A, '.obsidian/graphite/review.json'), 'utf8'));
       for (const c of Object.values(disk.cards || {})) assert.ok((c.reps || 0) <= 1, 'a card was rated twice: ' + JSON.stringify(c));
     });
 

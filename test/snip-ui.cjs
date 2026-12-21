@@ -210,7 +210,7 @@ async function main() {
       const msg = await p.evaluate(() => window.app.plugins.getPlugin('claude-chat').msgs.find(m => /not familiar/.test(m.text)));
       assert.match(msg.selection, /Injective maps keep distinct points apart/);
       await p.evaluate(async () => (await import('/review.js')).flushReview());
-      const review = JSON.parse(await read('.obsidian/myobsidian/review.json'));
+      const review = JSON.parse(await read('.obsidian/graphite/review.json'));
       const card = Object.values(review.items).find(i => i.tag === 'unfamiliar');
       assert.ok(card, 'unfamiliar card');
       assert.equal(card.q, 'Injective maps keep distinct points apart');
