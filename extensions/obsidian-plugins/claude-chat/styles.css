@@ -194,6 +194,7 @@
 .cc-ask .cc-connect-buttons { display: flex; gap: 8px; justify-content: flex-end; }
 
 /* ---------- Floating window (Settings → Graphie → Floating window) ---------- */
+/* Above the page, below the app's own pop-up menus (48+) and dialogs (50+), so a menu is never hidden under Graphie. */
 .cc-float { position: fixed; z-index: 45; display: flex; flex-direction: column; min-width: 0; background: var(--bg);
   border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
   box-shadow: 0 22px 60px rgba(20,16,48,.24), 0 3px 10px rgba(20,16,48,.10); animation: cc-pop .17s ease-out; transform-origin: bottom right; }

@@ -136,7 +136,7 @@ body {
   #topbar #reference-button {display:none}
   #tabbar .tab {max-width:calc(100cqi - 175px)}
 }
-#note-actions { position:absolute; z-index:19; right:12px; background:var(--bg); border:1px solid var(--border); padding:4px; border-radius:7px; box-shadow:var(--shadow); max-width:calc(100% - 24px); }
+#note-actions { position:absolute; z-index:48; right:12px; background:var(--bg); border:1px solid var(--border); padding:4px; border-radius:7px; box-shadow:var(--shadow); max-width:calc(100% - 24px); }
 #note-actions button { display:flex; align-items:center; gap:10px; padding:9px 12px; width:100%; text-align:left; font-size:13px; border-radius:4px; }
 #note-actions svg { width:16px; height:16px; flex:none; color:var(--text-muted); }
 #note-actions button:hover { background:var(--bg-hover); }
