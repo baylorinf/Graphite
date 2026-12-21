@@ -37,6 +37,12 @@ async function which(name) {
 const FRAMEWORKS = {
   dsh: {
     name: 'DeepSeek Harness',
+    own: file => {
+      const dirs = [path.join(os.homedir(), '.dsh')];
+      const i = String(file || '').toLowerCase().lastIndexOf(path.sep + 'resources' + path.sep);
+      if (i > 0) dirs.push(file.slice(0, i)); // the install folder (…/DeepSeek Harness)
+      return dirs;
+    },
     names: /^dsh(\.cmd|\.exe)?$/i,
     async find(custom) {
       if (custom) return (await isFile(custom)) ? custom : null; // a path the user set is used as is, or not at all
@@ -73,6 +79,9 @@ const FRAMEWORKS = {
   },
   codex: {
     name: 'Codex CLI',
+    // Its own settings, skills and instructions: reading these is the program starting up, not the user's data.
+    own: () => [path.join(os.homedir(), '.codex'), path.join(os.homedir(), '.agents'),
+      ...(process.env.APPDATA ? [path.join(process.env.APPDATA, 'npm', 'node_modules', '@openai', 'codex')] : [])],
     names: /^codex(\.cmd|\.exe)?$/i,
     async find(custom) {
       if (custom) return (await isFile(custom)) ? custom : null;
@@ -136,10 +145,12 @@ function commandPaths(cmd) {
   const source = displayedScript(String(cmd || ''));
   // UNC server names are hostnames, addresses, or the Windows device namespace.
   // Require a separator after a plausible host, not just two escape characters.
-  const unc = /^(?:\\{2,}|\/{2,})(?:[\p{L}\p{N}_.-]+|\?)[\\/]+[^\\/\s]/u;
+  // Exactly one separator after the server: "\\\\s\\\\S" (a regex) has two, so it is not one.
+  const unc = /^(?:\\{2,}|\/{2,})(?:[\p{L}\p{N}_.-]+|\?)[\\/](?![\\/])[^\\/\s]/u;
   for (const field of source.split(/["'`|;&<>\r\n]/)) {
     for (const arg of field.trim().split(/\s+(?=-)|[\s=,(\[]+(?=[A-Za-z]:[\\/]|\\\\|\/\/|\.\.?[\\/])/)) {
-      const drive = arg.search(/[A-Za-z]:[\\/]/);
+      // A drive letter starts the argument or follows a non-letter: the "s:/" in "https://" is not drive S:.
+      const drive = /^[a-z][a-z0-9+.-]*:\/\//i.test(arg) && !/^file:/i.test(arg) ? -1 : arg.search(/(?<![A-Za-z])[A-Za-z]:[\\/]/);
       if (drive >= 0) paths.push(arg.slice(drive));
       else if (/^(?:\\{2,}|\/{2,})/.test(arg)) {
         if (unc.test(arg)) paths.push(arg.replace(/^(?:\\{2,}|\/{2,})/, '\\\\'));
@@ -226,6 +237,7 @@ module.exports = function createFrameworks({ HttpError }) {
     const st = { text: '', final: '', failure: '', reads: [], completed: null };
     let err = '', buf = '', timedOut = false, aborted = false, outside = '', operation = '';
     // Every path the framework touches must be inside the allowed folders (and not in a left-out folder).
+    const own = F.own ? F.own(info.path) : [];
     const check = p => {
       if (!allow || outside) return;
       const list = [...(p.paths || []), ...commandPaths(p.command)];
@@ -233,7 +245,8 @@ module.exports = function createFrameworks({ HttpError }) {
         const abs = path.resolve(cwd, String(raw).replace(/^["']|["']$/g, ''));
         const leftOut = (allow.skip || []).some(n => abs.split(/[\\/]/).some(seg => seg.toLowerCase() === String(n).toLowerCase()));
         // Programs it runs (python.exe, powershell) and its own temp files are not the user's data.
-        const tool = /\.(exe|com|cmd|bat)$/i.test(abs) || (process.env.SystemRoot && inside(abs, process.env.SystemRoot)) || inside(abs, os.tmpdir());
+        const tool = /\.(exe|com|cmd|bat)$/i.test(abs) || (process.env.SystemRoot && inside(abs, process.env.SystemRoot)) || inside(abs, os.tmpdir()) ||
+          (p.step !== 'write' && own.some(d => inside(abs, d)));
         const ok = !leftOut && (tool || allow.roots.some(r => inside(abs, r)));
         if (!ok) { outside = abs; operation = p.command ? 'commandPath' : p.step; killTree(child); return; }
       }

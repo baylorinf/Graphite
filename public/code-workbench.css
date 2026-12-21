@@ -150,7 +150,7 @@ body.mode-code #left, body.mode-code .resizer[data-resize="left"], body.mode-cod
 .wa-send-row { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 
 /* Ctrl+P: find a file in the project */
-.wb-quick { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); z-index: 40; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow, 0 8px 28px rgba(0,0,0,.2)); padding: 8px; }
+.wb-quick { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); z-index: 48; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow, 0 8px 28px rgba(0,0,0,.2)); padding: 8px; }
 .wb-quick[hidden] { display: none; }
 .wb-quick-input { width: 100%; box-sizing: border-box; }
 .wb-quick-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }

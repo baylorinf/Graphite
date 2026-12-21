@@ -57,6 +57,21 @@ test('Windows command paths reported by local frameworks', { skip: process.platf
     await run(codex(script));
     await run(dsh(script));
   });
+  await t.test('a web address is not drive S:, and a doubled-backslash regex is not a network path', async () => {
+    for (const cmd of ['Invoke-WebRequest https://example.com/x -OutFile out.html', 'curl.exe -s "https://example.com/a/b"',
+      String.raw`$t -split '\\s\\S'`, String.raw`node -e "[...t.matchAll(/\\s\\S]*?)endobj\\gm)]"`]) {
+      await run(codex(cmd)); await run(dsh(cmd));
+    }
+  });
+  await t.test("reading the program's own skills and settings is not the user's data", async () => {
+    const home = require('node:os').homedir();
+    await run(codex("Get-Content '" + path.join(home, '.agents', 'skills', 'obsidian-import', 'SKILL.md') + "'"));
+    await run(codex("Get-Content '" + path.join(home, '.codex', 'config.toml') + "'"));
+    await run(dsh("Get-Content '" + path.join(home, '.dsh', 'settings.json') + "'"));
+    // …but another program's folder, or the rest of the home folder, still is.
+    await blocked(codex("Get-Content '" + path.join(home, '.dsh', 'settings.json') + "'"), path.join(home, '.dsh', 'settings.json'));
+    await blocked(codex("Get-Content '" + path.join(home, 'Documents', 'x.md') + "'"), path.join(home, 'Documents', 'x.md'));
+  });
   await t.test('nested string literals keep escaped separators inside the relative path', async () => {
     const cmd = 'python -c "open(' + "'" + rel.replaceAll('\\', '\\\\') + "'" + ')"';
     await run(codex(cmd));
