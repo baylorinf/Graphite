@@ -47,45 +47,44 @@ ICON.gear = svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 
 
 // Graphie's look in the corner of the window (Settings → Graphie). Original drawings, 64×64. The eyes are one
 // group (.cc-eyes) so they can blink, and look up while Graphie is thinking.
-const eyes = (lx, rx, y, r = 4.2, pupil = '#1d1b2e') =>
-  `<g class="cc-eyes"><ellipse cx="${lx}" cy="${y}" rx="${r}" ry="${r * 1.15}" fill="#fff"/><ellipse cx="${rx}" cy="${y}" rx="${r}" ry="${r * 1.15}" fill="#fff"/>` +
-  `<g class="cc-pupils"><circle cx="${lx + 0.6}" cy="${y + 0.8}" r="${r * 0.55}" fill="${pupil}"/><circle cx="${rx + 0.6}" cy="${y + 0.8}" r="${r * 0.55}" fill="${pupil}"/>` +
-  `<circle cx="${lx + 1.6}" cy="${y - 0.6}" r="${r * 0.2}" fill="#fff"/><circle cx="${rx + 1.6}" cy="${y - 0.6}" r="${r * 0.2}" fill="#fff"/></g></g>`;
+const eyes = (lx, rx, y, r = 3.4, ink = '#2b2440') =>
+  `<g class="cc-eyes"><ellipse cx="${lx}" cy="${y}" rx="${r * 0.82}" ry="${r}" fill="${ink}"/><ellipse cx="${rx}" cy="${y}" rx="${r * 0.82}" ry="${r}" fill="${ink}"/>` +
+  `<g class="cc-pupils"><circle cx="${lx + r * 0.28}" cy="${y - r * 0.38}" r="${r * 0.32}" fill="#fff"/><circle cx="${rx + r * 0.28}" cy="${y - r * 0.38}" r="${r * 0.32}" fill="#fff"/></g></g>`;
+const cheeks = (lx, rx, y, c = '#ff9bb8') => `<ellipse cx="${lx}" cy="${y}" rx="3.6" ry="2.2" fill="${c}" opacity=".55"/><ellipse cx="${rx}" cy="${y}" rx="3.6" ry="2.2" fill="${c}" opacity=".55"/>`;
+const smile = (x, y, w = 3.2, c = '#2b2440') => `<path d="M${x - w} ${y}q${w} ${w * 0.9} ${w * 2} 0" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round"/>`;
 const MASCOTS = {
   graphie: { name: 'Graphie', art: () =>
-    '<defs><linearGradient id="ccg-hex" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b6bff"/><stop offset="1" stop-color="#4f86ff"/></linearGradient></defs>' +
-    '<path d="M32 5l23 13.3v27.4L32 59 9 45.7V18.3z" fill="url(#ccg-hex)"/>' +
-    '<path d="M32 5v12M55 18.3l-10 6M9 18.3l10 6M32 59V47M55 45.7l-10-6M9 45.7l10-6" stroke="#fff" stroke-opacity=".18" stroke-width="2"/>' +
-    eyes(24, 40, 30, 4.6) + '<path d="M27 40q5 4 10 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>' +
-    '<circle cx="18.5" cy="38" r="2.6" fill="#ff8fb8" opacity=".55"/><circle cx="45.5" cy="38" r="2.6" fill="#ff8fb8" opacity=".55"/>' },
+    '<defs><linearGradient id="ccg-hex" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a996ff"/><stop offset="1" stop-color="#7b8dff"/></linearGradient></defs>' +
+    '<path d="M32 9l19 11v22L32 53 13 42V20z" fill="url(#ccg-hex)" stroke="url(#ccg-hex)" stroke-width="9" stroke-linejoin="round"/>' +
+    '<path d="M21 17q11-6 22 0" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2.6" stroke-linecap="round"/>' +
+    eyes(25, 39, 33) + smile(32, 40) + cheeks(19.5, 44.5, 39) },
   owl: { name: 'Owl', art: () =>
-    '<path d="M14 16l6 8M50 16l-6 8" stroke="#7a4f2e" stroke-width="5" stroke-linecap="round"/>' +
-    '<ellipse cx="32" cy="36" rx="21" ry="22" fill="#9a6a43"/><ellipse cx="32" cy="44" rx="13" ry="12" fill="#e9cfa8"/>' +
-    '<path d="M26 47l2 2 2-2 2 2 2-2 2 2 2-2" fill="none" stroke="#c9a878" stroke-width="1.4"/>' +
-    '<circle cx="24" cy="31" r="8" fill="#f6ead6"/><circle cx="40" cy="31" r="8" fill="#f6ead6"/>' + eyes(24, 40, 31, 4.4) +
-    '<path d="M16 31h-3M48 31h3M32 31h0" stroke="#3a3a48" stroke-width="1.6"/><circle cx="24" cy="31" r="8.5" fill="none" stroke="#3a3a48" stroke-width="1.6"/><circle cx="40" cy="31" r="8.5" fill="none" stroke="#3a3a48" stroke-width="1.6"/>' +
-    '<path d="M29.5 38l2.5 4 2.5-4z" fill="#f2a33a"/>' },
+    '<path d="M15 19q-1-8 6-9 2 5 3 8M49 19q1-8-6-9-2 5-3 8" fill="#b98258"/>' +
+    '<ellipse cx="32" cy="36" rx="21" ry="21" fill="#c89466"/>' +
+    '<ellipse cx="32" cy="45" rx="12" ry="10" fill="#f3dfc3"/>' +
+    '<circle cx="24.5" cy="32" r="7.5" fill="#f7ead8"/><circle cx="39.5" cy="32" r="7.5" fill="#f7ead8"/>' +
+    eyes(24.5, 39.5, 32, 3.3) + '<path d="M30 38.5h4l-2 2.8z" fill="#f0a13a" stroke="#f0a13a" stroke-width="1.2" stroke-linejoin="round"/>' + cheeks(17, 47, 40) },
   cat: { name: 'Cat', art: () =>
-    '<path d="M12 28L13 8l14 10M52 28L51 8 37 18" fill="#f2a65e"/><path d="M16 22l1-9 7 6M48 22l-1-9-7 6" fill="#ffd2b0"/>' +
-    '<ellipse cx="32" cy="36" rx="22" ry="20" fill="#f2a65e"/><path d="M22 20q10-4 20 0" stroke="#d9823e" stroke-width="2.4" fill="none"/>' +
-    eyes(23.5, 40.5, 34, 4.4, '#2b3a1e') + '<path d="M30 42h4l-2 2.4z" fill="#e0607e"/>' +
-    '<path d="M32 44.4v2M32 46.4q-3 2.4-5.5 0M32 46.4q3 2.4 5.5 0" fill="none" stroke="#7a4524" stroke-width="1.5" stroke-linecap="round"/>' +
-    '<path d="M8 40l9 1M8 45l9-1M56 40l-9 1M56 45l-9-1" stroke="#7a4524" stroke-width="1.1" stroke-linecap="round" opacity=".55"/>' },
+    '<path d="M14 27L15 11l12 9M50 27L49 11 37 20" fill="#f7b986" stroke="#f7b986" stroke-width="4" stroke-linejoin="round"/>' +
+    '<path d="M18 21l.6-5.5 4.6 3.6M46 21l-.6-5.5-4.6 3.6" fill="#ffd9c2"/>' +
+    '<ellipse cx="32" cy="36" rx="21" ry="18" fill="#f7b986"/>' +
+    eyes(24, 40, 34) + '<ellipse cx="32" cy="39.5" rx="1.8" ry="1.2" fill="#e8708c"/>' +
+    '<path d="M32 40.7q-1.6 2.4-3.6 1.4M32 40.7q1.6 2.4 3.6 1.4" fill="none" stroke="#2b2440" stroke-width="1.5" stroke-linecap="round"/>' + cheeks(18.5, 45.5, 40) },
   bot: { name: 'Robot', art: () =>
-    '<path d="M32 13V7" stroke="#5f6f92" stroke-width="2.6"/><circle cx="32" cy="6" r="3.4" fill="#ffcc4d" class="cc-bot-light"/>' +
-    '<rect x="10" y="13" width="44" height="40" rx="13" fill="#6f80a6"/><rect x="5" y="27" width="6" height="12" rx="3" fill="#5f6f92"/><rect x="53" y="27" width="6" height="12" rx="3" fill="#5f6f92"/>' +
-    '<rect x="16" y="21" width="32" height="20" rx="9" fill="#1e2438"/>' +
-    '<g class="cc-eyes"><rect x="21.5" y="27" width="7" height="8" rx="3.5" fill="#5ef1d6"/><rect x="35.5" y="27" width="7" height="8" rx="3.5" fill="#5ef1d6"/></g>' +
-    '<path d="M26 47h12" stroke="#d7def0" stroke-width="2.4" stroke-linecap="round"/>' },
+    '<path d="M32 14V9" stroke="#7d8fb8" stroke-width="2.6" stroke-linecap="round"/><circle cx="32" cy="8" r="3.2" fill="#ffcc4d" class="cc-bot-light"/>' +
+    '<rect x="11" y="14" width="42" height="38" rx="14" fill="#9db0d6"/><rect x="6.5" y="28" width="5" height="10" rx="2.5" fill="#7d8fb8"/><rect x="52.5" y="28" width="5" height="10" rx="2.5" fill="#7d8fb8"/>' +
+    '<rect x="17" y="22" width="30" height="21" rx="9" fill="#2c3552"/>' +
+    '<g class="cc-eyes"><rect x="23" y="28" width="5.5" height="7.5" rx="2.75" fill="#6ff3dc"/><rect x="35.5" y="28" width="5.5" height="7.5" rx="2.75" fill="#6ff3dc"/></g>' +
+    '<path d="M29 39q3 2 6 0" fill="none" stroke="#6ff3dc" stroke-width="1.6" stroke-linecap="round"/>' },
   blob: { name: 'Blob', art: () =>
-    '<defs><linearGradient id="ccg-blob" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c48bff"/><stop offset="1" stop-color="#7b5cff"/></linearGradient></defs>' +
-    '<path d="M32 6C40 16 55 26 55 40c0 11-10 18-23 18S9 51 9 40C9 26 24 16 32 6z" fill="url(#ccg-blob)"/>' +
-    '<ellipse cx="22" cy="28" rx="4" ry="6" fill="#fff" opacity=".35" transform="rotate(25 22 28)"/>' + eyes(25, 39, 39, 4.2) +
-    '<path d="M28.5 47q3.5 3 7 0" fill="none" stroke="#3b2370" stroke-width="2.2" stroke-linecap="round"/>' },
+    '<defs><linearGradient id="ccg-blob" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4b0ff"/><stop offset="1" stop-color="#9a7bff"/></linearGradient></defs>' +
+    '<path d="M32 8C41 18 54 27 54 40c0 10-9 16-22 16S10 50 10 40C10 27 23 18 32 8z" fill="url(#ccg-blob)"/>' +
+    '<ellipse cx="22.5" cy="29" rx="3" ry="5" fill="#fff" opacity=".4" transform="rotate(28 22.5 29)"/>' +
+    eyes(25.5, 38.5, 39) + smile(32, 45.5) + cheeks(19.5, 44.5, 45) },
   bubble: { name: 'Chat bubble', art: () =>
-    '<defs><linearGradient id="ccg-bub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7b5cff"/><stop offset="1" stop-color="#4f86ff"/></linearGradient></defs>' +
-    '<path d="M32 9c13.8 0 24 9 24 20.5S45.8 50 32 50c-3 0-5.8-.4-8.4-1.1L12 55l2.8-10.2C10.6 40.9 8 35.4 8 29.5 8 18 18.2 9 32 9z" fill="url(#ccg-bub)"/>' +
-    '<g class="cc-eyes"><circle cx="22" cy="30" r="3.2" fill="#fff"/><circle cx="32" cy="30" r="3.2" fill="#fff"/><circle cx="42" cy="30" r="3.2" fill="#fff"/></g>' },
+    '<defs><linearGradient id="ccg-bub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8f7bff"/><stop offset="1" stop-color="#5f95ff"/></linearGradient></defs>' +
+    '<path d="M32 10c13.8 0 24 8.8 24 20S45.8 50 32 50c-3 0-5.8-.4-8.4-1.1L13 54l2.6-9.4C11.2 40.6 8 35.6 8 30 8 18.8 18.2 10 32 10z" fill="url(#ccg-bub)"/>' +
+    '<g class="cc-eyes"><circle cx="22" cy="30" r="3" fill="#fff"/><circle cx="32" cy="30" r="3" fill="#fff"/><circle cx="42" cy="30" r="3" fill="#fff"/></g>' },
 };
 const MASCOT_IDS = [...Object.keys(MASCOTS), 'none'];
 const mascotSvg = id => `<svg class="cc-mascot-art" viewBox="0 0 64 64" aria-hidden="true">${(MASCOTS[id] || MASCOTS.graphie).art()}</svg>`;
