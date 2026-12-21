@@ -3819,7 +3819,16 @@ async function boot() {
   $('#st-sync').addEventListener('click', () => openSettings('sync'));
 
   window.myobsidianDesktop?.setLanguage(getLang());
-  if (window.myobsidianDesktop?.onUpdate) { window.myobsidianDesktop.onUpdate(showUpdate); checkUpdates(); }
+  if (window.myobsidianDesktop?.onUpdate) {
+    window.myobsidianDesktop.onUpdate(showUpdate); checkUpdates();
+    // Graphite can stay open for days: look again every 30 minutes, and on coming back to it after 30 minutes
+    // away, so a new version shows up without restarting. Quiet (no toast); the update button appears.
+    const EVERY = 30 * 60 * 1000;
+    let lastUpdateCheck = Date.now();
+    const recheck = () => { if (Date.now() - lastUpdateCheck < EVERY - 1000 || installingUpdate) return; lastUpdateCheck = Date.now(); checkUpdates(); };
+    setInterval(recheck, EVERY);
+    addEventListener('focus', recheck);
+  }
   initSettings(host);
   updateReviewBadge();
   setInterval(updateReviewBadge, 60 * 1000); // new day → new reviews
