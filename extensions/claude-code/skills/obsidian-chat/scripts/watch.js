@@ -5,7 +5,8 @@
 //   node watch.js [chatDir]
 //
 // Output lines:
-//   MSG {"id":"m-…","text":"…","note":"path.md","selection":"…","study":"LA review"}   a message to answer
+//   MSG {"id":"m-…","conv":"c-…","text":"…","note":"path.md","selection":"…","study":"LA review"}   a message to answer
+//        ("conv" is the chat it belongs to; "switched": true when it is a different chat from the last message)
 //   TASK {"id":"t-…","task":"ai-check"|"ai-questions","note":"path.md","title":"…","lang":"zh-CN"}   a job from Check / Quiz;
 //        answer with replies/<id>.json
 //   BUSY <pid>                                                                       another session is listening; exiting
@@ -47,7 +48,9 @@ function messages() {
   let out = [];
   for (const l of lines) {
     let m; try { m = JSON.parse(l); } catch { continue; }
-    if (m.type === "new") out = []; // "New chat" marker: older messages don't need answers any more
+    // "New chat" marker: older messages without a chat id don't need answers any more. Messages with one
+    // ("conv") belong to a chat the user can go back to, so they are answered whenever they come.
+    if (m.type === "new") out = out.filter(x => x.conv);
     else if (m.type === "user" && m.id && !m.via) out.push(m);
   }
   return out;
@@ -66,6 +69,7 @@ function tasks() {
 }
 
 const seen = new Set();
+let lastConv = null;
 function beat() {
   const pending = messages().filter(m => !answered(m.id)).map(m => m.id);
   try {
@@ -84,9 +88,11 @@ function tick() {
   for (const m of messages()) {
     if (seen.has(m.id) || answered(m.id)) continue;
     seen.add(m.id);
-    const ev = { id: m.id, text: m.text, note: m.note || "", selection: m.selection || "", study: m.study || "", at: m.at || "" };
+    const ev = { id: m.id, ...(m.conv ? { conv: m.conv } : {}), text: m.text, note: m.note || "", selection: m.selection || "", study: m.study || "", at: m.at || "" };
     if (/^\.obsidian\/graphite\/clips\/[\p{L}\p{N}_-]+\.(?:png|jpe?g|webp)$/iu.test(m.image?.path || '')) ev.image = m.image.path;
     if (m.task) ev.task = m.task; // e.g. "import": the "Find new course files" button
+    if (m.conv && lastConv && m.conv !== lastConv) ev.switched = true;
+    if (m.conv) lastConv = m.conv;
     process.stdout.write("MSG " + JSON.stringify(ev) + "\n");
   }
   for (const t of tasks()) {
