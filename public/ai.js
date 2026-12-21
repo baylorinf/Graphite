@@ -19,7 +19,7 @@ export function initAI(host) {
   // For plugins (the chat panel): window.myobsidianAI
   window.myobsidianAI = { FEATURES, options, choice, setChoice, label, parts, modelFor, request, ccListening, openSettings, onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); } };
   Object.assign(window.myobsidianAI, { AGENT_FEATURES, agent, isApi: v => !!PROVIDERS[v], isLocal: v => !!LOCAL[v], isAgent: v => !!PROVIDERS[v] || !!LOCAL[v], frameworks: () => fwState, refreshFrameworks, errorText, readOnlyFolderOf: p => readOnlyFolderOf(p) });
-  Object.assign(window.myobsidianAI, { studySettings, executor, executorName, chatModel, chatModels, selectChatModel });
+  Object.assign(window.myobsidianAI, { studySettings, executor, executorName, chatModel, chatModels, selectChatModel, studyFolder: () => studyFolder() });
   refreshFrameworks().catch(() => {});
   studySettings().catch(() => {}); // moves the old settings over on the first start after the update
 }

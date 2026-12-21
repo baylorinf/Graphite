@@ -2298,7 +2298,12 @@ $$('[data-rtab]').forEach(b => b.addEventListener('click', () => {
 // Sidebar widths. The note area in the middle always keeps MAIN_MIN pixels, so
 // dragging a divider (or shrinking the window) can never squeeze it to nothing
 // and push the other sidebar past the window edge.
-const SIDE_MIN = 160, SIDE_MAX = 560, MAIN_MIN = 320, SIDE_DEFAULT = { left: 260, right: 280 };
+const SIDE_MIN = 160, SIDE_MAX = 560, MAIN_MIN = 320, SIDE_DEFAULT = { get left() { return leftDefault(); }, right: 280 };
+// The file list needs less room than the note: by default about a sixth of the window (190–250 px), and on a
+// smaller window a width saved earlier is held to a fifth of it, so the note gets the space. A width you drag
+// yourself is kept wherever it fits.
+const leftDefault = () => Math.round(Math.max(190, Math.min(250, innerWidth * 0.17)));
+const leftCap = () => Math.max(SIDE_MIN, Math.round(innerWidth * 0.2));
 function sideWidth(side) {
   const app = $('#app');
   if (app.classList.contains(side + '-collapsed')) return 0;
@@ -2312,7 +2317,7 @@ function setSideWidth(side, want) {
   return v;
 }
 // Re-apply the saved (wanted) widths, shrinking them to fit the current window.
-function fitSides() { for (const side of ['left', 'right']) setSideWidth(side, store.get(side + '-w', SIDE_DEFAULT[side])); }
+function fitSides() { for (const side of ['left', 'right']) { const want = store.get(side + '-w', SIDE_DEFAULT[side]); setSideWidth(side, side === 'left' && !store.get('left-w-dragged', false) ? Math.min(want, leftCap()) : want); } }
 addEventListener('resize', fitSides);
 
 for (const r of $$('.resizer')) {
@@ -2330,6 +2335,7 @@ for (const r of $$('.resizer')) {
       r.classList.remove('active'); document.body.classList.remove('resizing');
       r.removeEventListener('pointermove', move); r.removeEventListener('pointerup', up); r.removeEventListener('lostpointercapture', up);
       store.set(side + '-w', v);
+      if (side === 'left') store.set('left-w-dragged', true);
       if (S.view === 'graph') drawGraph();
     };
     r.addEventListener('pointermove', move); r.addEventListener('pointerup', up); r.addEventListener('lostpointercapture', up);

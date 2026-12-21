@@ -181,7 +181,10 @@ title: a short note title such as "<document name> summary".`,
 - Reply in the language the user wrote their latest question in, even when the note or selection included with it is in another language. Only when the question has no clear language (just a formula or a name) use their usual chat language.
 - When they say "this", "here" or "it", they mean the selected text if there is one, otherwise the open note (both are included in their message when available).
 - Write Markdown: short paragraphs, **bold**, lists, maths as $...$ and $$...$$ (KaTeX), and [[Note name]] for links to their notes. The panel is narrow, so keep answers as short as the question allows and tables to at most three columns.
-- You cannot change their notes yourself. If they ask you to add something to a note, write the text to add; they can press "Add to note" under your answer.`,
+- You cannot change their notes yourself. If they ask you to add something to a note, write the text to add; they can press "Add to note" under your answer.
+- A short follow-up ("and the next one?", "I mean…") continues the earlier turns of this chat: answer it in their light.
+- <student_memory>, when present, is what Graphite remembers about this student from every AI they have used: their weak points, habits and recent questions. Use it to pitch the answer and to connect this question to earlier ones; don't recite it.
+- When this exchange shows something worth remembering next time (a weak point or misconception, a habit or preference, or how this question connects to an earlier one), end your answer with one extra line, exactly: <<remember: short note, at most 25 words, in the student's language>>. Most answers need none; never repeat something already in <student_memory>.`,
 };
 // The JSON shape spelled out for providers whose JSON mode can't take a schema.
 const AI_EXAMPLES = {
@@ -433,7 +436,18 @@ async function jobSystem(task, body) {
   const ui = LANG_NAMES[body.lang] || 'English';
   const base = task === 'chat' ? AI_PROMPTS.chat() : AI_PROMPTS[task](PROFILE.outputLanguage(task, p, ui));
   const block = PROFILE.promptBlock(task, p, study.file());
-  return block ? base + '\n\n' + block : base;
+  const memory = task === 'chat' ? await graphieMemory(p) : '';
+  return [base, block, memory].filter(Boolean).join('\n\n');
+}
+// Graphie's memory (<study record folder>/memory.md, kept by the chat panel): goes with every chat question to an
+// API model or local framework, so changing the AI keeps the memory. Capped, as it is sent every time.
+const MEMORY_CHARS = 3000;
+async function graphieMemory(p) {
+  try {
+    const text = (await fsp.readFile(inVault(path.posix.join(p?.brainFolder || 'Claude Brain', 'memory.md')), 'utf8'))
+      .replace(/^---\n[\s\S]*?\n---\n/, '').replace(/^# .*\n+/, '').replace(/^What every AI[^\n]*\n+/m, '').trim();
+    return text ? `<student_memory>\n${text.length > MEMORY_CHARS ? text.slice(0, MEMORY_CHARS) + '\n…' : text}\n</student_memory>` : '';
+  } catch { return ''; }
 }
 // A clipped screenshot in the vault, for the AI to read (transcribe): PNG/JPEG/WebP, at most 5 MB.
 async function imageOf(rel) {
