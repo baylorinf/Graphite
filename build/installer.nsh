@@ -26,3 +26,19 @@
     DeleteRegValue HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
   ${EndIf}
 !macroend
+
+; An update keeps the old shortcuts but never recreates one that is missing, and never repoints one that leads
+; elsewhere, so after an update Graphite could vanish from Start, or its desktop icon open an old copy. After
+; every install: write the Start menu shortcut, and point an existing desktop shortcut at this copy (one you
+; deleted stays deleted).
+!macro customInstall
+  CreateShortCut "$newStartMenuLink" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
+  ClearErrors
+  WinShell::SetLnkAUMI "$newStartMenuLink" "${APP_ID}"
+  ${If} ${FileExists} "$newDesktopLink"
+    CreateShortCut "$newDesktopLink" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
+    ClearErrors
+    WinShell::SetLnkAUMI "$newDesktopLink" "${APP_ID}"
+  ${EndIf}
+  System::Call 'Shell32::SHChangeNotify(i 0x8000000, i 0, i 0, i 0)'
+!macroend
