@@ -818,44 +818,18 @@ module.exports = class ClaudeChatPlugin extends Plugin {
   }
   toggle() { if (!this.pane) return; if (this.pane.hidden || this.closing) this.show(); else this.hide(); }
   motion() { return !matchMedia('(prefers-reduced-motion: reduce)').matches; }
-  // "Genie", like minimizing a window on a Mac: closing funnels the window into Graphie in the corner (or the
-  // Graphie button when there is no mascot), opening pours it back out. The outline is a clip-path whose sides
-  // curve towards the target while the window slides down into it. Returns the animation, or null when motion
-  // is reduced. On a phone the sheet simply slides.
+  // Opening and minimizing: the window simply fades in while growing a little, and fades out while shrinking a
+  // little, in place. Returns the animation, or null when motion is reduced. On a phone the sheet slides.
   animateFloat(open) {
     const f = this.floatEl;
     if (!f || !this.motion() || !f.animate) return null;
     this.openAnim?.cancel();
-    f.style.transformOrigin = '';
-    let a;
-    if (this.phone()) {
-      const shut = { opacity: 0, transform: 'translateY(40px)' }, full = { opacity: 1, transform: 'none' };
-      a = f.animate(open ? [shut, full] : [full, shut], { duration: open ? 260 : 180, easing: open ? 'cubic-bezier(.16,1,.3,1)' : 'ease-in', fill: open ? 'none' : 'forwards' });
-    } else {
-      const r = f.getBoundingClientRect(), W = r.width, H = r.height;
-      const m = this.mascotEl && !this.mascotEl.hidden ? this.mascotEl : document.querySelector('#ribbon [data-short=graphie]');
-      const t = m ? m.getBoundingClientRect() : { left: innerWidth - 60, right: innerWidth - 20, top: innerHeight - 60, bottom: innerHeight - 20, width: 40, height: 40 };
-      const half = Math.max(6, Math.min(t.width, t.height) * 0.28);
-      const cx = t.left + t.width / 2 - r.left, cy = t.top + t.height / 2 - r.top;
-      const tl = cx - half, tr = cx + half;
-      const ease = x => x * x * (3 - 2 * x);
-      const lerp = (p, q, k) => p + (q - p) * k;
-      const N = 10;
-      // bottom: how far the bottom edge has narrowed to the target; top: the same for the top edge; drop: slide.
-      const frame = (bottom, top, drop, opacity, offset) => {
-        const left = [], right = [];
-        for (let i = 0; i <= N; i++) {
-          const y = i / N, k = lerp(top, bottom, ease(y));
-          left.push(`${lerp(0, tl, k).toFixed(1)}px ${(y * H).toFixed(1)}px`);
-          right.unshift(`${lerp(W, tr, k).toFixed(1)}px ${(y * H).toFixed(1)}px`);
-        }
-        return { offset, opacity, clipPath: `polygon(${[...left, ...right].join(', ')})`, transform: `translateY(${drop.toFixed(1)}px)` };
-      };
-      const fall = Math.max(0, cy);
-      const frames = [frame(0, 0, 0, 1, 0), frame(1, 0.05, 0, 1, 0.42), frame(1, 0.75, fall * 0.55, 1, 0.78), frame(1, 1, fall, 0, 1)];
-      a = f.animate(open ? frames.reverse().map(k => ({ ...k, offset: 1 - k.offset })) : frames,
-        open ? { duration: 420, easing: 'cubic-bezier(.2, .7, .3, 1)' } : { duration: 380, easing: 'cubic-bezier(.5, 0, .8, .45)', fill: 'forwards' });
-    }
+    const phone = this.phone();
+    f.style.transformOrigin = phone ? '50% 100%' : '50% 60%';
+    const shut = { opacity: 0, transform: phone ? 'translateY(40px)' : 'scale(.94)' }, full = { opacity: 1, transform: 'none' };
+    const a = f.animate(open ? [shut, full] : [full, shut], open
+      ? { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' }
+      : { duration: 180, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
     if (open) this.openAnim = a;
     return a;
   }

@@ -1,7 +1,7 @@
 {
   "id": "claude-chat",
   "name": "Graphite Study Assistant",
-  "version": "1.4.7",
+  "version": "1.4.8",
   "minAppVersion": "1.0.0",
   "description": "Ask Graphie about the current note or selection. Click the model name to switch between configured models and local tools.",
   "author": "Graphite",
