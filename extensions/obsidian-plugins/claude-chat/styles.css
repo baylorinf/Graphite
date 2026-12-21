@@ -325,3 +325,8 @@ body.cc-float-open #ribbon [data-short=graphie] { background: var(--sel, var(--b
 @keyframes cc-tassel { from { transform: rotate(-10deg); } to { transform: rotate(12deg); } }
 /* In floating mode the sidebar tab is hidden (Graphie lives in its own window); the app's .side-tabs button rule sets display. */
 .side-tabs .cc-chat-tab[hidden] { display: none !important; }
+/* The floating window is wider than the sidebar: more room between the text and the window's edges. */
+.cc-float .cc-scroll { padding: 18px 24px 10px; }
+.cc-float .cc-composer { padding: 10px 18px 12px; }
+.cc-float .cc-head { padding-left: 14px; padding-right: 10px; }
+@media (max-width: 760px) { .cc-float .cc-scroll { padding: 14px 16px 8px; } .cc-float .cc-composer { padding: 8px 12px 10px; } }
