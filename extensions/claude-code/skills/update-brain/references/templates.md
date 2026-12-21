@@ -1,6 +1,6 @@
 # Brain file templates
 
-Use these when a file in `D:\MyObsidian\vault\Claude Brain\` doesn't exist yet. Replace the bracketed parts.
+Use these when a file in `D:\Graphite\vault\Claude Brain\` doesn't exist yet. Replace the bracketed parts.
 
 ## README.md
 
