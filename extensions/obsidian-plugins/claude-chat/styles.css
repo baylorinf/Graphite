@@ -280,3 +280,35 @@ body.cc-float-open #ribbon [data-short=graphie] { background: var(--sel, var(--b
 .cc-drawer-mem { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 7px; font-size: 12px; color: var(--text); background: none; border: 0; }
 .cc-drawer-mem:hover { background: var(--bg-hover); color: #7b5cff; }
 .cc-drawer-mem svg { width: 15px; height: 15px; }
+/* The default badge has no face: its sparkle turns slowly while Graphie is thinking. */
+.cc-spark { transform-box: fill-box; transform-origin: center; }
+.cc-mascot.is-thinking .cc-spark { animation: cc-spin 2.4s linear infinite; }
+@keyframes cc-spin { to { transform: rotate(360deg); } }
+/* Little life: Graphie floats gently and blinks; leans in on hover, squishes when pressed, wiggles its pencil
+   hat while thinking and hops when an answer arrives. */
+.cc-mascot-art { animation: cc-idle 3.6s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes cc-idle { 0%, 100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-2.5px) scale(1.015, .99); } }
+.cc-mascot:hover .cc-mascot-art { animation: cc-lean .5s ease-out forwards; }
+@keyframes cc-lean { to { transform: rotate(-7deg) translateY(-2px); } }
+.cc-mascot:active .cc-mascot-art { animation: none; transform: scale(1.08, .9); transition: transform .08s; }
+.cc-hat { transform-box: fill-box; transform-origin: 50% 100%; }
+.cc-mascot.is-thinking .cc-hat { animation: cc-wiggle .7s ease-in-out infinite alternate; }
+@keyframes cc-wiggle { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+.cc-mascot.is-thinking .cc-mascot-art { animation-duration: 1.6s; }
+.cc-mascot-pick:hover .cc-mascot-art { animation: cc-lean .5s ease-out forwards; transform-origin: 50% 90%; }
+@media (prefers-reduced-motion: reduce) { .cc-mascot-art, .cc-hat { animation: none !important; } }
+/* Waving: the little hand pops up and waves, and Graphie tilts towards it. */
+.cc-hand { opacity: 0; transform-box: fill-box; transform-origin: 20% 90%; transform: translate(-4px, 4px) scale(.6); transition: opacity .2s, transform .2s; }
+.cc-mascot.is-waving .cc-hand { opacity: 1; animation: cc-wave 1.6s ease-in-out; }
+@keyframes cc-wave {
+  0% { transform: translate(-4px, 4px) scale(.6) rotate(0); }
+  15% { transform: translate(0, -6px) scale(1) rotate(-18deg); }
+  30% { transform: translate(0, -6px) scale(1) rotate(16deg); }
+  45% { transform: translate(0, -6px) scale(1) rotate(-18deg); }
+  60% { transform: translate(0, -6px) scale(1) rotate(16deg); }
+  80% { transform: translate(0, -6px) scale(1) rotate(-6deg); }
+  100% { transform: translate(-4px, 4px) scale(.6) rotate(0); }
+}
+.cc-mascot.is-waving .cc-mascot-art { animation: cc-tilt 1.6s ease-in-out; }
+@keyframes cc-tilt { 0%, 100% { transform: none; } 20%, 70% { transform: rotate(-6deg) translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .cc-mascot.is-waving .cc-hand { animation: none; } }

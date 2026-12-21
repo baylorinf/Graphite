@@ -47,47 +47,50 @@ ICON.gear = svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 
 
 // Graphie's look in the corner of the window (Settings → Graphie). Original drawings, 64×64. The eyes are one
 // group (.cc-eyes) so they can blink, and look up while Graphie is thinking.
-const eyes = (lx, rx, y, r = 3.4, ink = '#2b2440') =>
-  `<g class="cc-eyes"><ellipse cx="${lx}" cy="${y}" rx="${r * 0.82}" ry="${r}" fill="${ink}"/><ellipse cx="${rx}" cy="${y}" rx="${r * 0.82}" ry="${r}" fill="${ink}"/>` +
-  `<g class="cc-pupils"><circle cx="${lx + r * 0.28}" cy="${y - r * 0.38}" r="${r * 0.32}" fill="#fff"/><circle cx="${rx + r * 0.28}" cy="${y - r * 0.38}" r="${r * 0.32}" fill="#fff"/></g></g>`;
-const cheeks = (lx, rx, y, c = '#ff9bb8') => `<ellipse cx="${lx}" cy="${y}" rx="3.6" ry="2.2" fill="${c}" opacity=".55"/><ellipse cx="${rx}" cy="${y}" rx="3.6" ry="2.2" fill="${c}" opacity=".55"/>`;
-const smile = (x, y, w = 3.2, c = '#2b2440') => `<path d="M${x - w} ${y}q${w} ${w * 0.9} ${w * 2} 0" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round"/>`;
+// Faces follow "cute" proportions so they never look uncanny: small eyes set wide apart and low on the face,
+// a tiny mouth close between them, cheeks just below. The default has no face at all.
+const eyes = (cx, y, gap = 9, r = 2.5, ink = '#3a3150') =>
+  `<g class="cc-eyes"><ellipse cx="${cx - gap}" cy="${y}" rx="${r * 0.9}" ry="${r}" fill="${ink}"/><ellipse cx="${cx + gap}" cy="${y}" rx="${r * 0.9}" ry="${r}" fill="${ink}"/>` +
+  `<g class="cc-pupils"><circle cx="${cx - gap + r * 0.35}" cy="${y - r * 0.4}" r="${r * 0.36}" fill="#fff"/><circle cx="${cx + gap + r * 0.35}" cy="${y - r * 0.4}" r="${r * 0.36}" fill="#fff"/></g></g>`;
+const mouth = (cx, y, c = '#3a3150') => `<path d="M${cx - 2.2} ${y}q1.1 1.5 2.2 0q1.1 1.5 2.2 0" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+const cheeks = (cx, y, gap = 13.5, c = '#ff9db8') => `<ellipse cx="${cx - gap}" cy="${y}" rx="3" ry="1.9" fill="${c}" opacity=".5"/><ellipse cx="${cx + gap}" cy="${y}" rx="3" ry="1.9" fill="${c}" opacity=".5"/>`;
+const face = (cx, y, o = {}) => eyes(cx, y, o.gap, o.r) + mouth(cx, y + 3.6) + cheeks(cx, y + 3.4, (o.gap || 9) + 4.5);
 const MASCOTS = {
   graphie: { name: 'Graphie', art: () =>
-    '<defs><linearGradient id="ccg-hex" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a996ff"/><stop offset="1" stop-color="#7b8dff"/></linearGradient></defs>' +
-    '<path d="M32 9l19 11v22L32 53 13 42V20z" fill="url(#ccg-hex)" stroke="url(#ccg-hex)" stroke-width="9" stroke-linejoin="round"/>' +
-    '<path d="M21 17q11-6 22 0" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2.6" stroke-linecap="round"/>' +
-    eyes(25, 39, 33) + smile(32, 40) + cheeks(19.5, 44.5, 39) },
+    '<defs><radialGradient id="ccg-face" cx=".42" cy=".38" r=".7"><stop offset="0" stop-color="#fff3dc"/><stop offset="1" stop-color="#ffd59e"/></radialGradient></defs>' +
+    '<g class="cc-hat"><path d="M24.5 17.5L32 4l7.5 13.5z" fill="#f6c47c" stroke="#f6c47c" stroke-width="2" stroke-linejoin="round"/>' +
+    '<path d="M29.2 9L32 4l2.8 5z" fill="#4b4a58" stroke="#4b4a58" stroke-width="1.6" stroke-linejoin="round"/>' +
+    '<path d="M27 17.5q2.5 1.6 5 0 2.5 1.6 5 0" fill="none" stroke="#e3a95c" stroke-width="1.3" stroke-linecap="round"/></g>' +
+    '<circle cx="32" cy="37" r="21" fill="url(#ccg-face)" stroke="#ecb874" stroke-width="1.5"/>' + face(32, 37) },
   owl: { name: 'Owl', art: () =>
-    '<path d="M15 19q-1-8 6-9 2 5 3 8M49 19q1-8-6-9-2 5-3 8" fill="#b98258"/>' +
-    '<ellipse cx="32" cy="36" rx="21" ry="21" fill="#c89466"/>' +
-    '<ellipse cx="32" cy="45" rx="12" ry="10" fill="#f3dfc3"/>' +
-    '<circle cx="24.5" cy="32" r="7.5" fill="#f7ead8"/><circle cx="39.5" cy="32" r="7.5" fill="#f7ead8"/>' +
-    eyes(24.5, 39.5, 32, 3.3) + '<path d="M30 38.5h4l-2 2.8z" fill="#f0a13a" stroke="#f0a13a" stroke-width="1.2" stroke-linejoin="round"/>' + cheeks(17, 47, 40) },
+    '<path d="M16 20q0-8 6-9 1.5 4 2.5 7.5M48 20q0-8-6-9-1.5 4-2.5 7.5" fill="#c08c60"/>' +
+    '<ellipse cx="32" cy="37" rx="21" ry="20" fill="#cf9d70"/>' +
+    '<path d="M18 33q0-11 14-11t14 11q0 13-14 13T18 33z" fill="#f6e7d3"/>' +
+    face(32, 33, { gap: 7.5 }) + '<path d="M31 37.6h2l-1 1.5z" fill="#f0a13a" stroke="#f0a13a" stroke-width="1.4" stroke-linejoin="round"/>' },
   cat: { name: 'Cat', art: () =>
-    '<path d="M14 27L15 11l12 9M50 27L49 11 37 20" fill="#f7b986" stroke="#f7b986" stroke-width="4" stroke-linejoin="round"/>' +
-    '<path d="M18 21l.6-5.5 4.6 3.6M46 21l-.6-5.5-4.6 3.6" fill="#ffd9c2"/>' +
-    '<ellipse cx="32" cy="36" rx="21" ry="18" fill="#f7b986"/>' +
-    eyes(24, 40, 34) + '<ellipse cx="32" cy="39.5" rx="1.8" ry="1.2" fill="#e8708c"/>' +
-    '<path d="M32 40.7q-1.6 2.4-3.6 1.4M32 40.7q1.6 2.4 3.6 1.4" fill="none" stroke="#2b2440" stroke-width="1.5" stroke-linecap="round"/>' + cheeks(18.5, 45.5, 40) },
+    '<path d="M15 28L16 13l11 8M49 28L48 13 37 21" fill="#f8bd8c" stroke="#f8bd8c" stroke-width="5" stroke-linejoin="round"/>' +
+    '<path d="M19 22l.5-4.5 4 3M45 22l-.5-4.5-4 3" fill="#ffdcc6"/>' +
+    '<ellipse cx="32" cy="37" rx="21" ry="17" fill="#f8bd8c"/>' + face(32, 37) },
   bot: { name: 'Robot', art: () =>
-    '<path d="M32 14V9" stroke="#7d8fb8" stroke-width="2.6" stroke-linecap="round"/><circle cx="32" cy="8" r="3.2" fill="#ffcc4d" class="cc-bot-light"/>' +
-    '<rect x="11" y="14" width="42" height="38" rx="14" fill="#9db0d6"/><rect x="6.5" y="28" width="5" height="10" rx="2.5" fill="#7d8fb8"/><rect x="52.5" y="28" width="5" height="10" rx="2.5" fill="#7d8fb8"/>' +
-    '<rect x="17" y="22" width="30" height="21" rx="9" fill="#2c3552"/>' +
-    '<g class="cc-eyes"><rect x="23" y="28" width="5.5" height="7.5" rx="2.75" fill="#6ff3dc"/><rect x="35.5" y="28" width="5.5" height="7.5" rx="2.75" fill="#6ff3dc"/></g>' +
-    '<path d="M29 39q3 2 6 0" fill="none" stroke="#6ff3dc" stroke-width="1.6" stroke-linecap="round"/>' },
+    '<path d="M32 15V10" stroke="#8a9cc4" stroke-width="2.6" stroke-linecap="round"/><circle cx="32" cy="9" r="3.2" fill="#ffcc4d" class="cc-bot-light"/>' +
+    '<rect x="11" y="15" width="42" height="37" rx="15" fill="#a9bbe0"/><rect x="7" y="29" width="5" height="9" rx="2.5" fill="#8a9cc4"/><rect x="52" y="29" width="5" height="9" rx="2.5" fill="#8a9cc4"/>' +
+    '<rect x="17" y="24" width="30" height="20" rx="10" fill="#34405f"/>' +
+    '<g class="cc-eyes"><rect x="23.2" y="31" width="4.6" height="5.4" rx="2.3" fill="#7ff5e0"/><rect x="36.2" y="31" width="4.6" height="5.4" rx="2.3" fill="#7ff5e0"/></g>' +
+    '<path d="M30.2 39.4q1.8 1.3 3.6 0" fill="none" stroke="#7ff5e0" stroke-width="1.5" stroke-linecap="round"/>' },
   blob: { name: 'Blob', art: () =>
-    '<defs><linearGradient id="ccg-blob" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4b0ff"/><stop offset="1" stop-color="#9a7bff"/></linearGradient></defs>' +
-    '<path d="M32 8C41 18 54 27 54 40c0 10-9 16-22 16S10 50 10 40C10 27 23 18 32 8z" fill="url(#ccg-blob)"/>' +
-    '<ellipse cx="22.5" cy="29" rx="3" ry="5" fill="#fff" opacity=".4" transform="rotate(28 22.5 29)"/>' +
-    eyes(25.5, 38.5, 39) + smile(32, 45.5) + cheeks(19.5, 44.5, 45) },
+    '<defs><linearGradient id="ccg-blob" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9f5dc"/><stop offset="1" stop-color="#8fdcb4"/></linearGradient></defs>' +
+    '<path d="M32 9C41 19 54 27 54 40c0 10-9 16-22 16S10 50 10 40C10 27 23 19 32 9z" fill="url(#ccg-blob)"/>' +
+    '<ellipse cx="22" cy="31" rx="2.6" ry="4.4" fill="#fff" opacity=".45" transform="rotate(28 22 31)"/>' + face(32, 41) },
   bubble: { name: 'Chat bubble', art: () =>
-    '<defs><linearGradient id="ccg-bub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8f7bff"/><stop offset="1" stop-color="#5f95ff"/></linearGradient></defs>' +
+    '<defs><linearGradient id="ccg-bub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fb2ff"/><stop offset="1" stop-color="#4f86ff"/></linearGradient></defs>' +
     '<path d="M32 10c13.8 0 24 8.8 24 20S45.8 50 32 50c-3 0-5.8-.4-8.4-1.1L13 54l2.6-9.4C11.2 40.6 8 35.6 8 30 8 18.8 18.2 10 32 10z" fill="url(#ccg-bub)"/>' +
     '<g class="cc-eyes"><circle cx="22" cy="30" r="3" fill="#fff"/><circle cx="32" cy="30" r="3" fill="#fff"/><circle cx="42" cy="30" r="3" fill="#fff"/></g>' },
 };
 const MASCOT_IDS = [...Object.keys(MASCOTS), 'none'];
-const mascotSvg = id => `<svg class="cc-mascot-art" viewBox="0 0 64 64" aria-hidden="true">${(MASCOTS[id] || MASCOTS.graphie).art()}</svg>`;
+// A little hand for waving, in each look's colours (the chat bubble has none).
+const HANDS = { graphie: ['#ffdcaa', '#ecb874'], owl: ['#cf9d70', '#b07e52'], cat: ['#f8bd8c', '#e9a26c'], bot: ['#a9bbe0', '#8a9cc4'], blob: ['#a6e5c3', '#7fcda4'] };
+const handSvg = id => HANDS[id] ? `<g class="cc-hand"><ellipse cx="55" cy="40" rx="4.6" ry="5.4" fill="${HANDS[id][0]}" stroke="${HANDS[id][1]}" stroke-width="1.2"/></g>` : '';
+const mascotSvg = (id, hand = false) => `<svg class="cc-mascot-art" viewBox="0 0 64 64" aria-hidden="true">${(MASCOTS[id] || MASCOTS.graphie).art()}${hand ? handSvg(id) : ''}</svg>`;
 
 // Where and how Graphie shows (Settings → Graphie), kept in the plugin's data.json.
 const DEFAULTS = {
@@ -334,6 +337,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       this.build();
       await this.loadChat();
       this.memorySoon();
+      setTimeout(() => this.greet(), 1800);
       this.poll();
     });
     this.registerEvent(this.app.workspace.on('file-open', () => this.renderChips()));
@@ -786,6 +790,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     if (this.floatEl) this.floatEl.hidden = true;
     document.body.removeClass('cc-float-open');
     this.mascotEl?.removeClass('is-open');
+    if (this.isFloat()) { this.wavedAt = 0; this.wave(); } // bye
   }
   toggle() { if (!this.pane) return; if (this.pane.hidden) this.show(); else this.hide(); }
 
@@ -851,6 +856,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
 
     const m = this.mascotEl = document.body.createEl('button', { cls: 'cc-mascot', attr: { type: 'button' } });
     m.addEventListener('pointerdown', e => this.dragMascot(e));
+    m.addEventListener('pointerenter', () => { if (this.pane.hidden) this.wave(); });
     m.addEventListener('click', () => { if (this.mascotMoved) { this.mascotMoved = false; return; } this.toggle(); });
     this.peekEl = document.body.createDiv({ cls: 'cc-peek', attr: { role: 'status' } });
     this.peekEl.hidden = true;
@@ -871,12 +877,56 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     const id = this.settings.mascot;
     m.hidden = !this.isFloat() || id === 'none';
     m.dataset.mascot = id;
-    m.innerHTML = (MASCOTS[id] ? mascotSvg(id) : '') + '<span class="cc-mascot-think"><i></i><i></i><i></i></span><span class="cc-mascot-dot"></span>';
+    m.innerHTML = (MASCOTS[id] ? mascotSvg(id, true) : '') + '<span class="cc-mascot-think"><i></i><i></i><i></i></span><span class="cc-mascot-dot"></span>';
     const t = T('Graphie: click to open or close the chat (Ctrl+J)');
     m.title = t; m.setAttribute('aria-label', t);
     m.toggleClass('is-open', !this.pane.hidden && this.isFloat());
     this.placeMascot();
     this.renderMascotState();
+  }
+  // Graphie waves (hello, goodbye, when you point at it). Not more than once every few seconds.
+  wave() {
+    const m = this.mascotEl;
+    if (!m || m.hidden || Date.now() - (this.wavedAt || 0) < 4000) return;
+    this.wavedAt = Date.now();
+    m.removeClass('is-waving'); void m.offsetWidth; m.addClass('is-waving');
+    clearTimeout(this.waveTimer); this.waveTimer = setTimeout(() => m.removeClass('is-waving'), 1700);
+  }
+  // Once a day, the first time Graphite opens: a wave and a hello for the time of day, and where you left off
+  // (from the chat history, no AI involved). Clicking the bubble opens the chat.
+  greet() {
+    if (!this.isFloat() || this.settings.mascot === 'none' || this.phone() || !this.pane.hidden) return;
+    const today = moment().format('YYYY-MM-DD');
+    if (this.settings.greeted === today) return;
+    this.saveSettings({ greeted: today });
+    const h = new Date().getHours();
+    const hello = h < 5 ? T('Still up? Don’t forget to rest.') : h < 11 ? T('Good morning!') : h < 14 ? T('Hi! Ready for some study?') : h < 18 ? T('Good afternoon!') : T('Good evening!');
+    const last = [...this.all].reverse().find(m => m.type === 'user' && !m.task && !m.agent && m.text);
+    let more = T('Ask me anything about what you’re reading.');
+    if (last) {
+      const t = oneLine(last.text), where = last.note ? shortFile(last.note) + (last.page ? ' p.' + last.page : '') : '';
+      more = T('Last time: “{q}”{where}. Pick up from there?', { q: t.length > 30 ? t.slice(0, 29) + '…' : t, where: where ? ' (' + where + ')' : '' });
+    }
+    this.wave();
+    this.say(hello, more, 10000);
+  }
+  // A short bubble next to the mascot.
+  say(title, text, ms = 9000) {
+    const p = this.peekEl, m = this.mascotEl;
+    if (!p || !m || m.hidden) return;
+    p.empty();
+    p.createDiv({ cls: 'cc-peek-who', text: title });
+    p.createDiv({ cls: 'cc-peek-text', text });
+    const x = p.createEl('button', { cls: 'cc-peek-x', attr: { type: 'button', 'aria-label': T('Close') } });
+    x.innerHTML = ICON.x;
+    x.onclick = e => { e.stopPropagation(); this.hidePeek(); };
+    p.onclick = () => this.show();
+    const r = m.getBoundingClientRect();
+    p.style.right = (innerWidth - r.left + 10) + 'px';
+    p.style.bottom = Math.max(8, innerHeight - r.bottom) + 'px';
+    p.hidden = false;
+    clearTimeout(this.peekTimer);
+    this.peekTimer = setTimeout(() => this.hidePeek(), ms);
   }
   renderMascotState() {
     const m = this.mascotEl;
@@ -972,20 +1022,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     const last = [...this.msgs].reverse().find(x => x.reply != null);
     const text = oneLine(String(last?.reply || '').replace(/\$\$?[^$]*\$\$?/g, '…').replace(/[#*_>`\[\]]/g, ''));
     if (!text) return;
-    const p = this.peekEl;
-    p.empty();
-    p.createDiv({ cls: 'cc-peek-who', text: 'Graphie' });
-    p.createDiv({ cls: 'cc-peek-text', text: text.length > 110 ? text.slice(0, 109) + '…' : text });
-    const x = p.createEl('button', { cls: 'cc-peek-x', attr: { type: 'button', 'aria-label': T('Close') } });
-    x.innerHTML = ICON.x;
-    x.onclick = e => { e.stopPropagation(); this.hidePeek(); };
-    p.onclick = () => this.show();
-    const r = this.mascotEl.getBoundingClientRect();
-    p.style.right = (innerWidth - r.left + 10) + 'px';
-    p.style.bottom = Math.max(8, innerHeight - r.bottom) + 'px';
-    p.hidden = false;
-    clearTimeout(this.peekTimer);
-    this.peekTimer = setTimeout(() => this.hidePeek(), 9000);
+    this.say('Graphie', text.length > 110 ? text.slice(0, 109) + '…' : text);
   }
   hidePeek() { if (this.peekEl) this.peekEl.hidden = true; clearTimeout(this.peekTimer); }
 
