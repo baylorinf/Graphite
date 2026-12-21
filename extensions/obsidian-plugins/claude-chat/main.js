@@ -8,7 +8,7 @@ const T = (s, v = {}) => (window.graphiteT ? window.graphiteT(s, v) : String(s).
 // - An API model (Settings → AI: Anthropic, OpenAI, Gemini, DeepSeek, Qwen, Kimi, GLM or a custom URL): the
 //   panel asks it through Graphite (window.myobsidianAI) and writes the answer to the same replies folder.
 //   Those messages carry "via", so the Claude Code watcher leaves them alone.
-const { Plugin, Notice, Modal, MarkdownView, MarkdownRenderer, moment } = require('obsidian');
+const { Plugin, Notice, Modal, MarkdownView, MarkdownRenderer, PluginSettingTab, Setting, moment } = require('obsidian');
 
 const LISTEN_FRESH_MS = 15000;
 const FIELD_SIZING = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
@@ -39,6 +39,100 @@ const ICON = {
   unarchive: svg('<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M12 17v-6M9.5 13.5 12 11l2.5 2.5"/>'),
   trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
 };
+
+ICON.dock = svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>');
+ICON.float = svg('<rect x="3" y="4" width="18" height="16" rx="2"/><rect x="11" y="11" width="7" height="6" rx="1"/>');
+ICON.min = svg('<path d="M6 12h12"/>');
+ICON.gear = svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>');
+
+// Graphie's look in the corner of the window (Settings → Graphie). Original drawings, 64×64. The eyes are one
+// group (.cc-eyes) so they can blink, and look up while Graphie is thinking.
+const eyes = (lx, rx, y, r = 4.2, pupil = '#1d1b2e') =>
+  `<g class="cc-eyes"><ellipse cx="${lx}" cy="${y}" rx="${r}" ry="${r * 1.15}" fill="#fff"/><ellipse cx="${rx}" cy="${y}" rx="${r}" ry="${r * 1.15}" fill="#fff"/>` +
+  `<g class="cc-pupils"><circle cx="${lx + 0.6}" cy="${y + 0.8}" r="${r * 0.55}" fill="${pupil}"/><circle cx="${rx + 0.6}" cy="${y + 0.8}" r="${r * 0.55}" fill="${pupil}"/>` +
+  `<circle cx="${lx + 1.6}" cy="${y - 0.6}" r="${r * 0.2}" fill="#fff"/><circle cx="${rx + 1.6}" cy="${y - 0.6}" r="${r * 0.2}" fill="#fff"/></g></g>`;
+const MASCOTS = {
+  graphie: { name: 'Graphie', art: () =>
+    '<defs><linearGradient id="ccg-hex" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b6bff"/><stop offset="1" stop-color="#4f86ff"/></linearGradient></defs>' +
+    '<path d="M32 5l23 13.3v27.4L32 59 9 45.7V18.3z" fill="url(#ccg-hex)"/>' +
+    '<path d="M32 5v12M55 18.3l-10 6M9 18.3l10 6M32 59V47M55 45.7l-10-6M9 45.7l10-6" stroke="#fff" stroke-opacity=".18" stroke-width="2"/>' +
+    eyes(24, 40, 30, 4.6) + '<path d="M27 40q5 4 10 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>' +
+    '<circle cx="18.5" cy="38" r="2.6" fill="#ff8fb8" opacity=".55"/><circle cx="45.5" cy="38" r="2.6" fill="#ff8fb8" opacity=".55"/>' },
+  owl: { name: 'Owl', art: () =>
+    '<path d="M14 16l6 8M50 16l-6 8" stroke="#7a4f2e" stroke-width="5" stroke-linecap="round"/>' +
+    '<ellipse cx="32" cy="36" rx="21" ry="22" fill="#9a6a43"/><ellipse cx="32" cy="44" rx="13" ry="12" fill="#e9cfa8"/>' +
+    '<path d="M26 47l2 2 2-2 2 2 2-2 2 2 2-2" fill="none" stroke="#c9a878" stroke-width="1.4"/>' +
+    '<circle cx="24" cy="31" r="8" fill="#f6ead6"/><circle cx="40" cy="31" r="8" fill="#f6ead6"/>' + eyes(24, 40, 31, 4.4) +
+    '<path d="M16 31h-3M48 31h3M32 31h0" stroke="#3a3a48" stroke-width="1.6"/><circle cx="24" cy="31" r="8.5" fill="none" stroke="#3a3a48" stroke-width="1.6"/><circle cx="40" cy="31" r="8.5" fill="none" stroke="#3a3a48" stroke-width="1.6"/>' +
+    '<path d="M29.5 38l2.5 4 2.5-4z" fill="#f2a33a"/>' },
+  cat: { name: 'Cat', art: () =>
+    '<path d="M12 28L13 8l14 10M52 28L51 8 37 18" fill="#f2a65e"/><path d="M16 22l1-9 7 6M48 22l-1-9-7 6" fill="#ffd2b0"/>' +
+    '<ellipse cx="32" cy="36" rx="22" ry="20" fill="#f2a65e"/><path d="M22 20q10-4 20 0" stroke="#d9823e" stroke-width="2.4" fill="none"/>' +
+    eyes(23.5, 40.5, 34, 4.4, '#2b3a1e') + '<path d="M30 42h4l-2 2.4z" fill="#e0607e"/>' +
+    '<path d="M32 44.4v2M32 46.4q-3 2.4-5.5 0M32 46.4q3 2.4 5.5 0" fill="none" stroke="#7a4524" stroke-width="1.5" stroke-linecap="round"/>' +
+    '<path d="M8 40l9 1M8 45l9-1M56 40l-9 1M56 45l-9-1" stroke="#7a4524" stroke-width="1.1" stroke-linecap="round" opacity=".55"/>' },
+  bot: { name: 'Robot', art: () =>
+    '<path d="M32 13V7" stroke="#5f6f92" stroke-width="2.6"/><circle cx="32" cy="6" r="3.4" fill="#ffcc4d" class="cc-bot-light"/>' +
+    '<rect x="10" y="13" width="44" height="40" rx="13" fill="#6f80a6"/><rect x="5" y="27" width="6" height="12" rx="3" fill="#5f6f92"/><rect x="53" y="27" width="6" height="12" rx="3" fill="#5f6f92"/>' +
+    '<rect x="16" y="21" width="32" height="20" rx="9" fill="#1e2438"/>' +
+    '<g class="cc-eyes"><rect x="21.5" y="27" width="7" height="8" rx="3.5" fill="#5ef1d6"/><rect x="35.5" y="27" width="7" height="8" rx="3.5" fill="#5ef1d6"/></g>' +
+    '<path d="M26 47h12" stroke="#d7def0" stroke-width="2.4" stroke-linecap="round"/>' },
+  blob: { name: 'Blob', art: () =>
+    '<defs><linearGradient id="ccg-blob" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c48bff"/><stop offset="1" stop-color="#7b5cff"/></linearGradient></defs>' +
+    '<path d="M32 6C40 16 55 26 55 40c0 11-10 18-23 18S9 51 9 40C9 26 24 16 32 6z" fill="url(#ccg-blob)"/>' +
+    '<ellipse cx="22" cy="28" rx="4" ry="6" fill="#fff" opacity=".35" transform="rotate(25 22 28)"/>' + eyes(25, 39, 39, 4.2) +
+    '<path d="M28.5 47q3.5 3 7 0" fill="none" stroke="#3b2370" stroke-width="2.2" stroke-linecap="round"/>' },
+  bubble: { name: 'Chat bubble', art: () =>
+    '<defs><linearGradient id="ccg-bub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7b5cff"/><stop offset="1" stop-color="#4f86ff"/></linearGradient></defs>' +
+    '<path d="M32 9c13.8 0 24 9 24 20.5S45.8 50 32 50c-3 0-5.8-.4-8.4-1.1L12 55l2.8-10.2C10.6 40.9 8 35.4 8 29.5 8 18 18.2 9 32 9z" fill="url(#ccg-bub)"/>' +
+    '<g class="cc-eyes"><circle cx="22" cy="30" r="3.2" fill="#fff"/><circle cx="32" cy="30" r="3.2" fill="#fff"/><circle cx="42" cy="30" r="3.2" fill="#fff"/></g>' },
+};
+const MASCOT_IDS = [...Object.keys(MASCOTS), 'none'];
+const mascotSvg = id => `<svg class="cc-mascot-art" viewBox="0 0 64 64" aria-hidden="true">${(MASCOTS[id] || MASCOTS.graphie).art()}</svg>`;
+
+// Where and how Graphie shows (Settings → Graphie), kept in the plugin's data.json.
+const DEFAULTS = {
+  layout: 'float',   // 'float': a window over the page, opened from the mascot; 'sidebar': the right sidebar tab
+  mascot: 'graphie', // one of MASCOT_IDS
+  peek: true,        // a short preview of a new answer next to the mascot while the window is closed
+  tuck: false,       // close the window when you click elsewhere (never while an answer is coming)
+  win: null,         // { right, bottom, w, h } of the window, from the bottom-right corner
+  spot: null,        // { right, bottom } of the mascot
+};
+const PHONE = '(max-width: 760px)';
+const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+class GraphieSettingTab extends PluginSettingTab {
+  constructor(app, plugin) { super(app, plugin); this.plugin = plugin; }
+  display() {
+    const el = this.containerEl, p = this.plugin, s = p.settings;
+    el.empty();
+    el.createEl('h2', { cls: 'settings-h', text: 'Graphie' });
+    new Setting(el).setName(T('Where Graphie opens'))
+      .setDesc(T('A floating window you open from Graphie in the corner, or a tab in the right sidebar.'))
+      .addDropdown(d => d.addOption('float', T('Floating window')).addOption('sidebar', T('Right sidebar')).setValue(s.layout)
+        .onChange(async v => { await p.setLayout(v); this.display(); }));
+    const look = new Setting(el).setName(T('Graphie’s look')).setDesc(T('Shown in the bottom-right corner. Click it to open or close the chat; drag it if it is in the way.'));
+    look.settingEl.addClass('cc-set-look');
+    const grid = el.createDiv({ cls: 'cc-mascot-grid', attr: { role: 'radiogroup', 'aria-label': T('Graphie’s look') } });
+    for (const id of MASCOT_IDS) {
+      const b = grid.createEl('button', { cls: 'cc-mascot-pick' + (s.mascot === id ? ' is-on' : ''), attr: { type: 'button', role: 'radio', 'aria-checked': String(s.mascot === id), 'data-mascot': id } });
+      const art = b.createDiv({ cls: 'cc-mascot-pick-art' });
+      if (id === 'none') art.innerHTML = svg('<circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/>'); else art.innerHTML = mascotSvg(id);
+      b.createDiv({ cls: 'cc-mascot-pick-name', text: id === 'none' ? T('None') : T(MASCOTS[id].name) });
+      b.onclick = async () => { await p.saveSettings({ mascot: id }); p.applyLayout(); this.display(); };
+    }
+    if (s.mascot === 'none') el.createEl('p', { cls: 'setting-item-description cc-set-note', text: T('Without a mascot, open Graphie with Ctrl+J or the Graphie button on the left.') });
+    if (s.layout === 'float') {
+      new Setting(el).setName(T('Preview new answers')).setDesc(T('While the window is closed, the first line of a new answer appears next to Graphie.'))
+        .addToggle(t => t.setValue(s.peek).onChange(v => p.saveSettings({ peek: v })));
+      new Setting(el).setName(T('Close when I click elsewhere')).setDesc(T('Off: the window stays open while you read, until you close it (Esc, the – button, or Graphie). It never closes while an answer is coming.'))
+        .addToggle(t => t.setValue(s.tuck).onChange(v => p.saveSettings({ tuck: v })));
+      new Setting(el).setName(T('Window size and place')).setDesc(T('Drag the window’s title bar to move it and its top or left edge to resize it; double-click the title bar to make it large.'))
+        .addButton(b => b.setButtonText(T('Reset')).onClick(async () => { await p.saveSettings({ win: null, spot: null }); p.placeFloat(); p.placeMascot(); new Notice(T('Graphie’s window is back in the corner.')); }));
+    }
+  }
+}
 
 // Chats. Every message in chat/outbox.jsonl carries "conv", the chat it belongs to; chat/chats.json keeps each
 // chat's title, dates and whether it is archived, and which chat is open. Messages from before chats existed
@@ -101,6 +195,30 @@ function chatHistory(msgs) {
   }
   return out;
 }
+
+// Graphie's memory: one short note, <study record folder>/memory.md, that every AI answering in Graphie reads
+// (API models get it in their instructions, Claude Code reads it when it connects), so changing the AI keeps the
+// memory. It stays small on purpose, since it goes with every API question:
+// - Notes: one line each, written by the AIs. An answer may end with "<<remember: …>>" when it learned something
+//   lasting (a weak point, a habit, how this question follows an earlier one); the chat takes that line out of
+//   the answer and adds it here. You can edit or delete any line.
+// - Weak points, study habits and recent questions are worked out here from confusions.md and the chat history,
+//   with no AI and no tokens.
+const MEM_FILE = 'memory.md';
+const MEM_NOTES = 20, MEM_RECENT = 6, MEM_WEAK = 6;
+const REMEMBER = /^[ \t>*_-]*<<\s*remember\s*[:：]\s*([^\n]*?)\s*>>[ \t*_]*$/gim;
+// The answer without its "remember" lines, and those lines.
+function splitRemember(raw) {
+  const notes = [];
+  const text = String(raw ?? '').replace(REMEMBER, (_, n) => { const t = oneLine(n); if (t) notes.push(t.slice(0, 200)); return ''; }).replace(/\s+$/, '');
+  return { text: raw == null ? raw : text, notes };
+}
+const memSection = (md, title) => {
+  const m = new RegExp('^## ' + title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))', 'm').exec(md);
+  return m ? m[1] : '';
+};
+const hourRange = h => `${String(h).padStart(2, '0')}–${String((h + 3) % 24).padStart(2, '0')}h`;
+const shortFile = p => String(p || '').replace(/^.*\//, '').replace(/\.md$/i, '');
 
 // A small "are you sure?" or "new name" window.
 class AskModal extends Modal {
@@ -201,8 +319,11 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     this.useNote = true;
     this.useSel = true;
 
-    this.addRibbonIcon('message-circle', T('Chat with Graphie'), () => this.show()).dataset.short = 'graphie';
-    this.addCommand({ id: 'open', name: T('Open the Graphie chat'), callback: () => this.show() });
+    this.settings = { ...DEFAULTS, ...((await this.loadData()) || {}) };
+    if (!MASCOT_IDS.includes(this.settings.mascot)) this.settings.mascot = DEFAULTS.mascot;
+    this.addSettingTab(new GraphieSettingTab(this.app, this));
+    this.addRibbonIcon('message-circle', T('Chat with Graphie'), () => (this.isFloat() ? this.toggle() : this.show())).dataset.short = 'graphie';
+    this.addCommand({ id: 'open', name: T('Open or close the Graphie chat'), hotkeys: [{ modifiers: ['Mod'], key: 'J' }], callback: () => this.toggle() });
     this.addCommand({ id: 'new', name: T('Start a new Graphie chat'), callback: () => this.newChat() });
     this.addCommand({ id: 'chats', name: T('Show Graphie chats'), callback: () => { this.show(); this.openDrawer(); } });
     this.addCommand({ id: 'find-files', name: T('Find new course files on this computer'), callback: () => this.findFiles() });
@@ -213,6 +334,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       await this.ensureDirs();
       this.build();
       await this.loadChat();
+      this.memorySoon();
       this.poll();
     });
     this.registerEvent(this.app.workspace.on('file-open', () => this.renderChips()));
@@ -221,7 +343,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     // Coming back to the window (or the pane being shown again) puts the chat where you left it.
     this.registerDomEvent(window, 'focus', () => this.restoreScroll());
     this.registerDomEvent(document, 'visibilitychange', () => { if (!document.hidden) this.restoreScroll(); });
-    this.register(() => { this.stopped = true; window.clearTimeout(this.timer); this.resizeObs?.disconnect(); this.tabBtn?.remove(); this.pane?.remove(); this.findBtn?.remove(); this.connectBtn?.remove(); });
+    this.register(() => { this.stopped = true; window.clearTimeout(this.timer); this.resizeObs?.disconnect(); this.tabBtn?.remove(); this.pane?.remove(); this.floatEl?.remove(); this.mascotEl?.remove(); this.peekEl?.remove(); document.body.removeClass("cc-float-open"); this.findBtn?.remove(); this.connectBtn?.remove(); });
   }
 
   engine() { return AIAPI()?.choice('chat') || CC; }
@@ -288,7 +410,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       c.count = ms.length;
       list.push(c);
     }
-    this.chats = { current: saved?.current || null, chats: list };
+    this.chats = { current: saved?.current || null, chats: list, remembered: [...new Set([...(saved?.remembered || []), ...(this.chats.remembered || [])])] };
     if (!this.conv) {
       if (!fresh) this.conv = saved.current || newConvId();
       else {
@@ -303,8 +425,85 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     return [...this.chats.chats].sort((a, b) => String(b.updated || b.created).localeCompare(String(a.updated || a.created)));
   }
 
+  // An answer as shown: any "<<remember: …>>" lines go to Graphie's memory instead (once per answer).
   async readReply(id) {
-    try { return await this.app.vault.adapter.read(`${this.dir}/replies/${id}.md`); } catch { return null; }
+    let raw;
+    try { raw = await this.app.vault.adapter.read(`${this.dir}/replies/${id}.md`); } catch { return null; }
+    const { text, notes } = splitRemember(raw);
+    if (notes.length) this.remember(id, notes);
+    return text;
+  }
+
+  /* ---------- Graphie's memory (see MEM_FILE above) ---------- */
+
+  memPath() { return (AIAPI()?.studyFolder?.() || 'Claude Brain').replace(/\/+$/, '') + '/' + MEM_FILE; }
+  remember(id, notes) {
+    const done = (this.chats.remembered ||= []);
+    if (done.includes(id)) return;
+    done.push(id);
+    if (done.length > 400) done.splice(0, done.length - 400);
+    this.saveChats();
+    this.updateMemory(notes);
+  }
+  memorySoon() { clearTimeout(this.memTimer); this.memTimer = setTimeout(() => this.updateMemory(), 2500); }
+  // One update at a time; the file is only written when something in it changed.
+  updateMemory(add = []) {
+    this.memQueue = (this.memQueue || Promise.resolve()).then(() => this.writeMemory(add)).catch(e => console.warn('[claude-chat] memory', e));
+    return this.memQueue;
+  }
+  async writeMemory(add) {
+    const a = this.app.vault.adapter, file = this.memPath(), folder = file.replace(/\/[^/]*$/, '');
+    let cur = '';
+    try { cur = await a.read(file); } catch { /* first time */ }
+    // Notes: the lines already there (you may have edited them), then the new ones, newest last.
+    const notes = memSection(cur, 'Notes').split('\n').map(l => l.trim()).filter(l => /^- /.test(l) && !/^- \(none yet\)$/.test(l));
+    const day = moment().format('YYYY-MM-DD');
+    for (const n of add) if (!notes.some(l => l.endsWith(n))) notes.push(`- ${day} · ${n}`);
+    notes.splice(0, Math.max(0, notes.length - MEM_NOTES));
+    // Weak points: the open questions in confusions.md, shortened.
+    let conf = '';
+    try { conf = await a.read(folder + '/confusions.md'); } catch { /* none */ }
+    const weak = conf.split(/^## Resolved/m)[0].split('\n').filter(l => /^\s*- \[ \]/.test(l))
+      .map(l => l.replace(/^\s*- \[ \]\s*/, '').replace(/\*\*/g, '').replace(/\s*_\(since[^)]*\)_\s*$/, ''))
+      .map(l => '- ' + (l.length > 140 ? l.slice(0, 139) + '…' : l)).slice(0, MEM_WEAK);
+    // Habits and recent questions, from the chat history.
+    const qs = this.all.filter(m => m.type === 'user' && !m.task && !m.agent && m.text);
+    const since = moment().subtract(30, 'days').format('YYYY-MM-DD');
+    const month = qs.filter(m => String(m.at || '') >= since);
+    const habits = [];
+    if (month.length >= 3) {
+      const hours = new Array(8).fill(0);
+      for (const m of month) { const h = parseInt(String(m.at).slice(11, 13), 10); if (h >= 0) hours[Math.floor(h / 3)]++; }
+      const top = hours.indexOf(Math.max(...hours));
+      const days = new Set(month.map(m => String(m.at).slice(0, 10))).size;
+      habits.push(`- ${month.length} questions on ${days} days; most between ${hourRange(top * 3)}.`);
+      const by = new Map();
+      for (const m of month) if (m.note) { const e = by.get(m.note) || by.set(m.note, { n: 0, pages: [] }).get(m.note); e.n++; if (m.page) e.pages.push(m.page); }
+      const files = [...by].sort((x, y) => y[1].n - x[1].n).slice(0, 3).map(([p, e]) => {
+        const lo = Math.min(...e.pages), hi = Math.max(...e.pages);
+        return `${shortFile(p)} (${e.n}×${e.pages.length ? ', p.' + (lo === hi ? lo : lo + '–' + hi) : ''})`;
+      });
+      if (files.length) habits.push('- Asks most about: ' + files.join(', ') + '.');
+      const shots = month.filter(m => m.image || /\[截图|\[screenshot/i.test(m.selection || '')).length;
+      if (shots / month.length >= 0.25) habits.push(`- Often asks with a screenshot (${Math.round(shots / month.length * 100)}%).`);
+      const short = month.filter(m => m.text.length <= 15).length;
+      if (short / month.length >= 0.3) habits.push('- Often sends short follow-ups (“第九题呢？”): read them with the questions just before.');
+    }
+    const recent = qs.slice(-MEM_RECENT).map((m, i, arr) => {
+      const where = m.note ? shortFile(m.note) + (m.page ? ' p.' + m.page : '') : m.study || '';
+      const t = oneLine(m.text);
+      const follow = i > 0 && arr[i - 1].conv === m.conv ? '↳ ' : '';
+      return `- ${follow}${String(m.at || '').slice(5, 16)}${where ? ' · ' + where : ''} · ${t.length > 70 ? t.slice(0, 69) + '…' : t}`;
+    });
+    const md = ['---', 'graph: hide', 'tags: [Claude Brain]', '---', '# Graphie memory', '',
+      'What every AI answering in Graphie reads first, so changing the AI keeps the memory. The notes are added by the AIs, one line each; edit or delete any of them. The other sections are kept up to date by Graphite.', '',
+      '## Notes', ...(notes.length ? notes : ['- (none yet)']), '',
+      '## Weak points (open questions in confusions.md)', ...(weak.length ? weak : ['- (none recorded)']), '',
+      '## Study habits (last 30 days)', ...(habits.length ? habits : ['- (not enough questions yet)']), '',
+      '## Recent questions (↳ = follow-up in the same chat)', ...(recent.length ? recent : ['- (none yet)']), ''].join('\n');
+    if (md === cur) return;
+    try { if (!(await a.exists(folder))) await a.mkdir(folder); } catch { /* exists */ }
+    await a.write(file, md);
   }
 
   // The chat history: read completely (messages and their answers) before it is shown, then merged with what
@@ -361,7 +560,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
         const r = await this.readReply(m.id);
         if (r != null) { m.reply = r; changed = true; }
       }
-      if (changed) { this.renderAll(); if (this.pane.hidden) this.tabBtn.addClass('has-new'); }
+      if (changed) { this.renderAll(); if (this.pane.hidden) this.markNew(); }
       else this.renderPending();
     } catch (e) { console.warn('[claude-chat]', e); }
     if (this.stopped) return; // turned off while this poll was running: no next one
@@ -380,7 +579,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     this.tabBtn.innerHTML = svg('<path d="M21 11.5A9 9 0 0 1 7.5 19.3L3 21l1.6-4.7a9 9 0 1 1 16.4-4.8Z"/>');
     this.tabBtn.onclick = () => this.show();
     // The app's own tabs (links, outline) hide the chat.
-    for (const b of tabs.querySelectorAll('[data-rtab]')) b.addEventListener('click', () => this.hide());
+    for (const b of tabs.querySelectorAll('[data-rtab]')) b.addEventListener('click', () => { if (!this.isFloat()) this.hide(); });
 
     const pane = this.pane = right.createDiv({ cls: 'pane cc-chat' });
     pane.hidden = true;
@@ -420,9 +619,13 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       if (this.menuEl && !this.menuEl.contains(e.target) && !this.titleEl.contains(e.target)) this.closeModelMenu();
     });
     const tools = head.createDiv({ cls: 'cc-tools' });
-    const hb = (icon, t, fn) => { const b = tools.createEl('button', { cls: 'cc-hbtn', attr: { title: t, type: 'button' } }); b.innerHTML = icon; b.onclick = fn; };
+    const hb = (icon, t, fn) => { const b = tools.createEl('button', { cls: 'cc-hbtn', attr: { title: t, 'aria-label': t, type: 'button' } }); b.innerHTML = icon; b.onclick = fn; return b; };
     hb(ICON.save, T('Save this chat as a note'), () => this.saveChat());
     hb(ICON.plus, T('New chat'), () => this.newChat());
+    this.dockBtn = hb(ICON.dock, '', () => this.setLayout(this.isFloat() ? 'sidebar' : 'float'));
+    this.dockBtn.addClass('cc-dock-btn');
+    hb(ICON.gear, T('Graphie settings'), () => this.app.setting?.openTabById?.('claude-chat')).addClass('cc-gear-btn');
+    hb(ICON.min, T('Close (Esc)'), () => this.hide()).addClass('cc-min-btn');
 
     // The history scrolls in .cc-scroll; .cc-list holds the messages. Messages out of view are laid out lazily
     // (content-visibility in styles.css), so the history's height is only known once they come into view: when
@@ -470,6 +673,8 @@ module.exports = class ClaudeChatPlugin extends Plugin {
 
     this.renderStatus();
     this.renderChips();
+    this.buildFloat();
+    this.applyLayout();
   }
 
   renderModelButton() {
@@ -546,15 +751,28 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     (search || list.querySelector('.is-current,button') || set).focus({ preventScroll: true });
   }
 
+  // Everything that asks Graphie something (a screenshot, a selection's "Ask", Find files, Connect, a job) calls
+  // show(), so the chat comes up by itself wherever it lives.
   show() {
     if (!this.pane) return;
-    const app = document.getElementById('app');
-    if (app?.classList.contains('right-collapsed')) document.querySelector('[data-cmd="toggle-right"]')?.click();
-    const right = document.getElementById('right');
-    right.querySelectorAll('[data-rtab]').forEach(b => b.classList.remove('active'));
-    right.querySelectorAll(':scope > .pane:not(.cc-chat)').forEach(p => p.classList.add('hidden'));
-    this.tabBtn.addClass('active'); this.tabBtn.removeClass('has-new');
-    this.pane.hidden = false;
+    if (this.isFloat()) {
+      const was = this.pane.hidden;
+      this.floatEl.hidden = false;
+      this.pane.hidden = false;
+      if (was) this.placeFloat();
+      document.body.addClass('cc-float-open');
+      this.mascotEl?.addClass('is-open');
+      this.hidePeek();
+    } else {
+      const app = document.getElementById('app');
+      if (app?.classList.contains('right-collapsed')) document.querySelector('[data-cmd="toggle-right"]')?.click();
+      const right = document.getElementById('right');
+      right.querySelectorAll('[data-rtab]').forEach(b => b.classList.remove('active'));
+      right.querySelectorAll(':scope > .pane:not(.cc-chat)').forEach(p => p.classList.add('hidden'));
+      this.tabBtn.addClass('active');
+      this.pane.hidden = false;
+    }
+    this.tabBtn.removeClass('has-new'); this.mascotEl?.removeClass('has-new');
     this.renderChips();
     this.restoreScroll();
     setTimeout(() => this.input.focus(), 0);
@@ -566,7 +784,211 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     this.closeDrawer();
     this.pane.hidden = true;
     this.tabBtn.removeClass('active');
+    if (this.floatEl) this.floatEl.hidden = true;
+    document.body.removeClass('cc-float-open');
+    this.mascotEl?.removeClass('is-open');
   }
+  toggle() { if (!this.pane) return; if (this.pane.hidden) this.show(); else this.hide(); }
+
+  /* ---------- floating window and mascot ---------- */
+
+  isFloat() { return this.settings?.layout !== 'sidebar'; }
+  phone() { return matchMedia(PHONE).matches; }
+  async saveSettings(patch) { Object.assign(this.settings, patch); try { await this.saveData(this.settings); } catch (e) { console.warn('[claude-chat] settings', e); } }
+  async setLayout(v) {
+    const open = this.pane && !this.pane.hidden;
+    this.hide();
+    await this.saveSettings({ layout: v === 'sidebar' ? 'sidebar' : 'float' });
+    this.applyLayout();
+    if (open) this.show();
+  }
+
+  // Put the chat where the settings say: in the floating window (the sidebar tab is hidden), or back in the
+  // right sidebar (no mascot). The open/closed state carries over.
+  applyLayout() {
+    if (!this.pane || !this.floatEl) return;
+    const float = this.isFloat();
+    const right = document.getElementById('right');
+    if (float && this.pane.parentElement !== this.floatEl) {
+      const shown = !this.pane.hidden;
+      this.floatEl.appendChild(this.pane);
+      // The sidebar shows one of its own tabs again (links, outline).
+      if (right && !right.querySelector(':scope > .pane:not(.hidden):not(.cc-chat)')) right.querySelector('.side-tabs [data-rtab]')?.click();
+      this.pane.hidden = true;
+      if (shown) this.show();
+    } else if (!float && this.pane.parentElement !== right && right) {
+      right.appendChild(this.pane);
+      this.floatEl.hidden = true;
+      document.body.removeClass('cc-float-open');
+    }
+    this.pane.toggleClass('is-floating', float);
+    this.tabBtn.hidden = float;
+    this.dockBtn.innerHTML = float ? ICON.dock : ICON.float;
+    const t = float ? T('Move Graphie to the right sidebar') : T('Make Graphie a floating window');
+    this.dockBtn.title = t; this.dockBtn.setAttribute('aria-label', t);
+    this.drawMascot();
+  }
+
+  buildFloat() {
+    const f = this.floatEl = document.body.createDiv({ cls: 'cc-float', attr: { role: 'dialog', 'aria-label': 'Graphie' } });
+    f.hidden = true;
+    for (const edge of ['n', 'w', 'nw']) {
+      const h = f.createDiv({ cls: 'cc-rz cc-rz-' + edge, attr: { 'aria-hidden': 'true' } });
+      h.addEventListener('pointerdown', e => this.dragFloat(e, edge));
+    }
+    // Esc closes the window (menus and the chat list inside it close first, on their own).
+    // Also when nothing in particular has the keyboard (after dragging the window, say).
+    this.registerDomEvent(document, 'keydown', e => {
+      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || !this.isFloat() || this.pane.hidden) return;
+      const a = document.activeElement;
+      if (!(f.contains(a) || !a || a === document.body)) return;
+      if (document.querySelector('.modal-container')) return;
+      e.preventDefault(); this.hide(); this.mascotEl?.focus({ preventScroll: true });
+    });
+    // The title bar moves the window; a double-click makes it large (or back).
+    const head = this.pane.querySelector('.cc-head');
+    head.addEventListener('pointerdown', e => { if (!e.target.closest('button,input,.cc-model-menu')) this.dragFloat(e, 'move'); });
+    head.addEventListener('dblclick', e => { if (this.isFloat() && !e.target.closest('button,input,.cc-model-menu')) this.toggleLarge(); });
+
+    const m = this.mascotEl = document.body.createEl('button', { cls: 'cc-mascot', attr: { type: 'button' } });
+    m.addEventListener('pointerdown', e => this.dragMascot(e));
+    m.addEventListener('click', () => { if (this.mascotMoved) { this.mascotMoved = false; return; } this.toggle(); });
+    this.peekEl = document.body.createDiv({ cls: 'cc-peek', attr: { role: 'status' } });
+    this.peekEl.hidden = true;
+
+    // Clicking elsewhere closes the window only if you asked for that, and never while an answer is coming.
+    this.registerDomEvent(document, 'pointerdown', e => {
+      if (!this.settings.tuck || !this.isFloat() || this.pane.hidden) return;
+      if (e.target.closest('.cc-float,.cc-mascot,.cc-peek,.modal-container,.menu,.snip-panel,.sel-bar')) return;
+      if (this.msgs.some(x => x.reply == null)) return;
+      this.hide();
+    });
+    this.registerDomEvent(window, 'resize', () => { if (!this.pane.hidden && this.isFloat()) this.placeFloat(); this.placeMascot(); });
+  }
+
+  drawMascot() {
+    const m = this.mascotEl;
+    if (!m) return;
+    const id = this.settings.mascot;
+    m.hidden = !this.isFloat() || id === 'none';
+    m.dataset.mascot = id;
+    m.innerHTML = (MASCOTS[id] ? mascotSvg(id) : '') + '<span class="cc-mascot-think"><i></i><i></i><i></i></span><span class="cc-mascot-dot"></span>';
+    const t = T('Graphie: click to open or close the chat (Ctrl+J)');
+    m.title = t; m.setAttribute('aria-label', t);
+    m.toggleClass('is-open', !this.pane.hidden && this.isFloat());
+    this.placeMascot();
+    this.renderMascotState();
+  }
+  renderMascotState() {
+    const m = this.mascotEl;
+    if (!m) return;
+    const waiting = this.msgs.some(x => x.reply == null && (x.via || this.listening || x.run));
+    m.toggleClass('is-thinking', waiting);
+  }
+  placeMascot() {
+    const m = this.mascotEl;
+    if (!m || m.hidden) return;
+    const sp = this.settings.spot || { right: 22, bottom: 22 };
+    m.style.right = clampN(sp.right, 4, innerWidth - 64) + 'px';
+    m.style.bottom = clampN(sp.bottom, 4, innerHeight - 64) + 'px';
+  }
+  // The window's size and place, from the bottom-right corner. By default it sits just above the mascot.
+  geometry() {
+    const W = innerWidth, H = innerHeight, w0 = this.settings.win;
+    const mascot = this.mascotEl && !this.mascotEl.hidden;
+    const g = w0 ? { ...w0 } : { right: 20, bottom: mascot ? 92 : 20, w: 440, h: 640 };
+    g.w = clampN(g.w, 320, W - 16); g.h = clampN(g.h, 340, H - 16);
+    g.right = clampN(g.right, 8, W - g.w - 8); g.bottom = clampN(g.bottom, 8, H - g.h - 8);
+    return g;
+  }
+  placeFloat() {
+    const f = this.floatEl;
+    if (!f) return;
+    if (this.phone()) { f.style.cssText = ''; return; }
+    const g = this.geometry();
+    Object.assign(f.style, { right: g.right + 'px', bottom: g.bottom + 'px', width: g.w + 'px', height: g.h + 'px' });
+  }
+  toggleLarge() {
+    if (this.phone()) return;
+    const W = innerWidth, H = innerHeight;
+    if (this.settings.prevWin) { const prev = this.settings.prevWin; this.saveSettings({ win: prev, prevWin: null }); }
+    else this.saveSettings({ prevWin: this.geometry(), win: { right: Math.round(W * 0.08), bottom: 24, w: Math.min(860, W - 48), h: H - 72 } });
+    this.placeFloat();
+    this.restoreScroll();
+  }
+  // Move (title bar) or resize (top edge, left edge, top-left corner) with the pointer; saved when let go.
+  dragFloat(e, how) {
+    if (!this.isFloat() || this.phone() || e.button !== 0) return;
+    e.preventDefault();
+    const g0 = this.geometry(), x0 = e.clientX, y0 = e.clientY, W = innerWidth, H = innerHeight;
+    const f = this.floatEl;
+    f.addClass('is-dragging');
+    let g = g0;
+    const move = ev => {
+      const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      g = { ...g0 };
+      if (how === 'move') { g.right = clampN(g0.right - dx, 8, W - g0.w - 8); g.bottom = clampN(g0.bottom - dy, 8, H - g0.h - 8); }
+      if (how.includes('w')) g.w = clampN(g0.w - dx, 320, W - g0.right - 8);
+      if (how.includes('n')) g.h = clampN(g0.h - dy, 340, H - g0.bottom - 8);
+      Object.assign(f.style, { right: g.right + 'px', bottom: g.bottom + 'px', width: g.w + 'px', height: g.h + 'px' });
+    };
+    const up = () => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      f.removeClass('is-dragging');
+      if (g !== g0) this.saveSettings({ win: g, prevWin: null });
+      if (this.stick) this.toBottom();
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  }
+  // The mascot can be dragged out of the way; a press that doesn't move is a click.
+  dragMascot(e) {
+    if (e.button !== 0) return;
+    const m = this.mascotEl, x0 = e.clientX, y0 = e.clientY;
+    const r0 = parseFloat(m.style.right) || 22, b0 = parseFloat(m.style.bottom) || 22;
+    this.mascotMoved = false;
+    let spot = null;
+    const move = ev => {
+      const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      if (!this.mascotMoved && Math.hypot(dx, dy) < 5) return;
+      this.mascotMoved = true;
+      m.addClass('is-dragging');
+      spot = { right: clampN(r0 - dx, 4, innerWidth - 64), bottom: clampN(b0 - dy, 4, innerHeight - 64) };
+      m.style.right = spot.right + 'px'; m.style.bottom = spot.bottom + 'px';
+    };
+    const up = () => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      m.removeClass('is-dragging');
+      if (spot) this.saveSettings({ spot });
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  }
+
+  // A new answer while the chat is closed: a dot on the tab or the mascot, and (floating) the answer's first
+  // line in a bubble next to Graphie for a few seconds. Clicking the bubble opens the chat.
+  markNew() {
+    this.tabBtn?.addClass('has-new');
+    if (!this.isFloat() || !this.mascotEl) return;
+    this.mascotEl.addClass('has-new');
+    if (!this.settings.peek || this.mascotEl.hidden) return;
+    const last = [...this.msgs].reverse().find(x => x.reply != null);
+    const text = oneLine(String(last?.reply || '').replace(/\$\$?[^$]*\$\$?/g, '…').replace(/[#*_>`\[\]]/g, ''));
+    if (!text) return;
+    const p = this.peekEl;
+    p.empty();
+    p.createDiv({ cls: 'cc-peek-who', text: 'Graphie' });
+    p.createDiv({ cls: 'cc-peek-text', text: text.length > 110 ? text.slice(0, 109) + '…' : text });
+    const x = p.createEl('button', { cls: 'cc-peek-x', attr: { type: 'button', 'aria-label': T('Close') } });
+    x.innerHTML = ICON.x;
+    x.onclick = e => { e.stopPropagation(); this.hidePeek(); };
+    p.onclick = () => this.show();
+    const r = this.mascotEl.getBoundingClientRect();
+    p.style.right = (innerWidth - r.left + 10) + 'px';
+    p.style.bottom = Math.max(8, innerHeight - r.bottom) + 'px';
+    p.hidden = false;
+    clearTimeout(this.peekTimer);
+    this.peekTimer = setTimeout(() => this.hidePeek(), 9000);
+  }
+  hidePeek() { if (this.peekEl) this.peekEl.hidden = true; clearTimeout(this.peekTimer); }
 
   // The box grows with its text. Where the browser can do that itself (field-sizing in styles.css) nothing is
   // measured here: measuring on every key made the whole chat history lay out again, a noticeable lag per key
@@ -604,14 +1026,23 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     // Text picked in a PDF or other file through Graphite's own selection bar ("Ask Graphie"), when Claude Capture
     // isn't installed: Graphite hands it over directly, with the file and page.
     else if (this.extSel?.text && this.extSel.at > this.ctxAt && Date.now() - this.extSel.at < 30 * 60000 && (!this.extSel.path || this.extSel.path === file?.path)) selection = this.extSel.text;
-    return { file, selection, study, key };
+    return { file, selection, study, key, page: file && /\.pdf$/i.test(file.path) ? this.pdfPage() : 0 };
+  }
+  // The page of the PDF in front, from its toolbar (PDFs set aside stay in the page, hidden).
+  pdfPage() {
+    for (const el of document.querySelectorAll('.pdf-page')) {
+      const shown = el.checkVisibility ? el.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }) : !!el.offsetParent;
+      const n = parseInt(el.value, 10);
+      if (shown && n > 0) return n;
+    }
+    return 0;
   }
 
   // Re-check what you're reading while the chat is visible, so the chips follow you between notes and tabs.
   refreshContext() {
     if (!this.pane || this.pane.hidden) return;
     const c = this.context();
-    const sig = [c.key, c.study, c.selection].join('\u0000');
+    const sig = [c.key, c.study, c.selection, c.page].join('\u0000');
     if (sig !== this.ctxSig) { this.ctxSig = sig; this.renderChips(c); }
   }
 
@@ -649,7 +1080,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
   // Context chips: the open note (or study section) and the current selection go along with the message.
   renderChips(ctx) {
     if (!this.chipsEl) return;
-    const { file, selection, study } = ctx || this.context();
+    const { file, selection, study, page } = ctx || this.context();
     if (selection !== this.lastChipSel) { this.useSel = true; this.lastChipSel = selection; }
     this.chipsEl.empty();
     if (this.image) {
@@ -665,7 +1096,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       c.onclick = () => { toggle(); this.renderChips(); };
     };
     if (study) chip(ICON.spark, study, this.useNote, () => { this.useNote = !this.useNote; }, T('The study tab in front goes with your message'));
-    else if (file) chip(ICON.file, file.basename, this.useNote, () => { this.useNote = !this.useNote; }, T('The open note goes with your message, so Graphie can read it'));
+    else if (file) chip(ICON.file, file.basename + (page ? ' · p.' + page : ''), this.useNote, () => { this.useNote = !this.useNote; }, T('The open note goes with your message, so Graphie can read it'));
     if (selection) chip(ICON.quote, selection.replace(/\s+/g, ' ').slice(0, 40) + (selection.length > 40 ? '…' : ''), this.useSel, () => { this.useSel = !this.useSel; }, T('Your selection goes with your message'));
   }
 
@@ -690,7 +1121,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       if (m.image) this.imagePreview(u, m.image);
       if (m.selection) u.createDiv({ cls: 'cc-quote', text: m.selection.length > 220 ? m.selection.slice(0, 220) + '…' : m.selection });
       u.createDiv({ cls: 'cc-bubble', text: m.text });
-      const ctx = m.study || (m.note ? m.note.replace(/^.*\//, '').replace(/\.md$/, '') : '');
+      const ctx = m.study || (m.note ? m.note.replace(/^.*\//, '').replace(/\.md$/, '') + (m.page ? ' · p.' + m.page : '') : '');
       if (ctx) u.createDiv({ cls: 'cc-ctx', text: ctx });
       if (m.reply != null) this.renderReply(m);
       else if (m.run) this.renderRun(m);
@@ -703,6 +1134,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
   }
 
   renderPending() {
+    this.renderMascotState();
     for (const m of this.msgs) {
       if (m.reply != null || !m.pendEl) continue;
       const state = m.via ? T('Graphie is writing') : this.seen.has(m.id) ? T('Graphie is writing') : this.listening ? T('Sent') : T('Waiting for Claude Code');
@@ -789,7 +1221,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     const image = this.image;
     const text = this.input.value.trim() || (image ? T('Please explain this image.') : '');
     if (!text) return;
-    const { file, selection, study } = this.context();
+    const { file, selection, study, page } = this.context();
     const engine = this.engine();
     // With an API model answering, "update my brain" / "file my captures" run the agent jobs here.
     if (engine !== CC) {
@@ -800,6 +1232,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     const m = {
       type: 'user', id: 'm-' + moment().format('YYYYMMDD-HHmmss-SSS'), text, at: moment().format('YYYY-MM-DD HH:mm'),
       note: this.useNote && file ? file.path : '', study: this.useNote ? study : '', selection: this.useSel ? selection : '',
+      ...(this.useNote && page ? { page } : {}),
       ...(image ? { image } : {}),
       ...(engine !== CC ? { via: engine } : {}),
       ...(AIAPI()?.isApi?.(engine) ? { model: AIAPI().modelFor('chat', engine) } : {}),
@@ -814,6 +1247,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     if (m.selection && cap?.lastSel?.text === m.selection) cap.lastSel = { text: '', heading: '', at: 0 };
     this.lastChipSel = '';
     const history = chatHistory(this.msgs);
+    this.memorySoon();
     this.msgs.push({ ...m, reply: null });
     this.stick = true;
     this.renderAll();
@@ -839,10 +1273,13 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     } catch (e) {
       reply = '⚠️ ' + T('{model} couldn’t answer: {msg}', { model: this.engineLabel(m.via), msg: e.message });
     }
+    const kept = splitRemember(reply);
+    reply = kept.text;
+    if (kept.notes.length) this.remember(m.id, kept.notes);
     try { await this.app.vault.adapter.write(`${this.dir}/replies/${m.id}.md`, reply); }
     catch (e) { new Notice(T('Couldn’t save the answer: {msg}', { msg: e.message })); }
     const mm = this.msgs.find(x => x.id === m.id);
-    if (mm) { mm.reply = reply; this.renderAll(); if (this.pane.hidden) this.tabBtn.addClass('has-new'); }
+    if (mm) { mm.reply = reply; this.renderAll(); if (this.pane.hidden) this.markNew(); }
   }
 
   // The "Find new course files" button: a message with task "import" that the Claude window carries out.
@@ -990,7 +1427,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       if (!plan.planId) return this.finishAgent(mm, this.emptyText(job, plan));
       mm.run = { ...mm.run, state: 'confirm', plan, accept: new Set((plan.items || []).map((_, i) => i)), acceptEdits: new Set((plan.edits || []).map((_, i) => i)) };
       this.renderAll();
-      if (this.pane.hidden) this.tabBtn.addClass('has-new');
+      if (this.pane.hidden) this.markNew();
     } catch (e) {
       this.finishAgent(mm, e.name === 'AbortError' ? '_' + T('Stopped. Nothing was copied or written.') + '_' : '⚠️ ' + T('{model} couldn’t answer: {msg}', { model: this.engineLabel(via), msg: e.message }));
     }
@@ -1014,7 +1451,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     this.running?.delete(mm.id);
     try { await this.app.vault.adapter.write(`${this.dir}/replies/${mm.id}.md`, reply); } catch { /* shown anyway */ }
     this.renderAll();
-    if (this.pane.hidden) this.tabBtn.addClass('has-new');
+    if (this.pane.hidden) this.markNew();
   }
 
   agentStep(mm, p) {
@@ -1278,8 +1715,15 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       det.createEl('summary', { text: T('Archived ({n})', { n: archived.length }) });
       for (const c of archived) item(det, c);
     }
+    const foot = d.createDiv({ cls: 'cc-drawer-foot' });
+    const mem = foot.createEl('button', { cls: 'cc-drawer-mem', attr: { type: 'button', title: T('The short note every AI in Graphie reads: your weak points, habits and recent questions. You can edit it.') } });
+    mem.innerHTML = ICON.note; mem.createSpan({ text: T('What Graphie remembers') });
+    mem.onclick = async () => {
+      this.closeDrawer();
+      await this.updateMemory();
+      await this.app.workspace.openLinkText(this.memPath(), '', false);
+    };
     if (chats.length) {
-      const foot = d.createDiv({ cls: 'cc-drawer-foot' });
       const clr = foot.createEl('button', { cls: 'cc-drawer-clear', attr: { type: 'button' } });
       clr.innerHTML = ICON.trash; clr.createSpan({ text: T('Delete all chats') });
       clr.onclick = () => this.confirmDelete(chats.map(c => c.id), true);

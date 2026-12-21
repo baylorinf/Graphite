@@ -90,6 +90,7 @@ function tick() {
     seen.add(m.id);
     const ev = { id: m.id, ...(m.conv ? { conv: m.conv } : {}), text: m.text, note: m.note || "", selection: m.selection || "", study: m.study || "", at: m.at || "" };
     if (/^\.obsidian\/graphite\/clips\/[\p{L}\p{N}_-]+\.(?:png|jpe?g|webp)$/iu.test(m.image?.path || '')) ev.image = m.image.path;
+    if (m.page) ev.page = m.page; // the PDF page in front when the message was sent
     if (m.task) ev.task = m.task; // e.g. "import": the "Find new course files" button
     if (m.conv && lastConv && m.conv !== lastConv) ev.switched = true;
     if (m.conv) lastConv = m.conv;
