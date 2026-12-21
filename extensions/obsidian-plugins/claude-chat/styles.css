@@ -158,7 +158,7 @@
 .cc-chips .cc-image { flex: 0 0 100%; }
 .cc-chips .cc-image img { max-width: min(200px, 90%); max-height: 96px; }
 .cc-chips .cc-image button { position: absolute; inset: 4px 4px auto auto; }
-.cc-attach { align-self: end; margin-bottom: 4px; }
+.cc-attach { align-self: end; flex: none; width: 30px; height: 30px; margin: 0; display: grid; place-items: center; } /* same box as Send, so the two line up */
 
 /* Chats: the list of conversations, over the history */
 .cc-chats-btn.is-open { background: var(--bg-hover); color: var(--text); }
@@ -197,9 +197,10 @@
 /* Above the page, below the app's own pop-up menus (48+) and dialogs (50+), so a menu is never hidden under Graphie. */
 .cc-float { position: fixed; z-index: 45; display: flex; flex-direction: column; min-width: 0; background: var(--bg);
   border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
-  box-shadow: 0 22px 60px rgba(20,16,48,.24), 0 3px 10px rgba(20,16,48,.10); animation: cc-pop .17s ease-out; transform-origin: bottom right; }
+  box-shadow: 0 22px 60px rgba(20,16,48,.24), 0 3px 10px rgba(20,16,48,.10); transform-origin: bottom right; }
+/* Enlarge / back to the usual size: glide between the two (the open and close animations are in main.js). */
+.cc-float.is-morphing { transition: right .32s cubic-bezier(.2, .8, .2, 1), bottom .32s cubic-bezier(.2, .8, .2, 1), width .32s cubic-bezier(.2, .8, .2, 1), height .32s cubic-bezier(.2, .8, .2, 1); }
 .cc-float[hidden] { display: none; }
-@keyframes cc-pop { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
 .cc-float > .pane.cc-chat { flex: 1; min-height: 0; }
 .cc-float .cc-head { cursor: grab; user-select: none; -webkit-user-select: none; min-height: 44px; background: var(--bg-2, var(--bg)); }
 .cc-float.is-dragging, .cc-float.is-dragging * { user-select: none; -webkit-user-select: none; }
@@ -209,7 +210,12 @@
 .cc-rz-n { top: -2px; left: 14px; right: 14px; height: 6px; cursor: ns-resize; }
 .cc-rz-w { left: -2px; top: 14px; bottom: 14px; width: 6px; cursor: ew-resize; }
 .cc-rz-nw { left: -2px; top: -2px; width: 16px; height: 16px; cursor: nwse-resize; }
-.cc-chat:not(.is-floating) :is(.cc-min-btn, .cc-gear-btn) { display: none; }
+.cc-rz-s { bottom: -2px; left: 14px; right: 14px; height: 6px; cursor: ns-resize; }
+.cc-rz-e { right: -2px; top: 14px; bottom: 14px; width: 6px; cursor: ew-resize; }
+.cc-rz-ne { right: -2px; top: -2px; width: 16px; height: 16px; cursor: nesw-resize; }
+.cc-rz-sw { left: -2px; bottom: -2px; width: 16px; height: 16px; cursor: nesw-resize; }
+.cc-rz-se { right: -2px; bottom: -2px; width: 16px; height: 16px; cursor: nwse-resize; }
+.cc-chat:not(.is-floating) :is(.cc-min-btn, .cc-gear-btn, .cc-grow-btn) { display: none; }
 body.cc-float-open #ribbon [data-short=graphie] { background: var(--sel, var(--bg-hover)); color: var(--accent-2); font-weight: 600; }
 
 /* Graphie in the corner */
@@ -289,15 +295,15 @@ body.cc-float-open #ribbon [data-short=graphie] { background: var(--sel, var(--b
    hat while thinking and hops when an answer arrives. */
 .cc-mascot-art { animation: cc-idle 3.6s ease-in-out infinite; transform-origin: 50% 90%; }
 @keyframes cc-idle { 0%, 100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-2.5px) scale(1.015, .99); } }
-.cc-mascot:hover .cc-mascot-art { animation: cc-lean .5s ease-out forwards; }
-@keyframes cc-lean { to { transform: rotate(-7deg) translateY(-2px); } }
-.cc-mascot:active .cc-mascot-art { animation: none; transform: scale(1.08, .9); transition: transform .08s; }
+.cc-pose { transform-box: view-box; transform-origin: 32px 58px; transition: transform .5s cubic-bezier(.3, .7, .25, 1.15); }
+.cc-mascot:hover .cc-pose, .cc-mascot-pick:hover .cc-pose { transform: rotate(-7deg) translateY(-2px); }
+.cc-mascot:active .cc-pose { transform: scale(1.08, .9); transition-duration: .09s; }
 .cc-hat { transform-box: fill-box; transform-origin: 50% 100%; }
 .cc-mascot.is-thinking .cc-hat { animation: cc-wiggle .7s ease-in-out infinite alternate; }
 @keyframes cc-wiggle { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
 .cc-mascot.is-thinking .cc-mascot-art { animation-duration: 1.6s; }
-.cc-mascot-pick:hover .cc-mascot-art { animation: cc-lean .5s ease-out forwards; transform-origin: 50% 90%; }
-@media (prefers-reduced-motion: reduce) { .cc-mascot-art, .cc-hat { animation: none !important; } }
+
+@media (prefers-reduced-motion: reduce) { .cc-mascot-art, .cc-hat, .cc-pose { animation: none !important; transition: none !important; } .cc-float.is-morphing { transition: none; } }
 /* Waving: the little hand pops up and waves, and Graphie tilts towards it. */
 .cc-hand { opacity: 0; transform-box: fill-box; transform-origin: 20% 90%; transform: translate(-4px, 4px) scale(.6); transition: opacity .2s, transform .2s; }
 .cc-mascot.is-waving .cc-hand { opacity: 1; animation: cc-wave 1.6s ease-in-out; }
@@ -310,10 +316,12 @@ body.cc-float-open #ribbon [data-short=graphie] { background: var(--sel, var(--b
   80% { transform: translate(0, -6px) scale(1) rotate(-6deg); }
   100% { transform: translate(-4px, 4px) scale(.6) rotate(0); }
 }
-.cc-mascot.is-waving .cc-mascot-art { animation: cc-tilt 1.6s ease-in-out; }
+.cc-mascot.is-waving .cc-pose { animation: cc-tilt 1.6s ease-in-out; }
 @keyframes cc-tilt { 0%, 100% { transform: none; } 20%, 70% { transform: rotate(-6deg) translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .cc-mascot.is-waving .cc-hand { animation: none; } }
 /* The cap's tassel swings from where it is tied, not from the bottom. */
 .cc-mascot .cc-hat, .cc-mascot-pick .cc-hat { transform-origin: 0 0; }
 .cc-mascot.is-thinking .cc-hat { animation: cc-tassel .6s ease-in-out infinite alternate; }
 @keyframes cc-tassel { from { transform: rotate(-10deg); } to { transform: rotate(12deg); } }
+/* In floating mode the sidebar tab is hidden (Graphie lives in its own window); the app's .side-tabs button rule sets display. */
+.side-tabs .cc-chat-tab[hidden] { display: none !important; }

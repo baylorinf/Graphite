@@ -43,6 +43,8 @@ const ICON = {
 ICON.dock = svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>');
 ICON.float = svg('<rect x="3" y="4" width="18" height="16" rx="2"/><rect x="11" y="11" width="7" height="6" rx="1"/>');
 ICON.min = svg('<path d="M6 12h12"/>');
+ICON.grow = svg('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>');
+ICON.shrink = svg('<path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/>');
 ICON.gear = svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>');
 
 // Graphie's look in the corner of the window (Settings → Graphie). Original drawings, 64×64. The eyes are one
@@ -93,7 +95,9 @@ const MASCOT_IDS = [...Object.keys(MASCOTS), 'none'];
 // A little hand for waving, in each look's colours (the chat bubble has none).
 const HANDS = { graphie: ['#ffdcaa', '#ecb874'], owl: ['#cf9d70', '#b07e52'], cat: ['#f8bd8c', '#e9a26c'], bot: ['#a9bbe0', '#8a9cc4'], blob: ['#a6e5c3', '#7fcda4'] };
 const handSvg = id => HANDS[id] ? `<g class="cc-hand"><ellipse cx="55" cy="40" rx="4.6" ry="5.4" fill="${HANDS[id][0]}" stroke="${HANDS[id][1]}" stroke-width="1.2"/></g>` : '';
-const mascotSvg = (id, hand = false) => `<svg class="cc-mascot-art" viewBox="0 0 64 64" aria-hidden="true">${(MASCOTS[id] || MASCOTS.graphie).art()}${hand ? handSvg(id) : ''}</svg>`;
+// The pose group leans, squishes and tilts with transitions (so it always eases back, from wherever it is); the
+// svg itself only floats gently, so the two never interrupt each other.
+const mascotSvg = (id, hand = false) => `<svg class="cc-mascot-art" viewBox="0 0 64 64" aria-hidden="true"><g class="cc-pose">${(MASCOTS[id] || MASCOTS.graphie).art()}${hand ? handSvg(id) : ''}</g></svg>`;
 
 // Where and how Graphie shows (Settings → Graphie), kept in the plugin's data.json.
 const DEFAULTS = {
@@ -133,7 +137,7 @@ class GraphieSettingTab extends PluginSettingTab {
         .addToggle(t => t.setValue(s.peek).onChange(v => p.saveSettings({ peek: v })));
       new Setting(el).setName(T('Close when I click elsewhere')).setDesc(T('Off: the window stays open while you read, until you close it (Esc, the – button, or Graphie). It never closes while an answer is coming.'))
         .addToggle(t => t.setValue(s.tuck).onChange(v => p.saveSettings({ tuck: v })));
-      new Setting(el).setName(T('Window size and place')).setDesc(T('Drag the window’s title bar to move it and its top or left edge to resize it; double-click the title bar to make it large.'))
+      new Setting(el).setName(T('Window size and place')).setDesc(T('Drag the title bar to move the window and any edge or corner to resize it. The enlarge button in the title bar, or a double-click on it, makes it large.'))
         .addButton(b => b.setButtonText(T('Reset')).onClick(async () => { await p.saveSettings({ win: null, spot: null }); p.placeFloat(); p.placeMascot(); new Notice(T('Graphie’s window is back in the corner.')); }));
     }
   }
@@ -630,6 +634,8 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     hb(ICON.plus, T('New chat'), () => this.newChat());
     this.dockBtn = hb(ICON.dock, '', () => this.setLayout(this.isFloat() ? 'sidebar' : 'float'));
     this.dockBtn.addClass('cc-dock-btn');
+    this.growBtn = hb(ICON.grow, '', () => this.toggleLarge());
+    this.growBtn.addClass('cc-grow-btn');
     hb(ICON.gear, T('Graphie settings'), () => this.app.setting?.openTabById?.('claude-chat')).addClass('cc-gear-btn');
     hb(ICON.min, T('Close (Esc)'), () => this.hide()).addClass('cc-min-btn');
 
@@ -761,11 +767,15 @@ module.exports = class ClaudeChatPlugin extends Plugin {
   // show(), so the chat comes up by itself wherever it lives.
   show() {
     if (!this.pane) return;
+    const closing = this.closing;
+    if (closing) { this.closing = null; closing.cancel(); }
     if (this.isFloat()) {
       const was = this.pane.hidden;
       this.floatEl.hidden = false;
       this.pane.hidden = false;
       if (was) this.placeFloat();
+      if (was || closing) this.animateFloat(true);
+      this.renderGrow();
       document.body.addClass('cc-float-open');
       this.mascotEl?.addClass('is-open');
       this.hidePeek();
@@ -781,21 +791,74 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     this.tabBtn.removeClass('has-new'); this.mascotEl?.removeClass('has-new');
     this.renderChips();
     this.restoreScroll();
-    setTimeout(() => this.input.focus(), 0);
+    // Take the keyboard only if you opened Graphie (its button, the mascot, Ctrl+J) or nothing else has it:
+    // when it opens by itself (a job finished, a screenshot was sent) it must not pull the cursor out of the
+    // note you are typing in, or close a menu you just opened.
+    setTimeout(() => {
+      const a = document.activeElement;
+      const free = !a || a === document.body || this.floatEl?.contains(a) || this.pane.contains(a) || a === this.mascotEl ||
+        a === this.tabBtn || a.closest?.('#ribbon, .modal-container');
+      if (free) this.input.focus();
+    }, 0);
   }
 
   hide() {
-    if (!this.pane || this.pane.hidden) return;
+    if (!this.pane || this.pane.hidden || this.closing) return;
     this.closeModelMenu();
     this.closeDrawer();
-    this.pane.hidden = true;
     this.tabBtn.removeClass('active');
-    if (this.floatEl) this.floatEl.hidden = true;
+    const done = () => { this.closing = null; this.pane.hidden = true; if (this.floatEl) this.floatEl.hidden = true; };
+    // The floating window shrinks back towards Graphie first; the chat counts as closed from now on.
+    const anim = this.isFloat() && !this.floatEl.hidden ? this.animateFloat(false) : null;
+    // Hidden first, then the finished animation is dropped, so its last frame (faded out) can't linger.
+    if (anim) { this.closing = anim; anim.onfinish = () => { if (this.closing === anim) { done(); anim.cancel(); } }; } else done();
     document.body.removeClass('cc-float-open');
     this.mascotEl?.removeClass('is-open');
     if (this.isFloat()) { this.wavedAt = 0; this.wave(); } // bye
   }
-  toggle() { if (!this.pane) return; if (this.pane.hidden) this.show(); else this.hide(); }
+  toggle() { if (!this.pane) return; if (this.pane.hidden || this.closing) this.show(); else this.hide(); }
+  motion() { return !matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  // "Genie", like minimizing a window on a Mac: closing funnels the window into Graphie in the corner (or the
+  // Graphie button when there is no mascot), opening pours it back out. The outline is a clip-path whose sides
+  // curve towards the target while the window slides down into it. Returns the animation, or null when motion
+  // is reduced. On a phone the sheet simply slides.
+  animateFloat(open) {
+    const f = this.floatEl;
+    if (!f || !this.motion() || !f.animate) return null;
+    this.openAnim?.cancel();
+    f.style.transformOrigin = '';
+    let a;
+    if (this.phone()) {
+      const shut = { opacity: 0, transform: 'translateY(40px)' }, full = { opacity: 1, transform: 'none' };
+      a = f.animate(open ? [shut, full] : [full, shut], { duration: open ? 260 : 180, easing: open ? 'cubic-bezier(.16,1,.3,1)' : 'ease-in', fill: open ? 'none' : 'forwards' });
+    } else {
+      const r = f.getBoundingClientRect(), W = r.width, H = r.height;
+      const m = this.mascotEl && !this.mascotEl.hidden ? this.mascotEl : document.querySelector('#ribbon [data-short=graphie]');
+      const t = m ? m.getBoundingClientRect() : { left: innerWidth - 60, right: innerWidth - 20, top: innerHeight - 60, bottom: innerHeight - 20, width: 40, height: 40 };
+      const half = Math.max(6, Math.min(t.width, t.height) * 0.28);
+      const cx = t.left + t.width / 2 - r.left, cy = t.top + t.height / 2 - r.top;
+      const tl = cx - half, tr = cx + half;
+      const ease = x => x * x * (3 - 2 * x);
+      const lerp = (p, q, k) => p + (q - p) * k;
+      const N = 10;
+      // bottom: how far the bottom edge has narrowed to the target; top: the same for the top edge; drop: slide.
+      const frame = (bottom, top, drop, opacity, offset) => {
+        const left = [], right = [];
+        for (let i = 0; i <= N; i++) {
+          const y = i / N, k = lerp(top, bottom, ease(y));
+          left.push(`${lerp(0, tl, k).toFixed(1)}px ${(y * H).toFixed(1)}px`);
+          right.unshift(`${lerp(W, tr, k).toFixed(1)}px ${(y * H).toFixed(1)}px`);
+        }
+        return { offset, opacity, clipPath: `polygon(${[...left, ...right].join(', ')})`, transform: `translateY(${drop.toFixed(1)}px)` };
+      };
+      const fall = Math.max(0, cy);
+      const frames = [frame(0, 0, 0, 1, 0), frame(1, 0.05, 0, 1, 0.42), frame(1, 0.75, fall * 0.55, 1, 0.78), frame(1, 1, fall, 0, 1)];
+      a = f.animate(open ? frames.reverse().map(k => ({ ...k, offset: 1 - k.offset })) : frames,
+        open ? { duration: 420, easing: 'cubic-bezier(.2, .7, .3, 1)' } : { duration: 380, easing: 'cubic-bezier(.5, 0, .8, .45)', fill: 'forwards' });
+    }
+    if (open) this.openAnim = a;
+    return a;
+  }
 
   /* ---------- floating window and mascot ---------- */
 
@@ -839,7 +902,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
   buildFloat() {
     const f = this.floatEl = document.body.createDiv({ cls: 'cc-float', attr: { role: 'dialog', 'aria-label': 'Graphie' } });
     f.hidden = true;
-    for (const edge of ['n', 'w', 'nw']) {
+    for (const edge of ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se']) {
       const h = f.createDiv({ cls: 'cc-rz cc-rz-' + edge, attr: { 'aria-hidden': 'true' } });
       h.addEventListener('pointerdown', e => this.dragFloat(e, edge));
     }
@@ -948,7 +1011,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
   geometry() {
     const W = innerWidth, H = innerHeight, w0 = this.settings.win;
     const mascot = this.mascotEl && !this.mascotEl.hidden;
-    const g = w0 ? { ...w0 } : { right: 20, bottom: mascot ? 92 : 20, w: 440, h: 640 };
+    const g = w0 ? { ...w0 } : { right: 20, bottom: mascot ? 92 : 20, w: Math.round(clampN(W * 0.36, 460, 620)), h: Math.round(clampN(H - (mascot ? 140 : 70), 460, 820)) };
     g.w = clampN(g.w, 320, W - 16); g.h = clampN(g.h, 340, H - 16);
     g.right = clampN(g.right, 8, W - g.w - 8); g.bottom = clampN(g.bottom, 8, H - g.h - 8);
     return g;
@@ -964,11 +1027,23 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     if (this.phone()) return;
     const W = innerWidth, H = innerHeight;
     if (this.settings.prevWin) { const prev = this.settings.prevWin; this.saveSettings({ win: prev, prevWin: null }); }
-    else this.saveSettings({ prevWin: this.geometry(), win: { right: Math.round(W * 0.08), bottom: 24, w: Math.min(860, W - 48), h: H - 72 } });
+    else this.saveSettings({ prevWin: this.geometry(), win: { right: Math.round(W * 0.08), bottom: 24, w: Math.min(900, W - 48), h: H - 72 } });
+    // Glide to the new size and place instead of jumping.
+    const f = this.floatEl;
+    if (this.motion()) { f.addClass('is-morphing'); clearTimeout(this.morphTimer); this.morphTimer = setTimeout(() => { f.removeClass('is-morphing'); this.restoreScroll(); }, 340); }
     this.placeFloat();
+    this.renderGrow();
     this.restoreScroll();
   }
-  // Move (title bar) or resize (top edge, left edge, top-left corner) with the pointer; saved when let go.
+  renderGrow() {
+    const b = this.growBtn;
+    if (!b) return;
+    const large = !!this.settings.prevWin;
+    b.innerHTML = large ? ICON.shrink : ICON.grow;
+    const t = large ? T('Back to the usual size (double-click the title bar)') : T('Make the window large (double-click the title bar)');
+    b.title = t; b.setAttribute('aria-label', t);
+  }
+  // Move (title bar) or resize (any edge or corner) with the pointer; saved when let go.
   dragFloat(e, how) {
     if (!this.isFloat() || this.phone() || e.button !== 0) return;
     e.preventDefault();
@@ -982,12 +1057,15 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       if (how === 'move') { g.right = clampN(g0.right - dx, 8, W - g0.w - 8); g.bottom = clampN(g0.bottom - dy, 8, H - g0.h - 8); }
       if (how.includes('w')) g.w = clampN(g0.w - dx, 320, W - g0.right - 8);
       if (how.includes('n')) g.h = clampN(g0.h - dy, 340, H - g0.bottom - 8);
+      // Right and bottom edges: the opposite side stays put, so the window's right/bottom offset moves too.
+      if (how.includes('e')) { const w = clampN(g0.w + dx, 320, g0.w + g0.right - 8); g.right = g0.right - (w - g0.w); g.w = w; }
+      if (how.includes('s')) { const h = clampN(g0.h + dy, 340, g0.h + g0.bottom - 8); g.bottom = g0.bottom - (h - g0.h); g.h = h; }
       Object.assign(f.style, { right: g.right + 'px', bottom: g.bottom + 'px', width: g.w + 'px', height: g.h + 'px' });
     };
     const up = () => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
       f.removeClass('is-dragging');
-      if (g !== g0) this.saveSettings({ win: g, prevWin: null });
+      if (g !== g0) { this.saveSettings({ win: g, prevWin: null }); this.renderGrow(); }
       if (this.stick) this.toBottom();
     };
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
