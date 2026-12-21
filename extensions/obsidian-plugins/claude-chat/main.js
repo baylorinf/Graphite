@@ -1055,11 +1055,14 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       const dx = ev.clientX - x0, dy = ev.clientY - y0;
       g = { ...g0 };
       if (how === 'move') { g.right = clampN(g0.right - dx, 8, W - g0.w - 8); g.bottom = clampN(g0.bottom - dy, 8, H - g0.h - 8); }
+      // Edges only: 'move' itself contains an e, which once also resized the window while it was dragged.
+      else {
       if (how.includes('w')) g.w = clampN(g0.w - dx, 320, W - g0.right - 8);
       if (how.includes('n')) g.h = clampN(g0.h - dy, 340, H - g0.bottom - 8);
       // Right and bottom edges: the opposite side stays put, so the window's right/bottom offset moves too.
       if (how.includes('e')) { const w = clampN(g0.w + dx, 320, g0.w + g0.right - 8); g.right = g0.right - (w - g0.w); g.w = w; }
       if (how.includes('s')) { const h = clampN(g0.h + dy, 340, g0.h + g0.bottom - 8); g.bottom = g0.bottom - (h - g0.h); g.h = h; }
+      }
       Object.assign(f.style, { right: g.right + 'px', bottom: g.bottom + 'px', width: g.w + 'px', height: g.h + 'px' });
     };
     const up = () => {
