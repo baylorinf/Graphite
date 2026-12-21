@@ -1493,6 +1493,24 @@ async function refreshClaudeKit() {
   return updated;
 }
 
+// Graphite used to be called MyObsidian and kept review progress in .obsidian/myobsidian/. Move it next to
+// Graphite's other vault data (.obsidian/graphite/) and remove the old folder once it is empty. If both exist
+// (another copy of Graphite still wrote the old one), the newer file wins and the other is kept as a backup.
+async function moveOldVaultFolder() {
+  const oldDir = path.join(CONFIG_DIR, 'myobsidian'), newDir = path.join(CONFIG_DIR, 'graphite');
+  if (!(await exists(oldDir))) return;
+  await fsp.mkdir(newDir, { recursive: true });
+  for (const name of await fsp.readdir(oldDir)) {
+    const a = path.join(oldDir, name), b = path.join(newDir, name);
+    if (!(await exists(b))) { await fsp.rename(a, b); continue; }
+    const [sa, sb] = await Promise.all([fsp.stat(a), fsp.stat(b)]);
+    const keep = name.replace(/(\.[^.]*)?$/, '.from-myobsidian$1');
+    if (sa.mtimeMs > sb.mtimeMs) { await fsp.rename(b, path.join(newDir, keep)); await fsp.rename(a, b); }
+    else await fsp.rename(a, path.join(newDir, keep));
+  }
+  await fsp.rmdir(oldDir).catch(() => {});
+}
+
 async function start({ vault, port = 0, token = null, retry = 0, canvasOptions = {}, geminiFetch = fetch, printPdf } = {}) {
   localTools=require('./study-delivery').createLocalTools({vault:()=>VAULT,atomicWrite,withFileLock,corrections:()=>errata.handle('corrections'),printPdf});
   VAULT = path.resolve(vault);
@@ -1503,6 +1521,7 @@ async function start({ vault, port = 0, token = null, retry = 0, canvasOptions =
   TOKEN = token;
   await fsp.mkdir(VAULT, { recursive: true });
   await installBuiltinPlugins().catch(e => console.warn('built-in plugins:', e.message));
+  await moveOldVaultFolder().catch(e => console.warn('old MyObsidian folder:', e.message));
   refreshClaudeKit().then(u => u.length && console.log('Claude Code kit refreshed:', u.join(', '))).catch(e => console.warn('Claude Code kit:', e.message));
   startWatcher();
   return new Promise((resolve, reject) => {

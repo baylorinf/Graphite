@@ -107,7 +107,7 @@ async function main() {
     catch (e) { const toast = await p?.locator('#toast').innerText().catch(() => ''); if (toast) e.message += '\n  last toast: ' + toast; results.push({ name, pass: false, error: e.message }); console.log('FAIL ' + name + '\n  ' + e.message.split('\n').join('\n  ')); }
     finally { await p?.context().close(); }
   }
-  const review = async () => JSON.parse(await fs.readFile(path.join(vault, '.obsidian/myobsidian/review.json'), 'utf8').catch(() => '{}'));
+  const review = async () => JSON.parse(await fs.readFile(path.join(vault, '.obsidian/graphite/review.json'), 'utf8').catch(() => '{}'));
 
   try {
     await test('Reference PDF stays on its page while editing and inserts a durable citation', async p => {

@@ -8,12 +8,13 @@
 //   question lines / ? / answer lines → flashcard (several lines)
 //   ## Heading with text under it    → "What do you remember about Heading?"
 //   a note with none of the above    → "What are the key points of Note?"
-// Progress is stored in the vault (.obsidian/myobsidian/review.json), so it syncs with your notes.
+// Progress is stored in the vault (.obsidian/graphite/review.json), so it syncs with your notes. (The server
+// moves the file from .obsidian/myobsidian/, where Graphite kept it while it was called MyObsidian.)
 import { t, getLang } from '/i18n.js';
 import { hash } from '/sync.js';
 
 let H = null;
-const FILE = '.obsidian/myobsidian/review.json';
+const FILE = '.obsidian/graphite/review.json';
 let state = null;
 
 const fresh = () => ({ version: 1, cards: {}, days: {}, notes: {}, newSeen: {} });

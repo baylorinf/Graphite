@@ -327,7 +327,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     this.settings = { ...DEFAULTS, ...((await this.loadData()) || {}) };
     if (!MASCOT_IDS.includes(this.settings.mascot)) this.settings.mascot = DEFAULTS.mascot;
     this.addSettingTab(new GraphieSettingTab(this.app, this));
-    this.addRibbonIcon('message-circle', T('Chat with Graphie'), () => (this.isFloat() ? this.toggle() : this.show())).dataset.short = 'graphie';
+    this.addRibbonIcon('message-circle', T('Chat with Graphie'), () => (this.isFloat() && !this.phone() ? this.toggle() : this.show()) /* on a phone (the More menu) it always opens */).dataset.short = 'graphie';
     this.addCommand({ id: 'open', name: T('Open or close the Graphie chat'), hotkeys: [{ modifiers: ['Mod'], key: 'J' }], callback: () => this.toggle() });
     this.addCommand({ id: 'new', name: T('Start a new Graphie chat'), callback: () => this.newChat() });
     this.addCommand({ id: 'chats', name: T('Show Graphie chats'), callback: () => { this.show(); this.openDrawer(); } });

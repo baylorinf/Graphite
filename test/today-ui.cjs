@@ -120,7 +120,7 @@ async function run() {
       const R=await import('/review.js');await R.whenReady();
       return Object.fromEntries(R.cardsFor(note).slice(0,3).map(c=>[c.id,{path:note,due:R.today(),reps:1,interval:1,last:R.today()-1}]));
     },note);
-    const f=path.join(vault,'.obsidian/myobsidian/review.json');
+    const f=path.join(vault,'.obsidian/graphite/review.json');
     await fs.mkdir(path.dirname(f),{recursive:true});await fs.writeFile(f,JSON.stringify({cards}));
     await p.evaluate(async()=> (await import('/review.js')).reloadReview());
     await p.locator('#preview-title').waitFor();
@@ -184,7 +184,7 @@ async function run() {
       assert.ok(await p.locator('#today-view').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     }
     await p.locator('.today-recent button').first().click();await p.locator('#preview-title').waitFor();
-    await p.locator('#ribbon [data-short=graphie]').click();await p.locator('#right .cc-chat').waitFor();
+    await p.locator('#ribbon [data-short=graphie]').click();await p.locator('.cc-chat').waitFor(); // the floating window (default) or the right sidebar
     const head=p.locator('.cc-head'), switcher=head.locator('.cc-model');
     await switcher.waitFor();
     assert.doesNotMatch(await head.innerText(),/执行者/);
