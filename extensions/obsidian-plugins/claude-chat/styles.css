@@ -8,9 +8,10 @@
 
 .pane.cc-chat { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .pane.cc-chat[hidden] { display: none !important; }
+.pane.cc-chat { position: relative; }
 
 .cc-chat { container: chat / inline-size; }
-.cc-head { position: relative; display: flex; align-items: center; gap: 5px; padding: 6px 8px 6px 13px; border-bottom: 1px solid var(--border-soft, var(--border)); }
+.cc-head { position: relative; display: flex; align-items: center; gap: 5px; padding: 6px 8px 6px 6px; border-bottom: 1px solid var(--border-soft, var(--border)); }
 .cc-title { flex: none; font-weight: 600; font-size: 13.5px; }
 @container chat (max-width: 250px) { .cc-head .cc-title { display: none; } }
 .cc-status { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--text-muted); }
@@ -21,7 +22,8 @@
 .cc-hbtn:hover { background: var(--bg-hover); color: var(--text); }
 .cc-hbtn svg { width: 16px; height: 16px; }
 
-.cc-list { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 12px 8px; display: flex; flex-direction: column; gap: 12px; }
+.cc-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; padding: 14px 12px 8px; }
+.cc-list { display: flex; flex-direction: column; gap: 12px; }
 .cc-msg { display: flex; flex-direction: column; max-width: 100%; animation: cc-in .16s ease-out; }
 /* A long history: messages out of view are not laid out again on every key typed below them. */
 .cc-msg { content-visibility: auto; contain-intrinsic-block-size: auto 120px; }
@@ -157,3 +159,36 @@
 .cc-chips .cc-image img { max-width: min(200px, 90%); max-height: 96px; }
 .cc-chips .cc-image button { position: absolute; inset: 4px 4px auto auto; }
 .cc-attach { align-self: end; margin-bottom: 4px; }
+
+/* Chats: the list of conversations, over the history */
+.cc-chats-btn.is-open { background: var(--bg-hover); color: var(--text); }
+.cc-drawer { position: absolute; z-index: 30; left: 0; right: 0; top: 41px; bottom: 0; display: flex; flex-direction: column;
+  background: var(--bg-2, var(--bg)); border-top: 1px solid var(--border-soft, var(--border)); animation: cc-in .14s ease-out; }
+.cc-drawer[hidden] { display: none; }
+.cc-drawer-top { padding: 10px 10px 6px; }
+.cc-drawer-new { width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border-radius: 9px;
+  border: 1px solid var(--border); background: var(--bg); font-size: 13px; color: var(--text); }
+.cc-drawer-new:hover { border-color: #7b5cff; }
+.cc-drawer-new svg, .cc-drawer-clear svg { width: 15px; height: 15px; }
+.cc-chat-items { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 6px 8px; }
+.cc-chat-row { position: relative; display: flex; align-items: center; border-radius: 8px; }
+.cc-chat-row:hover, .cc-chat-row:focus-within { background: var(--bg-hover); }
+.cc-chat-row.is-current { background: rgba(123,92,255,.13); }
+.cc-chat-item { flex: 1; min-width: 0; text-align: left; padding: 7px 8px; background: none; border: 0; border-radius: 8px; color: var(--text); }
+.cc-chat-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-chat-meta { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+.cc-chat-acts { display: none; flex: none; gap: 0; padding-right: 3px; }
+.cc-chat-row:hover .cc-chat-acts, .cc-chat-row:focus-within .cc-chat-acts { display: flex; }
+.cc-chat-acts .cc-hbtn { width: 24px; height: 24px; }
+.cc-chat-acts .cc-hbtn svg { width: 14px; height: 14px; }
+@media (hover: none) { .cc-chat-acts { display: flex; } }
+.cc-chat-none { padding: 14px 10px; font-size: 12.5px; color: var(--text-muted); }
+.cc-archived { margin-top: 8px; }
+.cc-archived > summary { cursor: pointer; padding: 6px 8px; font-size: 12px; color: var(--text-muted); }
+.cc-archived .cc-chat-name { color: var(--text-muted); }
+.cc-drawer-foot { padding: 8px 10px 10px; border-top: 1px solid var(--border-soft, var(--border)); }
+.cc-drawer-clear { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 7px; font-size: 12px; color: var(--text-muted); background: none; border: 0; }
+.cc-drawer-clear:hover { color: #e93147; background: var(--bg-hover); }
+.cc-ask .cc-ask-input { width: 100%; margin: 4px 0 12px; }
+.cc-ask p { margin: 0 0 12px; }
+.cc-ask .cc-connect-buttons { display: flex; gap: 8px; justify-content: flex-end; }

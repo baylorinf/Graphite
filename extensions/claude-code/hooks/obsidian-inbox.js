@@ -38,9 +38,9 @@ const STUDY_ROOTS = [graphite.studyRoot, VAULT, VAULT && path.dirname(VAULT)].fi
 function chatState() {
   let lines = [];
   try { lines = fs.readFileSync(CHAT + "/outbox.jsonl", "utf8").split(/\r?\n/).filter(Boolean); } catch { return { unanswered: 0, listening: false }; }
-  let msgs = [];
-  for (const l of lines) { let m; try { m = JSON.parse(l); } catch { continue; } if (m.type === "new") msgs = []; else if (m.type === "user") msgs.push(m.id); }
-  const unanswered = msgs.filter(id => !fs.existsSync(CHAT + "/replies/" + id + ".md")).length;
+  let msgs = []; // [{id, conv}]: a message with a chat id ("conv") still counts after "New chat"
+  for (const l of lines) { let m; try { m = JSON.parse(l); } catch { continue; } if (m.type === "new") msgs = msgs.filter(x => x.conv); else if (m.type === "user" && !m.via) msgs.push({ id: m.id, conv: m.conv }); }
+  const unanswered = msgs.filter(x => !fs.existsSync(CHAT + "/replies/" + x.id + ".md")).length;
   let st = null; try { st = JSON.parse(fs.readFileSync(CHAT + "/status.json", "utf8")); } catch { /* none */ }
   return { unanswered, listening: !!(st && st.listening && Date.now() - st.at < 15000) };
 }

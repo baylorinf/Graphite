@@ -13,7 +13,7 @@ Files (all in `<vault>/.obsidian/plugins/claude-chat/chat/`):
 
 | File | Written by | Holds |
 |---|---|---|
-| `outbox.jsonl` | the panel | one JSON per line: `{"type":"user","id":"m-…","text":…,"note":…,"selection":…,"study":…}`, or `{"type":"new"}` when the user starts a new chat. Lines with `"via":"deepseek"` (or another provider) are answered by an API model inside Graphite; the watcher skips them, and you never answer them. (Some old lines carry `"engine":"gemini"` from a removed Gemini option; treat them like any other message.) |
+| `outbox.jsonl` | the panel | one JSON per line: `{"type":"user","id":"m-…","conv":"c-…","text":…,"note":…,"selection":…,"study":…}`, or `{"type":"new"}` when the user starts a new chat. `conv` is the chat (conversation) the message belongs to: the panel keeps several chats the user can switch between, archive and delete (`chats.json` lists them). Lines with `"via":"deepseek"` (or another provider) are answered by an API model inside Graphite; the watcher skips them, and you never answer them. (Some old lines carry `"engine":"gemini"` from a removed Gemini option; treat them like any other message.) |
 | `replies/<id>.md` | **you** | your answer to message `<id>`, in Markdown |
 | `tasks/<id>.json` | Graphite | a job for Claude Code from Check, Quiz, Plan, Exam analysis or Tidy format (see "Jobs from Graphite's AI features") |
 | `replies/<id>.json` | **you** | your result for task `<id>`, as JSON |
@@ -72,6 +72,15 @@ How to answer:
 - **Doing things:** if the message asks you to change their notes ("add this to my note", "make a note on X", "file my captures"), do it (following the obsidian-inbox skill's note format rules), then say in the reply what you changed, with a `[[link]]`.
 - **Study evidence:** if the user answers a question you asked, or shows confusion, that is evidence for the brain; the update-brain skill records it later as usual.
 - If a message is unclear, ask one short question in the reply file.
+
+## Chats and context
+
+The panel has several chats. Each `MSG` carries `conv`, its chat; `"switched": true` means it is in a different chat from the message before it.
+
+- **Keep chats apart.** Answer from the message, its note/selection and *that* chat only. Something said in another chat is not part of this one: don't refer to it or build on it.
+- **Don't reread history you don't need.** Most questions stand on their own (they carry the note and selection). Only when a message in a chat you switched to leans on earlier turns ("继续", "and the second one?", "why?"), read that chat's last few turns: the `outbox.jsonl` lines with the same `conv`, and their answers in `replies/<id>.md`. Read the fewest that answer it (the last 2–3), never the whole outbox.
+- **Answer briefly.** Long answers cost the user tokens twice: once when written, again whenever a chat's history is sent to an API model.
+- A deleted chat's messages disappear from the outbox; if one you were answering is gone, drop it.
 
 ## Things to avoid
 

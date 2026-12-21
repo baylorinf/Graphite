@@ -33,7 +33,97 @@ const ICON = {
   x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   findFiles: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v3"/><path d="M3 7v10a2 2 0 0 0 2 2h6"/><circle cx="17" cy="17" r="3"/><path d="M21 21l-1.8-1.8"/>'),
   connect: svg('<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.3 7l7.4.8M7 8.4l1.4 7.2M16.6 10l-5.8 6.3"/>'),
+  chats: svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),
+  edit: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
+  archive: svg('<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/>'),
+  unarchive: svg('<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M12 17v-6M9.5 13.5 12 11l2.5 2.5"/>'),
+  trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
 };
+
+// Chats. Every message in chat/outbox.jsonl carries "conv", the chat it belongs to; chat/chats.json keeps each
+// chat's title, dates and whether it is archived, and which chat is open. Messages from before chats existed
+// have no "conv": they are grouped as before, everything between two "New chat" markers being one chat.
+const CHATS_FILE = 'chats.json';
+const newConvId = () => 'c-' + moment().format('YYYYMMDD-HHmmss-SSS');
+function convOf(m, seg) { return m.conv || seg; }
+// Every user message in the outbox, each with its chat.
+function parseOutbox(raw) {
+  const out = [];
+  let seg = null;
+  for (const l of String(raw || '').split(/\r?\n/)) {
+    if (!l.trim()) continue;
+    let m; try { m = JSON.parse(l); } catch { continue; }
+    if (m.type === 'new') { seg = null; continue; }
+    if (m.type !== 'user' || !m.id) continue;
+    if (!m.conv) seg ||= 'c-' + String(m.id).replace(/^m-/, '');
+    m.conv = convOf(m, seg);
+    out.push(m);
+  }
+  return out;
+}
+// The outbox without the messages of the given chats (and nothing else changed).
+function dropChats(raw, convs) {
+  const keep = [];
+  let seg = null;
+  for (const l of String(raw || '').split(/\r?\n/)) {
+    if (!l.trim()) continue;
+    let m; try { m = JSON.parse(l); } catch { keep.push(l); continue; }
+    if (m.type === 'new') { seg = null; keep.push(l); continue; }
+    if (m.type !== 'user' || !m.id) { keep.push(l); continue; }
+    if (!m.conv) seg ||= 'c-' + String(m.id).replace(/^m-/, '');
+    if (!convs.has(convOf(m, seg))) keep.push(l);
+  }
+  return keep.length ? keep.join('\n') + '\n' : '';
+}
+const oneLine = s => String(s || '').replace(/\s+/g, ' ').trim();
+const autoTitle = m => { const t = oneLine(m?.text); return t.length > 48 ? t.slice(0, 47) + '…' : t || T('New chat'); };
+
+// What an API model gets of the earlier turns in this chat, so a long chat doesn't resend everything on every
+// message: only this chat, newest turns first until a budget is used up, long answers shortened, and turns that
+// carry nothing to go on (agent jobs, errors, "stopped" notices) left out. A turn's selection goes along as a
+// short quote, since the question often only makes sense with it.
+const HIST_TURNS = 8, HIST_CHARS = 12000, ANSWER_CHARS = 2400, QUESTION_CHARS = 1200, SEL_CHARS = 300;
+const clip = (s, n, tail) => (s.length > n ? s.slice(0, n) + tail : s);
+function chatHistory(msgs) {
+  const out = [];
+  let used = 0;
+  for (let i = msgs.length - 1; i >= 0 && out.length < HIST_TURNS * 2; i--) {
+    const x = msgs[i];
+    if (x.reply == null || x.agent || x.task || x.run) continue;
+    const r = String(x.reply).trim();
+    if (!r || r.startsWith('⚠️') || /^_[^\n]*_$/.test(r)) continue;
+    const sel = x.selection ? `> ${clip(oneLine(x.selection), SEL_CHARS, '…')}\n\n` : '';
+    const u = sel + clip(String(x.text || ''), QUESTION_CHARS, '…');
+    const a = clip(r, ANSWER_CHARS, '\n\n…(rest of this earlier answer left out)');
+    if (out.length && used + u.length + a.length > HIST_CHARS) break;
+    used += u.length + a.length;
+    out.unshift({ role: 'user', content: u }, { role: 'assistant', content: a });
+  }
+  return out;
+}
+
+// A small "are you sure?" or "new name" window.
+class AskModal extends Modal {
+  constructor(app, { title, text, value, ok, danger }, done) { super(app); Object.assign(this, { title, text, value, ok, danger, done }); }
+  onOpen() {
+    this.setTitle(this.title);
+    this.modalEl.addClass('cc-ask');
+    if (this.text) this.contentEl.createEl('p', { text: this.text });
+    if (this.value != null) {
+      this.input = this.contentEl.createEl('input', { cls: 'cc-ask-input', attr: { type: 'text' } });
+      this.input.value = this.value;
+      this.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); this.finish(); } });
+      setTimeout(() => { this.input.focus(); this.input.select(); }, 0);
+    }
+    const row = this.contentEl.createDiv({ cls: 'cc-connect-buttons' });
+    const okb = row.createEl('button', { cls: this.danger ? 'mod-warning' : 'mod-cta', attr: { type: 'button' }, text: this.ok });
+    row.createEl('button', { attr: { type: 'button' }, text: T('Cancel') }).onclick = () => this.close();
+    okb.onclick = () => this.finish();
+    if (this.value == null) setTimeout(() => okb.focus(), 0);
+  }
+  finish() { const v = this.input ? this.input.value : true; this.close(); this.done(v); }
+  onClose() { this.contentEl.empty(); }
+}
 
 // "Link these notes?": each proposed note as "this note → that note" with a tick box, why it was proposed, and
 // which ones can't be linked (a read-only folder). Nothing is written until "Link selected"; one request writes
@@ -101,7 +191,11 @@ class ConnectModal extends Modal {
 module.exports = class ClaudeChatPlugin extends Plugin {
   async onload() {
     this.dir = this.manifest.dir + '/chat';
-    this.msgs = [];        // [{id, text, note, selection, study, at, reply?}]
+    this.msgs = [];        // the open chat: [{id, conv, text, note, selection, study, at, reply?}]
+    this.all = [];         // every chat's messages, without answers (for the chat list)
+    this.chats = { current: null, chats: [] }; // chat/chats.json
+    this.conv = null;      // the open chat's id
+    this.stick = true;     // keep the newest message in view (until you scroll up)
     this.listening = false;
     this.seen = new Set();
     this.useNote = true;
@@ -110,6 +204,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     this.addRibbonIcon('message-circle', T('Chat with Graphie'), () => this.show()).dataset.short = 'graphie';
     this.addCommand({ id: 'open', name: T('Open the Graphie chat'), callback: () => this.show() });
     this.addCommand({ id: 'new', name: T('Start a new Graphie chat'), callback: () => this.newChat() });
+    this.addCommand({ id: 'chats', name: T('Show Graphie chats'), callback: () => { this.show(); this.openDrawer(); } });
     this.addCommand({ id: 'find-files', name: T('Find new course files on this computer'), callback: () => this.findFiles() });
     this.addCommand({ id: 'file-inbox', name: T('File my captures into my notes'), callback: () => this.fileInbox() });
     this.addCommand({ id: 'update-brain', name: T('Update my study record from this chat'), callback: () => this.updateBrain() });
@@ -123,7 +218,10 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('file-open', () => this.renderChips()));
     this.registerDomEvent(document, 'selectionchange', () => setTimeout(() => this.refreshContext(), 50));
     this.registerInterval(window.setInterval(() => this.refreshContext(), 700));
-    this.register(() => { this.stopped = true; window.clearTimeout(this.timer); this.tabBtn?.remove(); this.pane?.remove(); this.findBtn?.remove(); this.connectBtn?.remove(); });
+    // Coming back to the window (or the pane being shown again) puts the chat where you left it.
+    this.registerDomEvent(window, 'focus', () => this.restoreScroll());
+    this.registerDomEvent(document, 'visibilitychange', () => { if (!document.hidden) this.restoreScroll(); });
+    this.register(() => { this.stopped = true; window.clearTimeout(this.timer); this.resizeObs?.disconnect(); this.tabBtn?.remove(); this.pane?.remove(); this.findBtn?.remove(); this.connectBtn?.remove(); });
   }
 
   engine() { return AIAPI()?.choice('chat') || CC; }
@@ -137,23 +235,72 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     for (const d of [this.dir, this.dir + '/replies']) { try { if (!(await a.exists(d))) await a.mkdir(d); } catch { /* exists */ } }
   }
 
-  async readOutbox() {
-    let raw = '';
-    try { raw = await this.app.vault.adapter.read(this.dir + '/outbox.jsonl'); } catch { return []; }
-    let out = [];
-    for (const l of raw.split(/\r?\n/)) {
-      if (!l.trim()) continue;
-      let m; try { m = JSON.parse(l); } catch { continue; }
-      if (m.type === 'new') out = [];
-      else if (m.type === 'user') out.push(m);
-    }
-    return out;
+  async readOutboxRaw() {
+    try { return await this.app.vault.adapter.read(this.dir + '/outbox.jsonl'); } catch { return null; }
   }
 
+  // A message goes into the open chat (unless it says otherwise) and moves that chat to the top of the list.
   async appendOutbox(obj) {
     const a = this.app.vault.adapter, p = this.dir + '/outbox.jsonl';
+    if (obj.type === 'user' && !obj.conv) obj.conv = this.conv || (this.conv = newConvId());
     let cur = ''; try { cur = await a.read(p); } catch { /* first message */ }
-    await a.write(p, cur + JSON.stringify(obj) + '\n');
+    await a.write(p, (cur ? cur.replace(/\s*$/, '\n') : '') + JSON.stringify(obj) + '\n');
+    if (obj.type === 'user') {
+      this.all.push(obj);
+      this.touchChat(obj);
+      await this.saveChats();
+    }
+  }
+
+  /* ---------- chats ---------- */
+
+  async readChats() {
+    let c = null;
+    try { c = JSON.parse(await this.app.vault.adapter.read(`${this.dir}/${CHATS_FILE}`)); } catch { /* none yet */ }
+    return c && Array.isArray(c.chats) ? c : null;
+  }
+  async saveChats() {
+    this.chats.current = this.conv;
+    try { await this.app.vault.adapter.write(`${this.dir}/${CHATS_FILE}`, JSON.stringify(this.chats, null, 1)); }
+    catch (e) { console.warn('[claude-chat] chats.json', e); }
+  }
+  chat(id) { return this.chats.chats.find(c => c.id === id); }
+  touchChat(m) {
+    let c = this.chat(m.conv);
+    if (!c) this.chats.chats.push(c = { id: m.conv, title: autoTitle(m), created: m.at || '' });
+    c.updated = m.at || c.updated || '';
+    c.count = (c.count || 0) + 1;
+    c.archived = false; // writing in an archived chat brings it back
+  }
+  // The list matches the outbox: a chat for every group of messages (titled by its first message), none for a
+  // chat whose messages are gone. The chat that was open stays open; with no record yet (an older Graphite), the
+  // last chat is open unless "New chat" was the last thing pressed.
+  syncChats(raw, saved) {
+    const fresh = !saved;
+    // What this window already knows (a chat begun or renamed meanwhile) wins over the file.
+    const known = new Map([...(saved?.chats || []), ...this.chats.chats].map(c => [c.id, c]));
+    const by = new Map();
+    for (const m of this.all) (by.get(m.conv) || by.set(m.conv, []).get(m.conv)).push(m);
+    const list = [];
+    for (const [id, ms] of by) {
+      const c = known.get(id) || { id, title: autoTitle(ms[0]), created: ms[0].at || '' };
+      c.updated = ms[ms.length - 1].at || c.updated || '';
+      c.count = ms.length;
+      list.push(c);
+    }
+    this.chats = { current: saved?.current || null, chats: list };
+    if (!this.conv) {
+      if (!fresh) this.conv = saved.current || newConvId();
+      else {
+        const lines = String(raw || '').trim().split(/\r?\n/);
+        let last = null; try { last = JSON.parse(lines[lines.length - 1]); } catch { /* empty */ }
+        this.conv = !last || last.type === 'new' ? newConvId() : this.all[this.all.length - 1]?.conv || newConvId();
+      }
+    }
+    return fresh;
+  }
+  sortedChats() {
+    return [...this.chats.chats].sort((a, b) => String(b.updated || b.created).localeCompare(String(a.updated || a.created)));
   }
 
   async readReply(id) {
@@ -167,26 +314,33 @@ module.exports = class ClaudeChatPlugin extends Plugin {
   loadChat() {
     const seq = this.loadSeq = (this.loadSeq || 0) + 1;
     const run = (async () => {
-      const list = await this.readOutbox();
+      const [raw, saved] = await Promise.all([this.readOutboxRaw(), this.readChats()]);
+      if (seq !== this.loadSeq) return;
+      const all = parseOutbox(raw);
+      const ids = new Set(all.map(m => m.id));
+      for (const x of this.all) if (!ids.has(x.id)) all.push(x); // sent while loading
+      this.all = all;
+      if (this.syncChats(raw, saved)) await this.saveChats(); // first time: record the chats found
+      const conv = this.conv;
+      const list = all.filter(m => m.conv === conv).map(m => ({ ...m }));
       for (const m of list) {
         if (this.running?.has(m.id)) continue;
         m.reply = await this.readReply(m.id);
         // An agent job runs in this window only: one left without an answer was stopped by a reload.
         if (m.reply == null && m.agent) m.reply = '_' + T('Stopped before it finished. Nothing more was copied or written; start it again.') + '_';
       }
-      if (seq !== this.loadSeq) return;
-      if (this.cleared > (this.loadStarted || 0)) return; // "New chat" while loading: the old history stays cleared
+      if (seq !== this.loadSeq || conv !== this.conv) return; // another chat was opened meanwhile
       const live = new Map(this.msgs.map(x => [x.id, x]));
       const merged = list.map(m => {
         const cur = this.running?.get(m.id) || live.get(m.id);
         return cur && (this.running?.has(m.id) || cur.reply != null) ? cur : m;
       });
-      const ids = new Set(merged.map(m => m.id));
-      for (const x of this.msgs) if (!ids.has(x.id)) merged.push(x); // sent while loading
+      const have = new Set(merged.map(m => m.id));
+      for (const x of this.msgs) if (!have.has(x.id) && x.conv === conv) merged.push(x); // sent while loading
       this.msgs = merged;
       this.renderAll();
+      this.renderDrawer();
     })();
-    this.loadStarted = Date.now();
     this.loading = run.finally(() => { if (this.loadSeq === seq) this.loading = null; });
     return this.loading;
   }
@@ -252,6 +406,9 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     }
 
     const head = pane.createDiv({ cls: 'cc-head' });
+    this.chatsBtn = head.createEl('button', { cls: 'cc-hbtn cc-chats-btn', attr: { type: 'button', title: T('Chats'), 'aria-label': T('Chats'), 'aria-expanded': 'false' } });
+    this.chatsBtn.innerHTML = ICON.chats;
+    this.chatsBtn.onclick = () => (this.drawer.hidden ? this.openDrawer() : this.closeDrawer());
     const brand = head.createDiv({ cls: 'cc-title', attr: { title: T('Graphite study assistant') } });
     brand.createSpan({ cls: 'cc-brand-name', text: 'Graphie' });
     this.titleEl = head.createEl('button', { cls: 'cc-model', attr: { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' } });
@@ -267,7 +424,22 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     hb(ICON.save, T('Save this chat as a note'), () => this.saveChat());
     hb(ICON.plus, T('New chat'), () => this.newChat());
 
-    this.list = pane.createDiv({ cls: 'cc-list' });
+    // The history scrolls in .cc-scroll; .cc-list holds the messages. Messages out of view are laid out lazily
+    // (content-visibility in styles.css), so the history's height is only known once they come into view: when
+    // it grows or settles, the chat follows it down as long as you were at the bottom.
+    const scroller = this.scroller = pane.createDiv({ cls: 'cc-scroll' });
+    this.list = scroller.createDiv({ cls: 'cc-list' });
+    scroller.addEventListener('scroll', () => this.onScroll(), { passive: true });
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObs = new ResizeObserver(() => { if (!this.pane.hidden && this.stick) this.toBottom(); });
+      this.resizeObs.observe(this.list);
+      this.resizeObs.observe(scroller);
+    }
+
+    // The chat list: slides over the history from the left of the header.
+    this.drawer = pane.createDiv({ cls: 'cc-drawer', attr: { role: 'dialog', 'aria-label': T('Chats') } });
+    this.drawer.hidden = true;
+    this.drawer.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeDrawer(true); } });
 
     const comp = pane.createDiv({ cls: 'cc-composer' });
     this.chipsEl = comp.createDiv({ cls: 'cc-chips' });
@@ -384,13 +556,14 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     this.tabBtn.addClass('active'); this.tabBtn.removeClass('has-new');
     this.pane.hidden = false;
     this.renderChips();
-    this.scrollDown();
+    this.restoreScroll();
     setTimeout(() => this.input.focus(), 0);
   }
 
   hide() {
     if (!this.pane || this.pane.hidden) return;
     this.closeModelMenu();
+    this.closeDrawer();
     this.pane.hidden = true;
     this.tabBtn.removeClass('active');
   }
@@ -509,6 +682,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
 
   renderAll() {
     if (!this.list) return;
+    const top = this.scroller.scrollTop;
     this.list.empty();
     if (!this.msgs.length) this.renderEmpty();
     for (const m of this.msgs) {
@@ -524,7 +698,8 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     }
     if (!this.listening && this.msgs.some(x => x.reply == null && !x.via)) this.renderConnectCard();
     this.renderPending();
-    this.scrollDown();
+    // Drawn again (an answer arrived, the status changed): stay at the bottom, or exactly where you were.
+    if (this.stick) this.toBottom(); else this.setTop(top);
   }
 
   renderPending() {
@@ -582,7 +757,30 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     b.onclick = () => { navigator.clipboard?.writeText(CONNECT_PHRASE); new Notice(T('Copied. Paste it into Claude Code.')); };
   }
 
-  scrollDown() { if (this.list) this.list.scrollTop = this.list.scrollHeight; }
+  // Scrolling done here (to the bottom, back to where you were) is remembered, so its scroll event isn't taken
+  // for you scrolling; any other position is yours.
+  setTop(v) {
+    const s = this.scroller;
+    s.scrollTop = v;
+    this.ownTop = s.scrollTop;
+    this.savedTop = s.scrollTop;
+  }
+  onScroll() {
+    const s = this.scroller;
+    if (this.pane.hidden || !s.clientHeight) return;
+    if (this.ownTop != null && Math.abs(s.scrollTop - this.ownTop) < 1) return;
+    this.ownTop = null;
+    this.stick = s.scrollHeight - s.scrollTop - s.clientHeight < 48;
+    this.savedTop = s.scrollTop;
+  }
+  toBottom() { if (this.scroller) this.setTop(this.scroller.scrollHeight); }
+  // Show the newest message from now on (you sent something, opened a chat).
+  scrollDown() { this.stick = true; this.toBottom(); }
+  restoreScroll() {
+    if (!this.scroller || this.pane.hidden) return;
+    if (this.stick) this.toBottom();
+    else if (this.savedTop != null && Math.abs(this.scroller.scrollTop - this.savedTop) > 2) this.setTop(this.savedTop);
+  }
 
   /* ---------- actions ---------- */
 
@@ -615,10 +813,11 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     const cap = this.app.plugins?.getPlugin?.('claude-capture');
     if (m.selection && cap?.lastSel?.text === m.selection) cap.lastSel = { text: '', heading: '', at: 0 };
     this.lastChipSel = '';
-    const history = this.msgs.filter(x => x.reply != null).slice(-10)
-      .flatMap(x => [{ role: 'user', content: x.text }, { role: 'assistant', content: x.reply }]);
+    const history = chatHistory(this.msgs);
     this.msgs.push({ ...m, reply: null });
+    this.stick = true;
     this.renderAll();
+    this.renderDrawer();
     this.renderChips();
     if (m.via) this.askApi(m, history);
   }
@@ -669,7 +868,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     };
     try { await this.appendOutbox(m); }
     catch (e) { new Notice(T('Couldn’t send: {msg}', { msg: e.message })); return; }
-    this.msgs.push({ ...m, reply: null });
+    this.msgs.push({ ...m, reply: null }); this.stick = true;
     this.renderAll();
     if (!this.listening) new Notice(T('Saved. Graphie will look once your Claude Code window is connected.'));
   }
@@ -738,7 +937,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     const m = { type: 'user', id: 'm-' + moment().format('YYYYMMDD-HHmmss-SSS'), at: moment().format('YYYY-MM-DD HH:mm'),
       text: T('Connect “{note}” to related notes.', { note: file.basename }), task: 'connect', via: via === CC ? 'graphite' : via, note: file.path, study: '', selection: '' };
     try { await this.appendOutbox(m); await this.app.vault.adapter.write(`${this.dir}/replies/${m.id}.md`, reply); } catch { /* the chat history is optional here */ }
-    this.msgs.push({ ...m, reply });
+    this.msgs.push({ ...m, reply }); this.stick = true;
     this.show(); this.renderAll();
   }
 
@@ -783,7 +982,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     try { await this.appendOutbox(m); } catch (e) { new Notice(T('Couldn’t send: {msg}', { msg: e.message })); return; }
     const mm = { ...m, reply: null, run: { state: 'working', steps: [], feature } };
     (this.running ||= new Map()).set(mm.id, mm);
-    this.msgs.push(mm);
+    this.msgs.push(mm); this.stick = true;
     this.show(); this.renderAll();
     try {
       mm.run.ctl = new AbortController();
@@ -939,14 +1138,152 @@ module.exports = class ClaudeChatPlugin extends Plugin {
     return L.join('\n');
   }
 
+  // A new, empty chat. The one you were in stays in the list. (The "new" line in the outbox is for older chat
+  // watchers, which use it to skip unanswered messages of the chat you left.)
   async newChat() {
     this.image = null;
     this.renderChips();
-    if (!this.msgs.length) return;
-    await this.appendOutbox({ type: 'new', at: moment().format('YYYY-MM-DD HH:mm') });
-    this.msgs = []; this.cleared = Date.now();
-    this.renderAll();
+    this.closeDrawer();
+    if (!this.msgs.length) { this.input?.focus(); return; }
+    const conv = newConvId();
+    try { await this.appendOutbox({ type: 'new', conv, at: moment().format('YYYY-MM-DD HH:mm') }); } catch { /* only for old watchers */ }
+    await this.openChat(conv);
     new Notice(T('New chat.'));
+  }
+
+  async openChat(id) {
+    if (!id) return;
+    this.closeDrawer();
+    if (id === this.conv) { this.scrollDown(); return; }
+    this.conv = id;
+    this.msgs = [];
+    this.stick = true;
+    this.renderAll();
+    await this.saveChats();
+    await this.loadChat();
+    this.scrollDown();
+    setTimeout(() => this.input?.focus(), 0);
+  }
+
+  renameChat(id) {
+    const c = this.chat(id);
+    if (!c) return;
+    new AskModal(this.app, { title: T('Rename chat'), value: c.title, ok: T('Rename') }, async v => {
+      const t = oneLine(v);
+      if (!t || t === c.title) return;
+      c.title = t.slice(0, 80);
+      await this.saveChats();
+      this.renderDrawer();
+    }).open();
+  }
+
+  async archiveChat(id, archived = true) {
+    const c = this.chat(id);
+    if (!c) return;
+    c.archived = archived;
+    if (archived && id === this.conv) {
+      const next = this.sortedChats().find(x => !x.archived && x.id !== id);
+      this.conv = null;
+      await this.openChat(next ? next.id : newConvId());
+      this.openDrawer();
+    } else await this.saveChats();
+    this.renderDrawer();
+    new Notice(archived ? T('Chat archived.') : T('Chat restored.'));
+  }
+
+  // Deleting removes the chats' messages from the outbox and their answers from the replies folder: gone from
+  // this computer (screenshots stay, as notes may use them). A chat with a job still running can't be deleted.
+  confirmDelete(ids, all = false) {
+    const busy = this.running && [...this.running.values()].some(m => ids.includes(m.conv));
+    if (busy) { new Notice(T('A job in this chat is still running. Stop it first.')); return; }
+    const one = ids.length === 1 && this.chat(ids[0]);
+    new AskModal(this.app, {
+      title: all ? T('Delete all chats?') : one ? T('Delete “{title}”?', { title: one.title }) : T('Delete {n} chats?', { n: ids.length }),
+      text: all ? T('All {n} chats, archived ones included, and their answers are deleted from this computer. This can’t be undone.', { n: ids.length })
+        : T('Its messages and answers are deleted from this computer. This can’t be undone. To keep it out of the way instead, archive it.'),
+      ok: T('Delete'), danger: true,
+    }, () => this.deleteChats(ids)).open();
+  }
+
+  async deleteChats(ids) {
+    const gone = new Set(ids);
+    const a = this.app.vault.adapter, p = this.dir + '/outbox.jsonl';
+    try {
+      const raw = await this.readOutboxRaw();
+      if (raw != null) await a.write(p, dropChats(raw, gone));
+    } catch (e) { new Notice(T('Couldn’t delete: {msg}', { msg: e.message })); return; }
+    const files = this.all.filter(m => gone.has(m.conv)).map(m => `${this.dir}/replies/${m.id}.md`);
+    for (let i = 0; i < files.length; i += 16) await Promise.all(files.slice(i, i + 16).map(f => a.remove(f).catch(() => { /* no answer */ })));
+    this.all = this.all.filter(m => !gone.has(m.conv));
+    this.chats.chats = this.chats.chats.filter(c => !gone.has(c.id));
+    if (gone.has(this.conv)) {
+      const next = this.sortedChats().find(c => !c.archived);
+      this.conv = null;
+      await this.openChat(next ? next.id : newConvId());
+      if (this.chats.chats.length) this.openDrawer();
+    } else await this.saveChats();
+    this.renderDrawer();
+    new Notice(gone.size > 1 ? T('{n} chats deleted.', { n: gone.size }) : T('Chat deleted.'));
+  }
+
+  openDrawer() {
+    if (!this.drawer) return;
+    this.closeModelMenu();
+    this.drawer.style.top = this.chatsBtn.parentElement.offsetHeight + 'px';
+    this.drawer.hidden = false;
+    this.chatsBtn.addClass('is-open');
+    this.chatsBtn.setAttribute('aria-expanded', 'true');
+    this.renderDrawer();
+    (this.drawer.querySelector('.cc-chat-item.is-current') || this.drawer.querySelector('button'))?.focus({ preventScroll: true });
+  }
+  closeDrawer(back = false) {
+    if (!this.drawer || this.drawer.hidden) return;
+    this.drawer.hidden = true;
+    this.chatsBtn.removeClass('is-open');
+    this.chatsBtn.setAttribute('aria-expanded', 'false');
+    if (back) this.chatsBtn.focus({ preventScroll: true });
+  }
+
+  renderDrawer() {
+    const d = this.drawer;
+    if (!d || d.hidden) return;
+    d.empty();
+    const top = d.createDiv({ cls: 'cc-drawer-top' });
+    const nb = top.createEl('button', { cls: 'cc-drawer-new', attr: { type: 'button' } });
+    nb.innerHTML = ICON.plus; nb.createSpan({ text: T('New chat') });
+    nb.onclick = () => this.newChat();
+    const list = d.createDiv({ cls: 'cc-chat-items' });
+    const chats = this.sortedChats();
+    const active = chats.filter(c => !c.archived), archived = chats.filter(c => c.archived);
+    const item = (parent, c) => {
+      const row = parent.createDiv({ cls: 'cc-chat-row' + (c.id === this.conv ? ' is-current' : '') });
+      const b = row.createEl('button', { cls: 'cc-chat-item' + (c.id === this.conv ? ' is-current' : ''), attr: { type: 'button', title: c.title, 'aria-current': c.id === this.conv ? 'true' : 'false' } });
+      b.createDiv({ cls: 'cc-chat-name', text: c.title });
+      const when = String(c.updated || c.created || '');
+      const day = when.slice(0, 10) === moment().format('YYYY-MM-DD') ? when.slice(11) : when.slice(5, 10);
+      b.createDiv({ cls: 'cc-chat-meta', text: [day, c.count ? T('{n} messages', { n: c.count }) : ''].filter(Boolean).join(' · ') });
+      b.onclick = () => this.openChat(c.id);
+      const acts = row.createDiv({ cls: 'cc-chat-acts' });
+      const act = (icon, t, fn) => { const x = acts.createEl('button', { cls: 'cc-hbtn', attr: { type: 'button', title: t, 'aria-label': t } }); x.innerHTML = icon; x.onclick = e => { e.stopPropagation(); fn(); }; };
+      act(ICON.edit, T('Rename'), () => this.renameChat(c.id));
+      act(c.archived ? ICON.unarchive : ICON.archive, c.archived ? T('Restore') : T('Archive'), () => this.archiveChat(c.id, !c.archived));
+      act(ICON.trash, T('Delete'), () => this.confirmDelete([c.id]));
+    };
+    for (const c of active) item(list, c);
+    if (!active.length) list.createDiv({ cls: 'cc-chat-none', text: archived.length ? T('No open chats. Archived chats are below.') : T('No chats yet.') });
+    if (archived.length) {
+      const det = list.createEl('details', { cls: 'cc-archived' });
+      if (this.chat(this.conv)?.archived || this.showArchived) det.open = true;
+      det.ontoggle = () => { this.showArchived = det.open; };
+      det.createEl('summary', { text: T('Archived ({n})', { n: archived.length }) });
+      for (const c of archived) item(det, c);
+    }
+    if (chats.length) {
+      const foot = d.createDiv({ cls: 'cc-drawer-foot' });
+      const clr = foot.createEl('button', { cls: 'cc-drawer-clear', attr: { type: 'button' } });
+      clr.innerHTML = ICON.trash; clr.createSpan({ text: T('Delete all chats') });
+      clr.onclick = () => this.confirmDelete(chats.map(c => c.id), true);
+    }
   }
 
   async saveChat() {
