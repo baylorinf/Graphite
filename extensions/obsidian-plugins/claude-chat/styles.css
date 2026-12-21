@@ -312,3 +312,7 @@ body.cc-float-open #ribbon [data-short=graphie] { background: var(--sel, var(--b
 .cc-mascot.is-waving .cc-mascot-art { animation: cc-tilt 1.6s ease-in-out; }
 @keyframes cc-tilt { 0%, 100% { transform: none; } 20%, 70% { transform: rotate(-6deg) translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .cc-mascot.is-waving .cc-hand { animation: none; } }
+/* The cap's tassel swings from where it is tied, not from the bottom. */
+.cc-mascot .cc-hat, .cc-mascot-pick .cc-hat { transform-origin: 0 0; }
+.cc-mascot.is-thinking .cc-hat { animation: cc-tassel .6s ease-in-out infinite alternate; }
+@keyframes cc-tassel { from { transform: rotate(-10deg); } to { transform: rotate(12deg); } }
