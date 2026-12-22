@@ -1,7 +1,7 @@
 {
   "name": "graphite",
   "productName": "Graphite",
-  "version": "1.1.102",
+  "version": "1.1.103",
   "description": "Graphite: a local-first notebook for studying",
   "main": "electron/main.js",
   "scripts": {
