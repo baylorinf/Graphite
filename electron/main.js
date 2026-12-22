@@ -35,6 +35,7 @@ let choosingVault = false;
 let closing = false;
 let codeRunner = null;
 let counterexampleCoach = null;
+let aiKeys = null; // encrypted API keys (ai-keys.js)
 
 async function stopProjectTasks() {
   try { await Promise.all([codeRunner?.dispose(),counterexampleCoach?.dispose()]); }
@@ -53,6 +54,17 @@ function saveConfig(strict = false) {
     if (strict) throw error;
     console.error(error);
   }
+}
+// Until 1.1.102 the page's storage also held the API keys, and its old files stay on disk for every past address.
+// Everything in it is in config.json, so remove those files once, before Chromium opens them.
+function removeOldPageStorage() {
+  loadConfig();
+  if (!cfg.storage || cfg.pageStorageCleaned) return;
+  try {
+    fs.rmSync(path.join(app.getPath('userData'), 'Local Storage'), { recursive: true, force: true });
+    cfg.pageStorageCleaned = true;
+    saveConfig();
+  } catch (e) { console.warn('Old page storage is still in use; trying again next time:', e.code); }
 }
 const tr = () => strings(cfg.lang || pickLang(app.getLocale()));
 
@@ -155,6 +167,7 @@ async function captureStorage(strict = false) {
     if (!win || win.isDestroyed()) throw new Error('The editor is unavailable');
     const json = await win.webContents.executeJavaScript('JSON.stringify(Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)])))');
     if (!json) throw new Error('The editor settings are unavailable');
+    await aiKeys?.flush(); // a key typed just before closing
     if (json !== lastStorage || strict) {
       cfg.storage = JSON.parse(json);
       saveConfig(strict);
@@ -399,6 +412,10 @@ async function main() {
   if (!vault) { app.quit(); return; }
   VAULT = vault;
 
+  aiKeys = require('./ai-keys').createAiKeys({ file: path.join(app.getPath('userData'), 'ai-keys.bin'), safeStorage: require('electron').safeStorage });
+  try { if (await aiKeys.open(cfg.storage)) saveConfig(true); }
+  catch (e) { console.warn('Could not encrypt the API keys:', e.message); }
+
   const token = crypto.randomBytes(24).toString('hex');
   const { start, atomicWrite, withFileLock, readSource } = require(path.join(ROOT, 'server.js'));
   const canvasOptions = require('./canvas-desktop').createCanvasDesktop({
@@ -445,6 +462,8 @@ async function main() {
   ipcMain.handle('choose-vault', chooseVault);
   ipcMain.on('set-language', (_e, code) => { if (code && code !== cfg.lang) { cfg.lang = code; saveConfig(); } });
   ipcMain.on('storage-load', e => { e.returnValue = storageForPage(); });
+  ipcMain.on('ai-keys-load', e => { e.returnValue = aiKeys.load(); });
+  ipcMain.handle('ai-keys-save', (_e, keys) => aiKeys.save(keys));
   ipcMain.handle('update-check', (_event, options) => checkForUpdates({ force: options?.force === true }));
   ipcMain.handle('update-install', () => installUpdate());
   ipcMain.handle('copy-text', (_e, text) => { require('electron').clipboard.writeText(String(text)); return true; });
@@ -515,6 +534,7 @@ else {
     if (win.isMinimized()) win.restore();
     win.focus();
   });
+  removeOldPageStorage();
   app.whenReady().then(main).catch(e => { dialog.showErrorBox('Graphite', String(e?.stack || e)); app.exit(1); });
   app.on('window-all-closed', () => app.quit());
 }
