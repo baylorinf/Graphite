@@ -9,7 +9,8 @@
 // - a local agent framework installed on this computer: DeepSeek Harness ("dsh") or Codex CLI ("codex"). Graphite
 //   starts it with the task; it reads the files itself (read-only) and answers (see frameworks.js on the server).
 // The user picks one per job; Graphite never switches to another AI on its own when the chosen one fails.
-// Keys and choices are kept on this computer (app settings), never in the vault.
+// Keys and choices are kept on this computer, never in the vault. In the desktop app the keys are encrypted by the
+// system (electron/ai-keys.js): here they are only in memory, never in localStorage or config.json.
 import { t, getLang } from '/i18n.js';
 
 let H = null;
@@ -115,9 +116,11 @@ export const PROVIDERS = {
 const SKIP = /embed|tts|audio|image|vision|whisper|dall|moderation|realtime|transcri|search|lite|preview|instruct|-vl|ocr/i;
 
 /* ---------- settings ---------- */
+const vaultKeys = globalThis.myobsidianDesktop?.aiKeys;
+let secretKeys = vaultKeys?.load() || {};
 function raw() {
   const s = H?.store.get('ai', {}) || {};
-  const keys = { ...(s.keys || {}) }, models = { ...(s.models || {}) };
+  const keys = { ...(s.keys || {}), ...secretKeys }, models = { ...(s.models || {}) };
   // Older versions kept one Anthropic key/model and one DeepSeek key/model.
   if (s.key && !('anthropic' in keys)) keys.anthropic = s.key;
   if (s.deepseekKey && !('deepseek' in keys)) keys.deepseek = s.deepseekKey;
@@ -135,6 +138,13 @@ function raw() {
 }
 function save(patch) {
   const next = { ...raw(), ...patch };
+  if (vaultKeys) {
+    if (patch.keys) {
+      secretKeys = patch.keys;
+      vaultKeys.save(secretKeys).catch(e => H.toast?.(t('ai.failed', { msg: e.message })));
+    }
+    delete next.keys;
+  }
   H.store.set('ai', next);
   listeners.forEach(fn => { try { fn(); } catch { /* plugin gone */ } });
 }

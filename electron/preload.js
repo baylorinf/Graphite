@@ -8,8 +8,12 @@ try {
   for (const [k, v] of Object.entries(saved)) if (typeof v === 'string') window.localStorage.setItem(k, v);
 } catch (e) { console.warn('Could not restore settings', e); }
 
+// API keys are kept encrypted by the desktop shell, not in localStorage. null: no system encryption here.
+const secureKeys = !!ipcRenderer.sendSync('ai-keys-load');
+
 contextBridge.exposeInMainWorld('myobsidianDesktop', {
   isDesktop: true,
+  ...(secureKeys ? { aiKeys: { load: () => ipcRenderer.sendSync('ai-keys-load'), save: keys => ipcRenderer.invoke('ai-keys-save', keys) } } : {}),
   // Ask which folder to use as the vault; the app restarts on the new vault.
   chooseVault: () => ipcRenderer.invoke('choose-vault'),
   // Keep the desktop dialogs in the same language as the app.
