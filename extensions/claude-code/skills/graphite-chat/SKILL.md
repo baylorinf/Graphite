@@ -1,6 +1,6 @@
 ---
-name: obsidian-chat
-description: Connect this Claude session to the chat panel in the user's Graphite app (the "Claude" tab in the right sidebar), then answer every message typed there and do the AI jobs Graphite sends to Claude Code (Check, Quiz, revision plans, exam analysis, Tidy format). Use it when the user says "connect to Graphite" (or the old "connect to MyObsidian"), "connect the chat", "listen to my Obsidian chat", "/obsidian-chat", when a hook says chat messages are waiting, or when a Monitor event starting with "MSG {" or "TASK {" arrives from the Graphite chat watcher. No API key: the panel and this session talk through files in the vault.
+name: graphite-chat
+description: Connect this Claude session to the chat panel in the user's Graphite app (the "Claude" tab in the right sidebar), then answer every message typed there and do the AI jobs Graphite sends to Claude Code (Check, Quiz, revision plans, exam analysis, Tidy format). Use it when the user says "connect to Graphite" (or the old "connect to MyObsidian"), "connect the chat", "listen to my Obsidian chat", "/graphite-chat", when a hook says chat messages are waiting, or when a Monitor event starting with "MSG {" or "TASK {" arrives from the Graphite chat watcher. No API key: the panel and this session talk through files in the vault.
 ---
 
 # Graphite chat
@@ -9,7 +9,7 @@ description: Connect this Claude session to the chat panel in the user's Graphit
 
 The user studies in **Graphite** (vault `<vault>`). Its right sidebar has a **Claude** tab: a chat box. Messages typed there are appended to a file; this session watches that file, answers, and writes each answer to a file the panel shows. The user keeps this Claude window open while they study.
 
-Files (all in `<vault>/.obsidian/plugins/claude-chat/chat/`):
+Files (all in `<vault>/.graphite/plugins/claude-chat/chat/`):
 
 | File | Written by | Holds |
 |---|---|---|
@@ -22,7 +22,7 @@ Files (all in `<vault>/.obsidian/plugins/claude-chat/chat/`):
 ## Connect
 
 1. Start the watcher with the **Monitor** tool (not Bash), at the longest timeout:
-   - command: `node "$HOME/.claude/skills/obsidian-chat/scripts/watch.js"`
+   - command: `node "$HOME/.claude/skills/graphite-chat/scripts/watch.js"`
    - description: `Graphite chat messages`
    - timeout_ms: `1800000`
 2. If its first line is `BUSY <pid>`, another Claude session is already listening. Tell the user in one line and stop.
@@ -33,7 +33,7 @@ Files (all in `<vault>/.obsidian/plugins/claude-chat/chat/`):
 
 ## Buttons that send tasks
 
-A message with `"task":"import"` comes from the **Find new course files** button above Graphite's file list. Follow the **obsidian-import** skill (scan, import, update the index notes), then write the summary as the reply to that message. It may take a few minutes; that's expected.
+A message with `"task":"import"` comes from the **Find new course files** button above Graphite's file list. Follow the **graphite-import** skill (scan, import, update the index notes), then write the summary as the reply to that message. It may take a few minutes; that's expected.
 
 The **Connect this note** button no longer sends a chat message: it sends an `ai-connect` job (see the table below). You only propose the links; Graphite shows them to the user, who ticks and confirms, and Graphite writes them both ways itself. An old chat message with `"task":"connect"` and no `via` (from before this change): don't edit any note; reply that the user should press **Connect this note** again.
 
@@ -64,13 +64,13 @@ Each event is a line `MSG {json}`. For each:
 
 1. Read the JSON: `text` is the question, `note` is the note open in Graphite (vault-relative path; empty when a study tab is in front), `selection` is text they had selected in what they're reading (may be empty), `page` (when the open file is a PDF) is the page they were on when they sent it, so "this problem" or "第九题" means one on or next to that page: read that page (and the next, if the problem may continue) before answering, `study` is the 🎓 study tab in front with the section they're on, e.g. `Calculus review › Week 3`. The study pages are HTML files in each course's study pages folder in the vault (`<vault>/<Course>/<studyPagesFolder>/`); any `.html` file in the vault opens as a study tab, and a new study page goes in that folder. Grep the page for that lecture or topic to see exactly what they're reading.
 2. Use that context. If the event has an `image` field, open that vault-relative image with the Read tool first. Answer from the actual pixels; if opening fails, say so. When the question says "this", "here" or "it", it means the selection, else the open note: read the note (`<vault>/<note>`) before answering. You can also read the brain folder (`<vault>/<brainFolder>/`) to pitch the answer at what they know.
-3. Write the answer with the **Write** tool to `<vault>/.obsidian/plugins/claude-chat/chat/replies/<id>.md`. Never write it with a shell command (shells mangle `\\` in LaTeX).
+3. Write the answer with the **Write** tool to `<vault>/.graphite/plugins/claude-chat/chat/replies/<id>.md`. Never write it with a shell command (shells mangle `\\` in LaTeX).
 4. In this window, write at most one short line (for example "Answered: eigenvalues of a projection"). The user reads the answer in Graphite, not here.
 
 How to answer:
 - **Language:** reply in the language the message is written in (the settings give the usual `chatLanguage` and the `noteLanguage` of their notes).
 - **Format:** Markdown that Graphite renders: short paragraphs, `**bold**`, lists, `$…$` and `$$…$$` maths (KaTeX), `[[Note name]]` links to their notes. Keep it as short as the question allows; the panel is narrow (about 300–500 px). No tables wider than three columns.
-- **Doing things:** if the message asks you to change their notes ("add this to my note", "make a note on X", "file my captures"), do it (following the obsidian-inbox skill's note format rules), then say in the reply what you changed, with a `[[link]]`.
+- **Doing things:** if the message asks you to change their notes ("add this to my note", "make a note on X", "file my captures"), do it (following the graphite-inbox skill's note format rules), then say in the reply what you changed, with a `[[link]]`.
 - **Study evidence:** if the user answers a question you asked, or shows confusion, that is evidence for the brain; the update-brain skill records it later as usual.
 - If a message is unclear, ask one short question in the reply file.
 

@@ -17,7 +17,7 @@ async function main(){
   const rows=[];
   try{
     const p=await app.firstWindow();p.setDefaultTimeout(9000);
-    await p.waitForFunction(()=>window.app?.commands&&window.myobsidianDesktop?.codeRun);
+    await p.waitForFunction(()=>window.app?.commands&&window.graphiteDesktop?.codeRun);
     // Two normal product entry points. Separate copies keep edited vault files from changing workbench input.
     const surface=process.env.GRAPHITE_PARITY_SURFACE||'source',project=surface==='project';
     if(project){await p.evaluate(()=>window.app.commands.executeCommandById('code-workbench'));await p.locator('#code-workbench [data-wb=vault]').click();}

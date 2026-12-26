@@ -92,8 +92,8 @@ async function drive() {
     await ui('coach-seed').fill('38');await ui('coach-cases').fill('7');await ui('coach-run').click();await ui('coach-result').getByTestId('lt-coach-input').filter({hasText:'-1'}).waitFor({timeout:60000});
     await fs.writeFile(path.join(project,'fast.cpp'),good);await ui('coach-replay').click();
     await ui('coach-status').filter({hasText:/pass/i}).waitFor({timeout:60000});
-    const info=await p.evaluate(async()=>window.myobsidianDesktop.studyCoach('files'));assert(info.files.includes('fast.cpp'));
-    const card=await p.evaluate(async id=>window.myobsidianDesktop.studyCoach('state',{projectId:id}),info.projectId);assert.deepEqual(card.card.input,[-1]);
+    const info=await p.evaluate(async()=>window.graphiteDesktop.studyCoach('files'));assert(info.files.includes('fast.cpp'));
+    const card=await p.evaluate(async id=>window.graphiteDesktop.studyCoach('state',{projectId:id}),info.projectId);assert.deepEqual(card.card.input,[-1]);
     console.log('PASS two real C++ files compiled, smallest single negative example saved; corrected code passes native replay');
     assert.equal(await fs.readFile(path.join(vault,'Report.md'),'utf8'),'# Experiment\nOriginal answer.\nEdited after export.');
   } catch(err){if(p)console.error('Dialog:',(await p.locator('dialog[open]').last().textContent({timeout:1000}).catch(()=>'' )).slice(-1800));throw err;}

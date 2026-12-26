@@ -14,20 +14,20 @@ const filter = process.argv[2] ? new RegExp(process.argv[2]) : null;
 const { chromium } = require(process.env.GRAPHITE_PLAYWRIGHT || path.join(process.env.USERPROFILE || '', '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'));
 const chrome = process.env.GRAPHITE_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const SHIP = path.join(repo, 'extensions/obsidian-plugins/claude-capture');
+const SHIP = path.join(repo, 'extensions/plugins/claude-capture');
 const OLD_INBOX = '---\ngraph: hide\ntags: [Claude]\n---\n# Claude Inbox\n\n- [x] **Interesting** · 2026-11-01 10:00 · [[Welcome|Welcome]] %%cap-20261101-100000%% → [[Done]] (2026-11-02)\n    > an old capture\n';
 
 async function main() {
   const vault = await fs.mkdtemp(path.join(os.tmpdir(), 'graphite-capture-'));
-  const plug = path.join(vault, '.obsidian/plugins/claude-capture');
+  const plug = path.join(vault, '.graphite/plugins/claude-capture');
   // An older bundled copy, with its own settings, and an inbox with history.
   await fs.mkdir(plug, { recursive: true });
   for (const f of ['main.js', 'styles.css']) await fs.copyFile(path.join(SHIP, f), path.join(plug, f));
   const ship = JSON.parse(await fs.readFile(path.join(SHIP, 'manifest.json'), 'utf8'));
   await fs.writeFile(path.join(plug, 'manifest.json'), JSON.stringify({ ...ship, version: '1.2.0' }));
   await fs.writeFile(path.join(plug, 'data.json'), JSON.stringify({ selectionBar: true, firaCodeSet: true, graphHiddenSet: true, mine: 'kept' }));
-  await fs.writeFile(path.join(vault, '.obsidian/community-plugins.json'), JSON.stringify(['claude-capture']));
-  await fs.writeFile(path.join(vault, '.obsidian/graphite-builtins.json'), JSON.stringify({ offered: ['claude-capture', 'claude-chat', 'claude-quizzes'] }));
+  await fs.writeFile(path.join(vault, '.graphite/community-plugins.json'), JSON.stringify(['claude-capture']));
+  await fs.writeFile(path.join(vault, '.graphite/graphite-builtins.json'), JSON.stringify({ offered: ['claude-capture', 'claude-chat', 'claude-quizzes'] }));
   await fs.writeFile(path.join(vault, 'Welcome.md'), '# Welcome\n\n## Section\n\nSample A lives in this sentence.\n');
   await fs.writeFile(path.join(vault, 'Claude Inbox.md'), OLD_INBOX);
 

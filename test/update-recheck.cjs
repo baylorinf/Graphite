@@ -21,7 +21,7 @@ const chrome = process.env.GRAPHITE_CHROME || 'C:/Program Files/Google/Chrome/Ap
     await ctx.addInitScript(() => {
       window.__checks = [];
       window.__latest = null; // what the "server" offers
-      window.myobsidianDesktop = { setLanguage() {}, onAppCommand() {}, onUpdate() {},
+      window.graphiteDesktop = { setLanguage() {}, onAppCommand() {}, onUpdate() {},
         checkUpdates: async o => { window.__checks.push(!!o?.force); return { current: '1.0.0', available: window.__latest }; } };
     });
     const p = await ctx.newPage();

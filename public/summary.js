@@ -47,7 +47,7 @@ async function destinations(path, profile) {
   const add = (folder, label) => { if (folder != null && !out.some(o => o.folder.toLowerCase() === folder.toLowerCase())) out.push({ folder, label }); };
   // 1. Imported from outside the vault: the manifest knows the original path.
   try {
-    const r = await H.api('GET', 'file', { path: '.obsidian/plugins/claude-chat/imports.json' });
+    const r = await H.api('GET', 'file', { path: '.graphite/plugins/claude-chat/imports.json' });
     const man = JSON.parse(r.content || '{}');
     const same = p => String(p || '').replace(/\\/g, '/').toLowerCase() === path.toLowerCase();
     // This PDF itself, or the PDF made later from a Word/PowerPoint original (its preview record knows both).

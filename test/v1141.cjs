@@ -75,7 +75,7 @@ async function main() {
   // Old settings: Claude Code's copy (with a different course folder than the AI page) — migrated on first start.
   await writeTree(claudeDir, { 'graphite.json': JSON.stringify({ vault: A, studyRoot: path.join(tmp, 'old-claude-root'), courses: { LA: 'Linear Algebra' }, skipFolders: ['UPC'], recentFolders: ['Downloads'], brainFolder: 'Claude Brain', readOnlyFolders: ['Locked'], noteLanguage: 'English' }) });
   // An earlier import, so "Summarize" can offer the mapped course folder.
-  await writeTree(A, { '.obsidian/plugins/claude-chat/imports.json': JSON.stringify({ imported: { [path.join(courses, 'LA/HW/hw1.pdf').replace(/\\/g, '/')]: { dest: 'LA/Imported.pdf' } } }) });
+  await writeTree(A, { '.graphite/plugins/claude-chat/imports.json': JSON.stringify({ imported: { [path.join(courses, 'LA/HW/hw1.pdf').replace(/\\/g, '/')]: { dest: 'LA/Imported.pdf' } } }) });
 
   // A stand-in model for every AI (API provider, DeepSeek Harness, Codex CLI): records what each one was told.
   const MARK_LANG = 'Klingon-test';
@@ -85,7 +85,7 @@ async function main() {
     if (/You summarize one PDF/.test(all)) return { text: (req.api === 'chat' ? '' : 'Done.\n<graphite-result>') + JSON.stringify(SUMMARY) + (req.api === 'chat' ? '' : '</graphite-result>') };
     if (/file a university student's course files/.test(all)) {
       const cands = [...all.matchAll(/\{\\"id\\":(\d+),\\"src\\":\\"([^\\]+)/g)].map(m => ({ id: +m[1], src: m[2] }));
-      const items = cands.map(c => ({ id: c.id, dest: (/secret/.test(c.src) ? 'Locked/' : 'Linear Algebra/作业 Homework/') + c.src.split('/').pop() }));
+      const items = cands.map(c => ({ id: c.id, dest: (/secret/.test(c.src) ? 'Locked/' : 'Linear Algebra/HW/') + c.src.split('/').pop() }));
       if (req.api === 'chat' || req.api === 'anthropic' && req.body.tools?.some(t => t.name === 'submit_plan')) return { tool: { name: 'submit_plan', input: { items, note: 'ok' } } };
       return { text: '<graphite-result>' + JSON.stringify({ items, note: 'ok' }) + '</graphite-result>' };
     }
@@ -273,7 +273,7 @@ async function main() {
         void reps;
       }
       assert.deepEqual(errors.filter(e => /review|undefined|null/i.test(e)), []);
-      const disk = JSON.parse(await fs.readFile(path.join(A, '.obsidian/graphite/review.json'), 'utf8'));
+      const disk = JSON.parse(await fs.readFile(path.join(A, '.graphite/review.json'), 'utf8'));
       for (const c of Object.values(disk.cards || {})) assert.ok((c.reps || 0) <= 1, 'a card was rated twice: ' + JSON.stringify(c));
     });
 
@@ -344,7 +344,7 @@ async function main() {
       });
     }
     await test('study settings used: Claude Code gets them in its task file', async () => {
-      const chat = path.join(A, '.obsidian/plugins/claude-chat/chat');
+      const chat = path.join(A, '.graphite/plugins/claude-chat/chat');
       await fs.mkdir(path.join(chat, 'tasks'), { recursive: true }); await fs.mkdir(path.join(chat, 'replies'), { recursive: true });
       const beat = setInterval(() => fss.writeFileSync(path.join(chat, 'status.json'), JSON.stringify({ listening: true, at: Date.now() })), 1000);
       fss.writeFileSync(path.join(chat, 'status.json'), JSON.stringify({ listening: true, at: Date.now() }));
@@ -407,12 +407,12 @@ async function main() {
       assert.match(await head.locator('.cc-title').getAttribute('title'), /Graphite 学习助手/);
       assert.doesNotMatch(await head.innerText(), /执行者/);
       for (const [v, re] of [['dsh', /^DS Harness$/], ['codex', /^Codex$/], ['claude-code', /^Claude Code$/]]) {
-        await p.evaluate(v => window.myobsidianAI.setChoice('chat', v), v);
+        await p.evaluate(v => window.graphiteAI.setChoice('chat', v), v);
         await p.waitForFunction(v => document.querySelector('.cc-model')?.dataset.executor === v, v);
         assert.match(await head.locator('.cc-model').innerText(), re);
         assert.equal(await head.locator('.cc-brand-name').innerText(), 'Graphie');
       }
-      const cmds = await p.evaluate(() => [...document.querySelectorAll('*')].length && window.myobsidianAI && true);
+      const cmds = await p.evaluate(() => [...document.querySelectorAll('*')].length && window.graphiteAI && true);
       void cmds;
       await p.evaluate(() => { localStorage.setItem('mo:lang', JSON.stringify('en')); });
       await load();
@@ -429,7 +429,7 @@ async function main() {
     };
     const fakeSummary = () => { aiReply = (r) => r.fulfill({ json: SUMMARY }); };
     await test('summary: entry points in the PDF toolbar and the file tree menu, with who runs it shown', async () => {
-      await p.evaluate(() => window.myobsidianAI.setChoice('summary', 'deepseek'));
+      await p.evaluate(() => window.graphiteAI.setChoice('summary', 'deepseek'));
       await expand('Linear Algebra'); await openFile('Linear Algebra/讲义.pdf');
       await p.locator('#file-view .pdf-summary').click();
       await p.locator('.ai-summary .sum-avail').waitFor();
@@ -550,15 +550,15 @@ async function main() {
       await p.evaluate(() => document.querySelector('.ai-tool .review-x')?.click());
       await p.evaluate(() => import('/summary.js').then(m => m.summaryDialog('Locked/Doc.pdf')));
       await p.locator('.ai-summary [data-f=dest]').waitFor();
-      const dbg = await p.evaluate(async () => ({ opts: [...document.querySelectorAll('.ai-summary [data-f=dest] option')].map(o => o.outerHTML), prof: (await window.myobsidianAI.studySettings()).profile.readOnlyFolders }));
+      const dbg = await p.evaluate(async () => ({ opts: [...document.querySelectorAll('.ai-summary [data-f=dest] option')].map(o => o.outerHTML), prof: (await window.graphiteAI.studySettings()).profile.readOnlyFolders }));
       assert.equal(await p.locator('.ai-summary [data-f=dest] option').first().evaluate(o => o.disabled), true, JSON.stringify(dbg));
       await p.evaluate(() => document.querySelector('.ai-tool .review-x')?.click());
     });
 
     /* ---------- upgrade from 1.1.40: captures, chats and scores stay ---------- */
     await test('upgrade: a 1.1.40 vault keeps its captures, chat history, scores and plugin settings', async () => {
-      const C = path.join(tmp, 'C'), plug = path.join(C, '.obsidian/plugins');
-      const ship = path.join(repo, 'extensions/obsidian-plugins');
+      const C = path.join(tmp, 'C'), plug = path.join(C, '.graphite/plugins');
+      const ship = path.join(repo, 'extensions/plugins');
       for (const id of ['claude-chat', 'claude-capture', 'claude-quizzes']) {
         await fs.cp(path.join(ship, id), path.join(plug, id), { recursive: true });
         const m = JSON.parse(await fs.readFile(path.join(plug, id, 'manifest.json'), 'utf8'));
@@ -568,12 +568,12 @@ async function main() {
       const quiz = '---\ngraph: hide\n---\n# Quiz results\n\n| when | page | score |\n| 2026-11-01 | LA | 8/10 |\n';
       await writeTree(C, {
         'Welcome.md': 'C',
-        '.obsidian/community-plugins.json': JSON.stringify(['claude-chat', 'claude-capture', 'claude-quizzes']),
-        '.obsidian/graphite-builtins.json': JSON.stringify({ offered: ['claude-chat', 'claude-capture', 'claude-quizzes'] }),
+        '.graphite/community-plugins.json': JSON.stringify(['claude-chat', 'claude-capture', 'claude-quizzes']),
+        '.graphite/graphite-builtins.json': JSON.stringify({ offered: ['claude-chat', 'claude-capture', 'claude-quizzes'] }),
         'Claude Inbox.md': '---\ntags: [Claude]\n---\n# Claude Inbox\n\n- [ ] **Interesting** · 2026-11-10 · [[Welcome]] %%cap-1%%\n  > old capture one\n- [ ] **Not familiar** · 2026-11-11 · [[Welcome]] %%cap-2%%\n  > old capture two\n',
         'Claude Brain/quiz-results.md': quiz,
-        '.obsidian/plugins/claude-chat/chat/outbox.jsonl': JSON.stringify({ type: 'user', id: 'm-old-1', text: 'OLD QUESTION about eigenvalues', at: '2026-11-10' }) + '\n',
-        '.obsidian/plugins/claude-chat/chat/replies/m-old-1.md': 'OLD ANSWER from before the update',
+        '.graphite/plugins/claude-chat/chat/outbox.jsonl': JSON.stringify({ type: 'user', id: 'm-old-1', text: 'OLD QUESTION about eigenvalues', at: '2026-11-10' }) + '\n',
+        '.graphite/plugins/claude-chat/chat/replies/m-old-1.md': 'OLD ANSWER from before the update',
       });
       await switchTo(C); await load();
       await sleep(800);
@@ -581,7 +581,7 @@ async function main() {
         assert.equal(JSON.parse(await fs.readFile(path.join(plug, id, 'manifest.json'), 'utf8')).version, JSON.parse(await fs.readFile(path.join(ship, id, 'manifest.json'), 'utf8')).version, id + ' not updated');
         assert.equal(JSON.parse(await fs.readFile(path.join(plug, id, 'data.json'), 'utf8')).mine, id, id + ' lost its settings');
       }
-      assert.deepEqual(JSON.parse(await fs.readFile(path.join(C, '.obsidian/community-plugins.json'), 'utf8')).sort(), ['claude-capture', 'claude-chat', 'claude-quizzes']);
+      assert.deepEqual(JSON.parse(await fs.readFile(path.join(C, '.graphite/community-plugins.json'), 'utf8')).sort(), ['claude-capture', 'claude-chat', 'claude-quizzes']);
       assert.equal(await fs.readFile(path.join(C, 'Claude Brain/quiz-results.md'), 'utf8'), quiz);
       assert.match(await fs.readFile(path.join(C, 'Claude Inbox.md'), 'utf8'), /old capture two/);
       await p.evaluate(() => document.querySelector('.cc-chat-tab')?.click());

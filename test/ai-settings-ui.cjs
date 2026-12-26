@@ -50,7 +50,7 @@ async function main() {
     await p.locator(selector + ' .aip-btn').click();
     await p.locator('.aip-pop [data-v="' + value + '"]').click();
   };
-  const choices = (p, jobs) => p.evaluate(js => js.map(j => window.myobsidianAI.choice(j)), jobs);
+  const choices = (p, jobs) => p.evaluate(js => js.map(j => window.graphiteAI.choice(j)), jobs);
   const noOverflow = async p => assert.ok(await p.locator('.settings-content').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   try {
     const p = await open({
@@ -72,7 +72,7 @@ async function main() {
     assert.deepEqual(await choices(p, list), ['deepseek', 'off', 'deepseek', 'openai', 'anthropic', 'anthropic', 'dsh', 'anthropic']);
     await choose(p, files, 'openai');
     assert.deepEqual(await choices(p, ['chat', 'code', 'import', 'inbox', 'summary']), ['openai', 'openai', 'openai', 'openai', 'anthropic']);
-    assert.equal(await p.evaluate(() => window.myobsidianAI.modelFor('plan', 'anthropic')), 'kept-model');
+    assert.equal(await p.evaluate(() => window.graphiteAI.modelFor('plan', 'anthropic')), 'kept-model');
     await p.locator('[data-ai-section="jobs"] > summary').press('Enter');
     await p.locator('[data-ai-job="brief"] .ai-reset').click();
     await choose(p, '[data-ai-job="check"]', 'openai');

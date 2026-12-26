@@ -23,9 +23,9 @@ const graphite = (() => {
   try { return JSON.parse(require('fs').readFileSync(file, 'utf8')); } catch { return {}; }
 })();
 
-const VAULT = process.env.OBSIDIAN_VAULT || graphite.vault;
+const VAULT = process.env.GRAPHITE_VAULT || graphite.vault;
 if (!VAULT) { console.error('No vault set: fill in ~/.claude/graphite.json (Graphite → Settings → Claude Code).'); process.exit(1); }
-const MANIFEST = path.join(VAULT, '.obsidian/plugins/claude-chat/imports.json');
+const MANIFEST = path.join(VAULT, '.graphite/plugins/claude-chat/imports.json');
 const HOME = require('os').homedir();
 const SKIP = new Set((graphite.skipFolders || []).map(s => String(s).toLowerCase()));
 const COURSES = Object.fromEntries(Object.entries(graphite.courses || {}).filter(([code]) => !SKIP.has(code.toLowerCase())));
@@ -35,7 +35,7 @@ const RECENT_DAYS = graphite.recentDays || 180;
 const MAX_BYTES = 300 * 1024 * 1024;
 const DOC_EXT = /\.(pdf|pptx?|docx?)$/i;
 const NOTE_EXT = /\.md$/i;
-const SKIP_DIR = /^(\.git|\.vscode|node_modules|Videos?|Practice|artifacts|build|dist|out|bin|obj|__pycache__|\.venv|venv|env|\.idea|\.obsidian|\.trash)$/i;
+const SKIP_DIR = /^(\.git|\.vscode|node_modules|Videos?|Practice|artifacts|build|dist|out|bin|obj|__pycache__|\.venv|venv|env|\.idea|\.obsidian|\.graphite|\.trash)$/i;
 const SKIP_FILE = /^(~\$|\.~lock|desktop\.ini$|thumbs\.db$)/i;
 
 const norm = p => p.replace(/\\/g, '/');
@@ -49,7 +49,7 @@ const bySize = new Set(), pdfNames = new Set();
   let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
   for (const e of ents) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) { if (e.name !== '.obsidian' && e.name !== '.trash') walkVault(p); continue; }
+    if (e.isDirectory()) { if (e.name !== '.graphite' && e.name !== '.trash') walkVault(p); continue; }
     const ext = path.extname(e.name).toLowerCase();
     try { bySize.add(fs.statSync(p).size + ext); } catch { /* vanished */ }
     if (ext === '.pdf') pdfNames.add(path.basename(e.name, ext).toLowerCase());

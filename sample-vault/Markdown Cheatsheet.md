@@ -19,7 +19,7 @@ function hello(name) {
 ```
 
 ## Callouts
-> [!tip] Callouts work like in Obsidian
+> [!tip] Callouts stand out from the text
 > Use `> [!note]`, `[!warning]`, `[!danger]`, `[!success]`, `[!question]`, `[!example]`…
 
 > [!warning]- Foldable callout (click me)
@@ -38,7 +38,7 @@ Chemistry: $\ce{2H2 + O2 -> 2H2O}$
 - Wikilink: [[Welcome]]
 - Link to a heading: [[Welcome#Keyboard shortcuts]]
 - Markdown link: [Project Alpha](Ideas/Project%20Alpha.md)
-- External: [Obsidian help](https://help.obsidian.md)
+- External: [Graphite on GitHub](https://github.com/baylorinf/Graphite)
 
 ## Quote
 > The best way to have a good idea is to have lots of ideas.

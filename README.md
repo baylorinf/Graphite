@@ -24,7 +24,7 @@ What does a zero determinant tell you? :: The square matrix is not invertible.
 
 To keep the source with a card, open a lecture PDF and clip a formula with the scissors. During review you can jump back to that page.
 
-Your notes stay plain `.md` files in a folder on your computer (the **vault**), so nothing is locked in, and existing Obsidian vaults open as they are. Graphite was previously called MyObsidian.
+Your notes stay plain `.md` files in a folder on your computer (the **vault**), so nothing is locked in. Graphite was previously called MyObsidian.
 
 ## Install
 
@@ -43,7 +43,7 @@ Graphite updates itself: when a newer release is published here, an **Update** b
 - **Links:** `[[Note]]`, `[[Note|alias]]`, `[[Note#Heading]]` with autocomplete. Renaming a note updates every link to it.
 - **Embeds:** notes, headings, images, PDFs, audio and video. Pasted or dropped images are saved into `attachments/`.
 - **Maths:** `$inline$` and `$$display$$` LaTeX rendered offline with KaTeX, including `\ce{…}` chemistry.
-- **Obsidian Markdown:** frontmatter properties, `#tags`, `==highlights==`, `%%comments%%`, callouts and task lists.
+- **Extended Markdown:** frontmatter properties, `#tags`, `==highlights==`, `%%comments%%`, callouts and task lists.
 - **Files in tabs:** notes, PDFs (with search, zoom and links to a page), images, audio and video open as tabs.
 - **Code editor.** Open a `.cpp` or `.py` file in the tree, or choose **New code file**. Edit the actual source file with offline syntax highlighting, line numbers, automatic indentation and the same offline code help as the workbench (see [Code](#code)). `Ctrl+F` searches the open file. `Ctrl+S` saves it. **Copy line link** puts a link to the current line on the clipboard for use in a solution note. If another editor has changed the file, you can keep your work as a separate copy.
 - **PDF beside notes** opens a lecture and an editable note together. Turn to the page you need and use **Cite this page** to insert its link at the cursor. The lecture stays open when you switch notes, and Graphite remembers the page for this vault.
@@ -52,7 +52,7 @@ Graphite updates itself: when a newer release is published here, an **Update** b
 
 ### Connect
 
-**SJTU Canvas, inside Graphite.** Sign in with jAccount from the Canvas button in the left rail. Each Canvas course lives in one of your own course folders (or a new one named after the course): new files are pulled at start and every 3 hours in the background and filed into `课件 Slides`, `作业 Homework` and `复习资料`, with PDF copies of Office files, duplicates skipped and nothing overwritten. A badge on the rail button counts new files. Course links open in an in-app reader; read the syllabus and deadlines (campus time zone, rescheduled dates kept), then submit a homework file in one click: Graphite picks the file and shows the preview, and nothing is sent until you press Confirm. [Canvas setup and sync details](docs/sjtu-canvas.md).
+**SJTU Canvas, inside Graphite.** Sign in with jAccount from the Canvas button in the left rail. Each Canvas course lives in one of your own course folders (or a new one named after the course): new files are pulled at start and every 3 hours in the background and filed into `Slides`, `HW` and `复习资料`, with PDF copies of Office files, duplicates skipped and nothing overwritten. A badge on the rail button counts new files. Course links open in an in-app reader; read the syllabus and deadlines (campus time zone, rescheduled dates kept), then submit a homework file in one click: Graphite picks the file and shows the preview, and nothing is sent until you press Confirm. [Canvas setup and sync details](docs/sjtu-canvas.md).
 
 - **Backlinks, unlinked mentions, outgoing links, outline, tags,** and **related notes** (similar wording, not linked yet) with a one-click Link button.
 - **Search** with `#tag`, `path:folder`, `file:name` and `"exact phrase"`.
@@ -120,7 +120,7 @@ Press **Code** in the left rail (or **Study** to go back) to put the code workbe
 Every AI job (Check, Quiz questions, Chat, Revision plans, Exam analysis, Mock paper, Tidy format, Connect note, Screenshot to Markdown, Code assistant, and the jobs on your files) can use a different AI, chosen in **Settings → AI**. Under each job, **Model for this job** keeps the company's default model or picks another of its models (for example a small model for quizzes and a large one for exam analysis):
 
 - **Your own API key** for **Anthropic (Claude)**, **OpenAI**, **Google Gemini**, **DeepSeek**, **Qwen**, **Kimi**, **GLM**, or any **OpenAI-compatible** service (OpenRouter, a local Ollama, …). **Test the key** loads the provider's current model list, or you can type any model name.
-- **Claude Code (no key):** if you use [Claude Code](https://claude.com/claude-code) on the same computer, Graphite can hand jobs to it through files in the vault (with the companion `obsidian-chat` skill). It works only while that Claude window is connected. Claude Code and the local frameworks below can open files themselves, so they can also read scanned PDFs.
+- **Claude Code (no key):** if you use [Claude Code](https://claude.com/claude-code) on the same computer, Graphite can hand jobs to it through files in the vault (with the companion `graphite-chat` skill). It works only while that Claude window is connected. Claude Code and the local frameworks below can open files themselves, so they can also read scanned PDFs.
 
 - **A local agent framework (no key in Graphite):** [DeepSeek Harness](https://www.deepseek.com) (`dsh`) or the OpenAI **Codex CLI**, if installed. Graphite finds them (Settings → AI → *Local frameworks* shows the version, or why one can't run) and starts the one you chose with the task. It reads the files itself, read-only and only in the vault and the course folders you allow. For jobs that change files (find new course files, file inbox captures, update the Brain) you see the plan first; after you confirm, the framework writes the confirmed changes in a private stage folder with its own tools, Graphite checks every file and only then applies them, and puts everything back if anything fails. Graphite never switches to another AI on its own. The job window shows an **execution trace**: every step by phase (perceive, plan, check, confirm, act, memory), from the files it read and the plan the AI submitted to what Graphite checked, what you confirmed and what was written or undone.
 
@@ -201,7 +201,7 @@ Other scripts: `npm run icon` renders `build/icon.png` from `build/icon.svg`; `n
 | `i18n.js` | Translations |
 | `graphite.css` | The design |
 
-- **Data:** notes are plain files. Review progress is in the vault at `.obsidian/myobsidian/review.json`, so it syncs with your notes. App settings and API keys stay in the app's own settings folder.
+- **Data:** notes are plain files. Review progress is in the vault at `.graphite/review.json`, so it syncs with your notes. App settings and API keys stay in the app's own settings folder.
 - **Adding a language:** add an entry to `LANGS` and a dictionary to `D` in [public/i18n.js](public/i18n.js); missing keys fall back to English. The guides are in `public/help/<language>.md`.
 
 ## Contributing

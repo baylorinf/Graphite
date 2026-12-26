@@ -1,4 +1,4 @@
-// The code workbench in a real browser, with a simulated desktop app (window.myobsidianDesktop): a fake project
+// The code workbench in a real browser, with a simulated desktop app (window.graphiteDesktop): a fake project
 // folder in memory and a fake compiler/debugger that send the same events as the real ones. Checks the project
 // choice, the folder tree, several files with unsaved text kept, conflicts, run with input, diagnostics, breakpoints,
 // stepping and variables, missing tools, narrow windows and Chinese labels.
@@ -30,7 +30,7 @@ function fakeDesktop(opts) {
   const fail = (code, message) => ({ ok: false, code, message });
   window.__fake = { set: (k, v) => save(k, v), get: k => load(k, null), emit, listeners };
   let job = null;
-  window.myobsidianDesktop = {
+  window.graphiteDesktop = {
     setLanguage() {}, onAppCommand() {}, onUpdate() {},
     async codeProject(action, args = {}) {
       calls.push(['project', action, JSON.parse(JSON.stringify(args))]);
@@ -494,7 +494,7 @@ async function main() {
     await p.locator(`${wb} [data-node="main.cpp"]`).click();
     await cmOf(p).waitFor();
     // The simulated program prints later than the switch to study.
-    await p.evaluate(() => { const orig = window.myobsidianDesktop.codeRun; window.myobsidianDesktop.codeRun = async (a, b) => { if (a !== 'start' || b.mode !== 'run') return orig(a, b); const id = 'slow-1'; const emit = window.__fake.emit; emit({ id, type: 'phase', phase: 'compiling' }); setTimeout(() => { emit({ id, type: 'phase', phase: 'running' }); emit({ id, type: 'output', stream: 'stdout', text: 'LATE_OUTPUT' }); emit({ id, type: 'end', status: 'success', exitCode: 0 }); }, 700); return { ok: true, id }; }; });
+    await p.evaluate(() => { const orig = window.graphiteDesktop.codeRun; window.graphiteDesktop.codeRun = async (a, b) => { if (a !== 'start' || b.mode !== 'run') return orig(a, b); const id = 'slow-1'; const emit = window.__fake.emit; emit({ id, type: 'phase', phase: 'compiling' }); setTimeout(() => { emit({ id, type: 'phase', phase: 'running' }); emit({ id, type: 'output', stream: 'stdout', text: 'LATE_OUTPUT' }); emit({ id, type: 'end', status: 'success', exitCode: 0 }); }, 700); return { ok: true, id }; }; });
     await p.locator(`${wb} [data-wb=run]`).click();
     await modeBtn(p, 'Study').click();
     await sleep(1000);

@@ -4,7 +4,7 @@ created: 2026-11-06
 ---
 # Welcome to Graphite 👋
 
-This is your **vault**: a plain folder of Markdown files on your computer. Every note is a `.md` file, so you can open them in any editor or point the app at an existing Obsidian vault.
+This is your **vault**: a plain folder of Markdown files on your computer. Every note is a `.md` file, so you can open them in any editor.
 
 ## Get started
 - Link notes with double brackets: [[Markdown Cheatsheet]] or [[Ideas/Project Alpha|an aliased link]]

@@ -56,10 +56,10 @@ async function main() {
   };
   for (const [n, b] of Object.entries(files)) { await fs.mkdir(path.dirname(path.join(vault, n)), { recursive: true }); await fs.writeFile(path.join(vault, n), b); }
   // The Graphie chat plugin, to check that bundled plugins follow the language.
-  const plugSrc = path.join(repo, 'extensions/obsidian-plugins/claude-chat');
-  await fs.mkdir(path.join(vault, '.obsidian'), { recursive: true });
-  await fs.writeFile(path.join(vault, '.obsidian/community-plugins.json'), JSON.stringify(['claude-chat']));
-  if (fss.existsSync(plugSrc)) await fs.cp(plugSrc, path.join(vault, '.obsidian/plugins/claude-chat'), { recursive: true, filter: s => !/[\\/]chat([\\/]|$)/.test(s.slice(plugSrc.length)) });
+  const plugSrc = path.join(repo, 'extensions/plugins/claude-chat');
+  await fs.mkdir(path.join(vault, '.graphite'), { recursive: true });
+  await fs.writeFile(path.join(vault, '.graphite/community-plugins.json'), JSON.stringify(['claude-chat']));
+  if (fss.existsSync(plugSrc)) await fs.cp(plugSrc, path.join(vault, '.graphite/plugins/claude-chat'), { recursive: true, filter: s => !/[\\/]chat([\\/]|$)/.test(s.slice(plugSrc.length)) });
 
   const port = await require(path.join(repo, 'server.js')).start({ vault });
   const origin = 'http://127.0.0.1:' + port;
@@ -107,7 +107,7 @@ async function main() {
     catch (e) { const toast = await p?.locator('#toast').innerText().catch(() => ''); if (toast) e.message += '\n  last toast: ' + toast; results.push({ name, pass: false, error: e.message }); console.log('FAIL ' + name + '\n  ' + e.message.split('\n').join('\n  ')); }
     finally { await p?.context().close(); }
   }
-  const review = async () => JSON.parse(await fs.readFile(path.join(vault, '.obsidian/graphite/review.json'), 'utf8').catch(() => '{}'));
+  const review = async () => JSON.parse(await fs.readFile(path.join(vault, '.graphite/review.json'), 'utf8').catch(() => '{}'));
 
   try {
     await test('Reference PDF stays on its page while editing and inserts a durable citation', async p => {
@@ -238,7 +238,7 @@ async function main() {
       assert.ok(st.size > 500, 'clipped PNG saved');
       // It reviews from the local file (no network).
       const shown = await p.evaluate(async () => { const RV = await import('/review.js'); const c = RV.itemCards().find(c => c.item.img); RV.startSession([c]); return c.q; });
-      assert.match(shown, /\/vault\/\.obsidian\/graphite\/clips\//);
+      assert.match(shown, /\/vault\/\.graphite\/clips\//);
       await p.locator('.review-q img').waitFor();
       assert.ok(await p.locator('.review-q img').evaluate(i => i.complete && i.naturalWidth > 0), 'image did not load');
     });

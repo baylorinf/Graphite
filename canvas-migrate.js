@@ -3,12 +3,13 @@
 //
 // Before, every Canvas course had its own Canvas/<Course (id)>/ folder next to the student's own course folders.
 // Now each course lives in one folder: the student's own (Linear Algebra), or one named after the course (网球).
-//  - Notes Graphite wrote (课程要求.md, 作业/*.md): into that folder (assignments in 作业 Homework/).
-//  - Files as downloaded: into the hidden store .obsidian/graphite/canvas/<Course (id)>/, so a later sync knows them;
+//  - Notes Graphite wrote (课程要求.md, 作业/*.md): into that folder (assignments in HW/).
+//  - Files as downloaded: into the hidden store .graphite/canvas/<Course (id)>/, so a later sync knows them;
 //    the copies the student sees are filed into the course folder by canvas-mirror.js (with PDF copies, no duplicates).
 //  - Canvas/Downloads (files saved from the Canvas window): into Downloads/.
 // Nothing is overwritten: an identical file already at the destination replaces nothing and the old copy goes; a
 // different one gets "name (2)". Links inside the moved notes are rewritten to where their files are now.
+const { HOMEWORK, subfolder } = require('./course-names');
 const fs = require('node:fs');
 const fsp = fs.promises;
 const path = require('node:path');
@@ -73,7 +74,7 @@ async function moveCanvasFolder({ vault, links = {}, courses = [] }) {
     for (const f of await walk(full)) {
       const r = path.relative(full, f), parts = r.split(path.sep);
       let dest;
-      if (/\.md$/i.test(f)) dest = parts[0] === '作业' && parts.length > 1 ? path.join(base, folder, '作业 Homework', ...parts.slice(1)) : path.join(base, folder, r);
+      if (/\.md$/i.test(f)) dest = parts[0] === '作业' && parts.length > 1 ? path.join(base, folder, subfolder(path.join(base, folder), HOMEWORK), ...parts.slice(1)) : path.join(base, folder, r);
       else dest = path.join(base, ...STORE_PATH.split('/'), e.name, r);
       const now = await moveFile(f, dest);
       moved.set(rel(base, f), rel(base, now));

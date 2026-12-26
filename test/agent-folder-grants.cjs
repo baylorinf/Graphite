@@ -1,4 +1,5 @@
 'use strict';
+require('./isolate.cjs');
 // node test/agent-folder-grants.cjs [--app <unpacked Graphite application>]
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
@@ -124,9 +125,9 @@ async function verify(temp) {
   assert.deepEqual(profileFactory.profileFor('import', afterSave).courseRoots, afterSave.courseRoots);
   console.log('PASS two independent pickers, shared HTTP settings, stable ownership, duplicate junction and stale forms');
 
-  const scanner = path.join(repo,'extensions/claude-code/skills/obsidian-import/scripts/scan.js');
+  const scanner = path.join(repo,'extensions/claude-code/skills/graphite-import/scripts/scan.js');
   function scan() {
-    const env = {...process.env,GRAPHITE_CONFIG:mirrorPath,OBSIDIAN_VAULT:vault};
+    const env = {...process.env,GRAPHITE_CONFIG:mirrorPath,GRAPHITE_VAULT:vault};
     return JSON.parse(execFileSync(process.execPath,[scanner],{env,encoding:'utf8',windowsHide:true})).candidates;
   }
   const found = scan();

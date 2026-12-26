@@ -170,7 +170,7 @@ function createPracticeAgents({vault,withFileLock,atomicWrite}) {
     const vaultId=createHash('sha256').update(root).digest('hex');
     if(action!=='state' && scope!==vaultId)fail(409,'笔记库已变更，请重新打开。 / Reopen practice in the current vault.');
     let dir=root;
-    for(const part of ['.obsidian','graphite','practice-agents'])dir=await verifiedSubdirectory(dir,part);
+    for(const part of ['.graphite','practice-agents'])dir=await verifiedSubdirectory(dir,part);
     const file=path.join(dir,'state.json');
     return withFileLock(file,async()=>{
       let state;

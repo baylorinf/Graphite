@@ -3,19 +3,19 @@
 const T = (s, v = {}) => (window.graphiteT ? window.graphiteT(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? v[k] : m)));
 // Claude Chat: a chat box in the right sidebar ("Claude" tab). The menu in its header picks who answers:
 // - Claude Code (default): the Claude Code window you keep open. No API key and no network: each message is
-//   appended to chat/outbox.jsonl; Claude (running the obsidian-chat skill, which watches that file) writes its
+//   appended to chat/outbox.jsonl; Claude (running the graphite-chat skill, which watches that file) writes its
 //   answer to chat/replies/<id>.md, which this panel shows. chat/status.json is Claude's heartbeat ("listening").
 // - An API model (Settings → AI: Anthropic, OpenAI, Gemini, DeepSeek, Qwen, Kimi, GLM or a custom URL): the
-//   panel asks it through Graphite (window.myobsidianAI) and writes the answer to the same replies folder.
+//   panel asks it through Graphite (window.graphiteAI) and writes the answer to the same replies folder.
 //   Those messages carry "via", so the Claude Code watcher leaves them alone.
 const { Plugin, Notice, Modal, MarkdownView, MarkdownRenderer, PluginSettingTab, Setting, moment } = require('obsidian');
 
 const LISTEN_FRESH_MS = 15000;
 const FIELD_SIZING = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
 const CC = 'claude-code';
-const AIAPI = () => window.myobsidianAI || null;
+const AIAPI = () => window.graphiteAI || null;
 const CONNECT_PHRASE = 'connect to Graphite';
-const CLIP = /^\.obsidian\/graphite\/clips\/[\p{L}\p{N}_-]+\.(?:png|jpe?g|webp)$/iu;
+const CLIP = /^\.graphite\/clips\/[\p{L}\p{N}_-]+\.(?:png|jpe?g|webp)$/iu;
 const CLIP_URL = p => '/vault/' + p.split('/').map(encodeURIComponent).join('/');
 
 const svg = (body, fill) => `<svg viewBox="0 0 24 24" aria-hidden="true" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}>${body}</svg>`;
@@ -1153,7 +1153,7 @@ module.exports = class ClaudeChatPlugin extends Plugin {
       new Notice(T('Choose a PNG, JPEG or WebP image up to 5 MB.'));
       return;
     }
-    const path = '.obsidian/graphite/clips/chat-' + crypto.randomUUID() + '.' + ext;
+    const path = '.graphite/clips/chat-' + crypto.randomUUID() + '.' + ext;
     this.imageBusy = true;
     try {
       const res = await fetch('/api/file?path=' + encodeURIComponent(path), { method: 'POST', headers: { 'X-Vault': '1' }, body: file });

@@ -1,4 +1,5 @@
 'use strict';
+require('./isolate.cjs');
 // Public Canvas markup conventions, with entirely synthetic accounts and assignments.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');

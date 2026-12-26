@@ -18,7 +18,7 @@ const { chromium } = require(process.env.GRAPHITE_PLAYWRIGHT || path.join(proces
 const chrome = process.env.GRAPHITE_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 
 const INDEX = 'Linear Algebra/复习资料 Study Resources.md';
-const INDEX_TEXT = '---\ngraph: hide\n---\n# 线性代数 资料\n\n1. 课件 Slides。\n\n[[old-slides.pdf|old]]\n';
+const INDEX_TEXT = '---\ngraph: hide\n---\n# 线性代数 资料\n\n1. Slides。\n\n[[old-slides.pdf|old]]\n';
 const INBOX_TEXT = `---\ntags: [Claude]\n---\n# Claude Inbox\n\n- [x] **Interesting** · 2026-11-01 10:00 · [[Linear Algebra/Proj]] %%cap-old%% → [[Linear Algebra/Proj]] (2026-11-01)\n` +
   `- [ ] **Not familiar** · 2026-11-17 14:03 · [[Linear Algebra/Proj#2. 投影矩阵|Proj › 2]] %%cap-20261117-140312%%\n    > P = A(A^T A)^{-1} A^T\n    - Thought: why is P symmetric?\n` +
   `- [ ] **Interesting** · 2026-11-18 09:00 · [[Linear Algebra/Proj]] %%cap-20261118-090000%%\n    > least squares is a projection\n`;
@@ -39,16 +39,16 @@ function fakeProvider() {
     const reply = tool_calls => json({ choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: null, tool_calls } }] });
     if (/file a university student's course files/.test(sys)) {
       if (!toolMsgs.length) return reply([call('list_dir', { path: '' }), call('read_file', { path: process.env.SystemRoot ? path.join(process.env.SystemRoot, 'win.ini') : '/etc/hosts' }),
-        call('list_dir', { path: path.join(global.coursesDir, 'UPC') }), call('read_file', { path: '.obsidian/plugins/claude-chat/imports.json' })]);
+        call('list_dir', { path: path.join(global.coursesDir, 'UPC') }), call('read_file', { path: '.graphite/plugins/claude-chat/imports.json' })]);
       const cands = [...user.matchAll(/^\{"id".*\}$/gm)].map(m => JSON.parse(m[0]));
-      const items = cands.filter(c => c.course === 'LA').map(c => ({ id: c.id, dest: (/^HW\//.test(c.rel) ? 'Linear Algebra/作业 Homework/' : 'Linear Algebra/课件 Slides/') + c.name.replace(/\.pptx$/, '') }));
+      const items = cands.filter(c => c.course === 'LA').map(c => ({ id: c.id, dest: (/^HW\//.test(c.rel) ? 'Linear Algebra/HW/' : 'Linear Algebra/Slides/') + c.name.replace(/\.pptx$/, '') }));
       return reply([call('submit_plan', { items, ignore: [], questions: [], note: 'Filed by course folder.' })]);
     }
     if (/were just copied into a student's notes vault/.test(sys)) {
       const files = [...user.matchAll(/^- (.+)$/gm)].map(m => m[1]);
       if (toolMsgs.length === 0) return reply([call('read_file', { path: INDEX })]);
       if (toolMsgs.length === 1) return reply([call('write_vault_file', { path: INDEX, content: '# replaced\n' })]); // drops lines: must be refused
-      if (toolMsgs.length === 2) return reply([call('write_vault_file', { path: INDEX, content: INDEX_TEXT + '\n2. 作业 Homework。\n\n' + files.map(f => `[[${f.replace(/^.*\//, '')}|${f.replace(/^.*\//, '').replace(/\.pdf$/, '')}]]`).join(' ') + '\n' })]);
+      if (toolMsgs.length === 2) return reply([call('write_vault_file', { path: INDEX, content: INDEX_TEXT + '\n2. HW。\n\n' + files.map(f => `[[${f.replace(/^.*\//, '')}|${f.replace(/^.*\//, '').replace(/\.pdf$/, '')}]]`).join(' ') + '\n' })]);
       return reply([call('finish', { summary: 'Index updated.' })]);
     }
     if (/file a university student's captures/.test(sys)) {
@@ -58,7 +58,7 @@ function fakeProvider() {
           { id: 'cap-20261117-140312', target: 'Linear Algebra/Proj.md', mode: 'append', text: '3. 投影矩阵为什么对称。\n\n$P^T = P$.\n\n来源 Source: [[Linear Algebra/Proj]]', shown: 'Proj › 3' },
           { id: 'cap-20261118-090000', target: 'Linear Algebra/最小二乘 Least Squares.md', mode: 'new', text: '---\ntags: [Linear Algebra]\n---\n1. 最小二乘是投影。\n\n来源 Source: [[Linear Algebra/Proj]]', shown: '最小二乘' },
           { id: 'cap-unknown', target: 'Linear Algebra/x.md', mode: 'new', text: 'dropped' },
-          { id: 'cap-20261117-140312', target: '.obsidian/evil.md', mode: 'new', text: 'dropped' },
+          { id: 'cap-20261117-140312', target: '.graphite/evil.md', mode: 'new', text: 'dropped' },
         ],
         edits: [{ path: 'Claude Brain/confusions.md', content: '# Confusions\n\n- Why is $P$ symmetric?\n', why: 'not familiar capture' }, { path: 'Elsewhere/x.md', content: 'no', why: 'outside the brain' }],
         summary: '2 captures.' })]);
@@ -73,7 +73,7 @@ async function main() {
   global.coursesDir = courses;
   const put = async (p, b) => { await fs.mkdir(path.dirname(p), { recursive: true }); await fs.writeFile(p, b); };
   for (const [n, b] of Object.entries({
-    'Welcome.md': 'Welcome', [INDEX]: INDEX_TEXT, 'Linear Algebra/课件 Slides/old-slides.pdf': '%PDF-1.4 old slides',
+    'Welcome.md': 'Welcome', [INDEX]: INDEX_TEXT, 'Linear Algebra/Slides/old-slides.pdf': '%PDF-1.4 old slides',
     'Linear Algebra/Proj.md': '---\ntags: [Linear Algebra]\n---\n1. 投影。\n\n2. 投影矩阵。\n', 'Claude Inbox.md': INBOX_TEXT,
     'Claude Brain/confusions.md': '# Confusions\n', 'Claude Brain/quiz-results.md': '# Quiz results\n',
   })) await put(path.join(vault, n), b);
@@ -81,9 +81,9 @@ async function main() {
   await put(path.join(courses, 'LA/Slide/lec2.pdf'), '%PDF-1.4 lecture two, longer');
   await put(path.join(courses, 'LA/Slide/old-slides.pdf'), '%PDF-1.4 old slides'); // already in the vault (same size)
   await put(path.join(courses, 'UPC/secret.pdf'), '%PDF-1.4 left out on purpose');
-  const plugSrc = path.join(repo, 'extensions/obsidian-plugins/claude-chat');
-  await fs.writeFile(path.join(vault, '.obsidian/community-plugins.json'), JSON.stringify(['claude-chat'])).catch(async () => { await fs.mkdir(path.join(vault, '.obsidian'), { recursive: true }); await fs.writeFile(path.join(vault, '.obsidian/community-plugins.json'), JSON.stringify(['claude-chat'])); });
-  await fs.cp(plugSrc, path.join(vault, '.obsidian/plugins/claude-chat'), { recursive: true, filter: s => !/[\\/](chat|imports\.json)([\\/]|$)/.test(s.slice(plugSrc.length)) });
+  const plugSrc = path.join(repo, 'extensions/plugins/claude-chat');
+  await fs.writeFile(path.join(vault, '.graphite/community-plugins.json'), JSON.stringify(['claude-chat'])).catch(async () => { await fs.mkdir(path.join(vault, '.graphite'), { recursive: true }); await fs.writeFile(path.join(vault, '.graphite/community-plugins.json'), JSON.stringify(['claude-chat'])); });
+  await fs.cp(plugSrc, path.join(vault, '.graphite/plugins/claude-chat'), { recursive: true, filter: s => !/[\\/](chat|imports\.json)([\\/]|$)/.test(s.slice(plugSrc.length)) });
 
   const fake = fakeProvider();
   await new Promise(r => fake.listen(0, '127.0.0.1', r));
@@ -127,7 +127,7 @@ async function main() {
       await p.locator('.cc-agent-plan').waitFor();
       const names = await p.locator('.cc-agent-plan .cc-agent-name').allInnerTexts();
       assert.deepEqual(names.sort(), ['hw1.pdf', 'lec2.pdf'], 'UPC and files already in the vault are not offered');
-      assert.ok(!fss.existsSync(path.join(vault, 'Linear Algebra/作业 Homework/hw1.pdf')), 'nothing copied before confirming');
+      assert.ok(!fss.existsSync(path.join(vault, 'Linear Algebra/HW/hw1.pdf')), 'nothing copied before confirming');
       // The provider got the tools, the key and the model; sandbox refusals came back as tool errors.
       assert.equal(calls[0].auth, 'Bearer test-only');
       assert.equal(calls[0].body.model, 'deepseek-flash');
@@ -135,17 +135,17 @@ async function main() {
       const errs = toolResults();
       assert.ok(errs.some(t => /Not allowed: only the vault and the approved course folders/.test(t)), 'system file refused: ' + errs.join(' | '));
       assert.ok(errs.some(t => /left out/.test(t)), 'UPC refused');
-      assert.ok(errs.some(t => /hidden folders/.test(t)), '.obsidian refused');
+      assert.ok(errs.some(t => /hidden folders/.test(t)), '.graphite refused');
       assert.ok(!errs.some(t => /secret\.pdf/.test(t)), 'UPC never listed');
       await p.locator('.cc-agent-go').click();
       await p.waitForFunction(() => /Added 2 files/.test(document.querySelector('.cc-list')?.innerText || ''), null, { timeout: 20000 });
-      assert.equal(await read('Linear Algebra/作业 Homework/hw1.pdf'), '%PDF-1.4 homework one');
-      assert.equal(await read('Linear Algebra/课件 Slides/lec2.pdf'), '%PDF-1.4 lecture two, longer');
+      assert.equal(await read('Linear Algebra/HW/hw1.pdf'), '%PDF-1.4 homework one');
+      assert.equal(await read('Linear Algebra/Slides/lec2.pdf'), '%PDF-1.4 lecture two, longer');
       const idx = await read(INDEX);
       assert.ok(idx.startsWith(INDEX_TEXT), 'index note kept everything it had');
       assert.match(idx, /\[\[hw1\.pdf\|hw1\]\]/);
       assert.ok(toolResults().some(t => /keep every existing line/.test(t)), 'a write that drops lines is refused');
-      const manifest = JSON.parse(await read('.obsidian/plugins/claude-chat/imports.json'));
+      const manifest = JSON.parse(await read('.graphite/plugins/claude-chat/imports.json'));
       assert.equal(Object.keys(manifest.imported).length, 2);
       assert.match(await lastReply(p), /Index notes updated/);
       // Originals untouched; UPC never copied.
@@ -180,7 +180,7 @@ async function main() {
       assert.match(inbox, /- \[x\] \*\*Interesting\*\*.*%%cap-20261118-090000%% → \[\[Linear Algebra\/最小二乘 Least Squares\|最小二乘\]\]/);
       assert.ok(!/- \[ \]/.test(inbox));
       assert.match(await read('Claude Brain/confusions.md'), /Why is \$P\$ symmetric/);
-      assert.ok(!fss.existsSync(path.join(vault, 'Elsewhere')) && !fss.existsSync(path.join(vault, '.obsidian/evil.md')));
+      assert.ok(!fss.existsSync(path.join(vault, 'Elsewhere')) && !fss.existsSync(path.join(vault, '.graphite/evil.md')));
     });
 
     await test('apply with an unknown plan is refused', async p => {

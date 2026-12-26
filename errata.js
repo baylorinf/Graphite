@@ -60,7 +60,7 @@ function createErrata({vault,atomicWrite,withFileLock}) {
   async function dirs() {
     const root=await fs.realpath(vault());
     let dir=root;
-    for(const part of ['.obsidian','graphite','errata']) dir=await verifiedSubdirectory(dir,part);
+    for(const part of ['.graphite','errata']) dir=await verifiedSubdirectory(dir,part);
     const versions=await verifiedSubdirectory(dir,'versions');
     return {root,dir,versions,state:path.join(dir,'state.json')};
   }

@@ -44,7 +44,7 @@ test('the link lists and serves this vault only, never hidden files or paths out
   const paths = list.files.map(f => f.path);
   assert.ok(paths.includes('网页新笔记.md'));
   assert.ok(!paths.some(p => p.split('/').some(s => s.startsWith('.'))));
-  for (const bad of ['../users.json', '.obsidian/app.json', '..%2Fusers.json', '/etc/passwd'])
+  for (const bad of ['../users.json', '.graphite/app.json', '..%2Fusers.json', '/etc/passwd'])
     assert.notEqual((await fetch(link + '/file?path=' + bad)).status, 200, bad);
 });
 

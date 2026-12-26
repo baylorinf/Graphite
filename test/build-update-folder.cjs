@@ -12,7 +12,7 @@ test('starting or interrupting a build preserves the last usable local update',t
   const dist=path.join(root,'dist'),scripts=path.join(root,'scripts');
   fs.mkdirSync(dist);fs.mkdirSync(scripts);
   const setup='Graphite-Setup-8.0.3.exe',old=path.join(dist,setup),feed=path.join(dist,'latest.yml');
-  const pkg={version:'8.0.3',myobsidian:{updateFolder:'Z:/configured-feed'}};
+  const pkg={version:'8.0.3',graphite:{updateFolder:'Z:/configured-feed'}};
   fs.writeFileSync(path.join(root,'package.json'),JSON.stringify(pkg));
   fs.writeFileSync(path.join(root,'package-lock.json'),JSON.stringify({version:pkg.version,packages:{'':{version:pkg.version}}}));
   fs.writeFileSync(old,'previous installer');fs.writeFileSync(old+'.blockmap','previous map');fs.writeFileSync(feed,'previous manifest');
@@ -26,7 +26,7 @@ test('starting or interrupting a build preserves the last usable local update',t
   assert.equal(fs.readFileSync(old+'.blockmap','utf8'),'previous map');
   assert.equal(fs.readFileSync(feed,'utf8'),'previous manifest');
   const next=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')),lock=JSON.parse(fs.readFileSync(path.join(root,'package-lock.json'),'utf8'));
-  assert.equal(next.version,'8.0.4');assert.equal(next.myobsidian.updateFolder,pkg.myobsidian.updateFolder);
+  assert.equal(next.version,'8.0.4');assert.equal(next.graphite.updateFolder,pkg.graphite.updateFolder);
   assert.equal(lock.version,next.version);assert.equal(lock.packages[''].version,next.version);
   assert.notEqual(run('legacy-installer-name').status,0);assert.ok(fs.existsSync(old));
   const latest='Graphite-Setup-8.0.4.exe';

@@ -10,7 +10,7 @@
 //           inbox, writes Brain edits with a compare-and-swap on the hash it saw. For imports a second, short
 //           model loop then adds the new files to the course index notes with write_vault_file.
 // Sandbox: reads only inside the vault and the course folders the user approved (minus left-out names such as
-// UPC); writes only inside the vault, never in .obsidian/, .trash/ or the mirrored brain folders.
+// UPC); writes only inside the vault, never in .graphite/, .trash/ or the mirrored brain folders.
 // Local frameworks: with DeepSeek Harness or Codex CLI chosen instead of an API model, the same job is handed to
 // that program (frameworks.js). It reads the files with its own tools, read-only, and returns the plan as JSON;
 // Graphite checks it exactly as above and still does the confirmed copies and writes itself.
@@ -30,7 +30,7 @@ module.exports = function createAgent(h) {
   const norm = p => p.replace(/\\/g, '/');
   const localDate = (ms = Date.now()) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const today = () => localDate();
-  const MANIFEST = '.obsidian/plugins/claude-chat/imports.json';
+  const MANIFEST = '.graphite/plugins/claude-chat/imports.json';
   const INBOX = 'Claude Inbox.md'; // file name kept from earlier versions, so existing captures stay where they are
   // The study record folder and the read-only folders come from Study settings (set per job in handle()).
   let BRAIN = 'Claude Brain';
@@ -39,7 +39,7 @@ module.exports = function createAgent(h) {
   const NO_WRITE = { test: rel => /^\.|\/\./.test(rel) || readOnly.some(f => { const a = low(rel), b = low(f.replace(/\/+$/, '')); return a === b || a.startsWith(b + '/'); }) };
   const MAX_BYTES = 300 * 1024 * 1024;
   const DOC_EXT = /\.(pdf|pptx?|docx?)$/i, NOTE_EXT = /\.md$/i, OFFICE = /\.(pptx?|docx?)$/i;
-  const SKIP_DIR = /^(\.git|\.vscode|node_modules|Videos?|Practice|artifacts|build|dist|out|bin|obj|__pycache__|\.venv|venv|env|\.idea|\.obsidian|\.trash)$/i;
+  const SKIP_DIR = /^(\.git|\.vscode|node_modules|Videos?|Practice|artifacts|build|dist|out|bin|obj|__pycache__|\.venv|venv|env|\.idea|\.obsidian|\.graphite|\.trash)$/i;
   const SKIP_FILE = /^(~\$|\.~lock|desktop\.ini$|thumbs\.db$)/i;
   const plans = new Map(); // planId → { job, at, ... } (kept one hour)
 
@@ -181,7 +181,7 @@ module.exports = function createAgent(h) {
       '## How to work here',
       'You are running as a local agent for Graphite, a notes app. Look at the files yourself with your own tools (list, glob, read). This is read-only: do not create, change, move or delete any file, and do not run anything that changes the computer.',
       `The vault (the user's notes) is the folder: ${vault}`,
-      `Vault-relative paths in this task (like "Linear Algebra/课件 Slides/LA1.pdf") are relative to that folder.`,
+      `Vault-relative paths in this task (like "Linear Algebra/Slides/LA1.pdf") are relative to that folder.`,
       run.sb.roots.length ? `Course folders you may also read: ${run.sb.roots.join(' ; ')}` : 'Read only inside the vault.',
       run.sb.skip.length ? `Never open anything whose path contains a folder named: ${run.sb.skip.join(', ')}` : '',
       'Do not read anything else on the computer.',
@@ -495,7 +495,7 @@ module.exports = function createAgent(h) {
     return { applied, extra };
   }
 
-  /* ---------- import: scan (ported from the obsidian-import skill's scan.js) ---------- */
+  /* ---------- import: scan (ported from the graphite-import skill's scan.js) ---------- */
   async function readManifest() {
     const file = await realInVault(inVault(MANIFEST));
     try { return { imported: {}, ignored: {}, previews: {}, ...JSON.parse(await fsp.readFile(file, 'utf8')) }; }
@@ -633,11 +633,12 @@ module.exports = function createAgent(h) {
     return { candidates, counts, folders, duplicates, pendingPreviews, hints: Object.fromEntries(Object.entries(hints).map(([k, s]) => [k, [...s].slice(0, 8)])) };
   }
 
-  const IMPORT_SYSTEM = lang => `You file a university student's course files into their notes vault (Graphite, an Obsidian-style app).
+  const IMPORT_SYSTEM = lang => `You file a university student's course files into their notes vault (Graphite, a Markdown notes app).
 You get a list of candidate files found on their computer that are not in the vault yet, the vault's folders, and where earlier imports of each course went.
 Decide for each candidate:
-- Course-folder files (course set): import. Put them where files of the same kind of that course already are. Usual layout (look at the vault to confirm, and copy its folder names exactly): slides/lecture decks → "<Course>/课件 Slides/", textbooks → "<Course>/教材/", homework/assignments → "<Course>/作业 Homework/", exams/mock papers/solutions/review → "<Course>/复习资料/", anything else → "<Course>/<same subfolder name>/". <Course> is the vault folder for that course (e.g. LA → "Linear Algebra"); use the earlier imports and the vault folders to find it.
-- PowerPoint/Word files get a .pdf destination with the same base name (a PDF copy is made). Markdown notes keep .md.
+- Course-folder files (course set): import. Put them where files of the same kind of that course already are. Usual layout (look at the vault to confirm, and copy its folder names exactly): slides/lecture decks → "<Course>/Slides/", textbooks → "<Course>/教材/", homework/assignments → "<Course>/HW/", exams/mock papers/solutions/review → "<Course>/复习资料/", anything else → "<Course>/<same subfolder name>/". <Course> is the vault folder for that course (e.g. LA → "Linear Algebra"); use the earlier imports and the vault folders to find it.
+- File names: join the parts with "-" (no spaces, underscores or brackets), one language per name, dates as YYYY-MM-DD.
+- PowerPoint/Word files get a .pdf destination (a PDF copy is made). Markdown notes keep .md.
 - Files from Downloads/Desktop/Documents (course null): use the name and firstPage to tell the course. Import only clear course material. Put entries with duplicateOf in ignore with reason "same as <path>". Personal non-study files (bank statements, IDs, tickets, CVs): leave out silently (neither import nor ignore). Unsure: add a question instead.
 Use list_dir and read_file only when you need to look (a few calls at most). Then call submit_plan once, with items by candidate id and dest relative to the vault.
 Write reasons, questions and the note in ${lang}.`;
@@ -999,7 +1000,7 @@ Write reasons, questions and the note in ${lang}.`;
 
   const INDEX_SYSTEM = lang => `New course files were just copied into a student's notes vault. Make them one click away from the course's index note, in the student's own style.
 - In each course folder (the top folder of the destinations), find the index note: a note whose name has "Index", "目录", "Resources" or "资料" in it (list_dir the course folder). Read it before writing.
-- Add links like [[2026.10.15.pdf|10.15]] (file name, then a short label) under a numbered section for the file's folder (e.g. "2. 作业 Homework。"), creating that section at the end if it doesn't exist. Follow the note's existing style. Never remove or rewrite anything already there; only add.
+- Add links like [[2026-10-15.pdf|10-15]] (file name, then a short label) under a numbered section for the file's folder (e.g. "2. HW。"), creating that section at the end if it doesn't exist. Follow the note's existing style. Never remove or rewrite anything already there; only add.
 - If the course has no index note, create "<Course>/课件目录 Slides Index.md" with frontmatter "graph: hide".
 - Use write_vault_file with the whole note. Then call finish with a two-line summary in ${lang}.`;
 
@@ -1106,7 +1107,7 @@ Write reasons, questions and the note in ${lang}.`;
     if (free.length) await fwApply(run,[],{free:free.slice(0,40),freeTask});
   }
 
-  /* ---------- inbox (ported from the obsidian-inbox skill) ---------- */
+  /* ---------- inbox (ported from the graphite-inbox skill) ---------- */
   function parseInbox(text, includeFiled = false) {
     const lines = text.split(/\r?\n/), items = [], markers = new Map(), copies = new Map();
     for (let i = 0; i < lines.length; i++) {
@@ -1133,7 +1134,7 @@ Write reasons, questions and the note in ${lang}.`;
     }
     return includeFiled ? items : items.filter(item => !item.filed);
   }
-  const INBOX_SYSTEM = lang => `You file a university student's captures into their own notes (Graphite, an Obsidian-style app). Each capture is something they selected while reading and marked "Not familiar" (explain it so they get it) or "Interesting" (keep it, expand a little, connect it).
+  const INBOX_SYSTEM = lang => `You file a university student's captures into their own notes (Graphite, a Markdown notes app). Each capture is something they selected while reading and marked "Not familiar" (explain it so they get it) or "Interesting" (keep it, expand a little, connect it).
 For each capture:
 1. read_file the source note (the link before "#", plus ".md") around the heading, and list_dir its folder to find an existing note on the same concept.
 2. Choose the target: append to the concept's existing note, or to the source note if the capture is about its own topic, or make a new note in the source's folder named "中文名 English.md". Never write in "My Brain/", "我的大脑知识库/" or hidden folders.

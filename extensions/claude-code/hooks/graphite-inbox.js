@@ -17,7 +17,7 @@ const INBOX = process.env.CLAUDE_INBOX_PATH || VAULT + "/Claude Inbox.md";
 const BRAIN = process.env.CLAUDE_BRAIN_PATH || VAULT + "/" + (graphite.brainFolder || "Claude Brain");
 const QUIZ = BRAIN + "/quiz-results.md";
 const BRAIN_LOG = BRAIN + "/log.md";
-const STATE =path.join(os.homedir(), ".claude", "hooks", ".obsidian-inbox-state.json");
+const STATE =path.join(os.homedir(), ".claude", "hooks", ".graphite-inbox-state.json");
 
 function pendingIds(text) {
   const ids = [];
@@ -32,7 +32,7 @@ function pendingIds(text) {
 const mtime = p => { try { return fs.statSync(p).mtimeMs; } catch { return 0; } };
 
 // Graphite chat panel (claude-chat plugin): unanswered messages, and whether a session is listening.
-const CHAT = process.env.CLAUDE_CHAT_DIR || VAULT + "/.obsidian/plugins/claude-chat/chat";
+const CHAT = process.env.CLAUDE_CHAT_DIR || VAULT + "/.graphite/plugins/claude-chat/chat";
 // Claude sessions started in these folders are study sessions (the chat connects by itself there).
 const STUDY_ROOTS = [graphite.studyRoot, VAULT, VAULT && path.dirname(VAULT)].filter(Boolean).map(p => String(p).replace(/\\/g, "/").toLowerCase());
 function chatState() {
@@ -72,7 +72,7 @@ function main(input) {
   if (fresh.length) parts.push(
     `Graphite: ${ids.length} capture(s) from the user's ✦ button are waiting in ${INBOX}` +
     (start ? "" : ` (${fresh.length} new since the last notice)`) + ". " +
-    "Use the obsidian-inbox skill to file them into the user's notes in their own format, tick them, and update the Claude Brain. " +
+    "Use the graphite-inbox skill to file them into the user's notes in their own format, tick them, and update the Claude Brain. " +
     "Do it in this turn along with whatever the user asked, and report it in a few lines. " +
     "If the user is clearly in the middle of unrelated work, mention the waiting captures in one line and offer to file them instead.");
   if (quizNew) parts.push(
@@ -86,7 +86,7 @@ function main(input) {
   const studySession = STUDY_ROOTS.some(r => cwd.startsWith(r));
   if (!chat.listening && (chat.unanswered || (start && studySession && fs.existsSync(CHAT)))) parts.push(
     "Graphite chat: " + (chat.unanswered ? `${chat.unanswered} message(s) typed in the Claude chat panel are waiting for an answer. ` : "the user keeps this Claude window open while studying in Graphite, whose right sidebar has a Claude chat panel. ") +
-    "Use the obsidian-chat skill now to connect (start its watcher with the Monitor tool) and answer messages there. " +
+    "Use the graphite-chat skill now to connect (start its watcher with the Monitor tool) and answer messages there. " +
     "Mention it in one line only; if the user's current request is clearly unrelated, still connect, but don't let it interrupt their request.");
   if (!parts.length) return;
   process.stdout.write(JSON.stringify({

@@ -1,6 +1,6 @@
 // Code workbench: a project folder (the vault or any folder on this computer), its real folder tree, several
 // open files, and C++ compile / run / debug inside Graphite. The desktop app does the file and process work
-// (window.myobsidianDesktop.codeProject / codeRun / onCodeRun); every path here is project-relative with '/'.
+// (window.graphiteDesktop.codeProject / codeRun / onCodeRun); every path here is project-relative with '/'.
 //
 // Unsaved text is never lost: each open file's edits are kept as a draft (per project and file) until they are
 // on disk. A file changed on disk keeps your text and says how to recover. Before compiling, the open C++ files
@@ -14,7 +14,7 @@ import { attachIntel, langOrExt, parseDiagnostics as parseMessages } from '/code
 
 const CPP = /\.(cpp|cc|cxx|c\+\+)$/i;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const desk = () => window.myobsidianDesktop;
+const desk = () => window.graphiteDesktop;
 export const workbenchAvailable = () => !!(desk()?.codeProject && desk()?.codeRun);
 const OUT_MAX = 200000;
 

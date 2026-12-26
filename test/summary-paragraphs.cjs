@@ -354,7 +354,7 @@ async function main() {
     });
 
     await test('Claude Code gets the numbered text of its batch in job.sourceText', async () => {
-      const chat = path.join(vault, '.obsidian/plugins/claude-chat/chat');
+      const chat = path.join(vault, '.graphite/plugins/claude-chat/chat');
       await fs.mkdir(path.join(chat, 'tasks'), { recursive: true }); await fs.mkdir(path.join(chat, 'replies'), { recursive: true });
       const beat = setInterval(() => fss.writeFileSync(path.join(chat, 'status.json'), JSON.stringify({ listening: true, at: Date.now() })), 1000);
       fss.writeFileSync(path.join(chat, 'status.json'), JSON.stringify({ listening: true, at: Date.now() }));

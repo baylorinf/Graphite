@@ -20,7 +20,7 @@ if (wanted) {
 const before = pkg.version;
 pkg.version = next;
 // The installed app watches this folder for newer installers and offers to update itself.
-pkg.myobsidian = { updateFolder: path.join(root, 'dist'), ...(pkg.myobsidian || {}) };
+pkg.graphite = { updateFolder: path.join(root, 'dist'), ...(pkg.graphite || {}) };
 const lockPath = path.join(root,'package-lock.json');
 const lock = JSON.parse(fs.readFileSync(lockPath,'utf8'));
 lock.version = next;

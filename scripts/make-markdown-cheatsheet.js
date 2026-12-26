@@ -15,8 +15,8 @@ const SECTIONS = [
   ]],
   ['links', 'inline', [
     ['wiki', '[[Note name]]'], ['alias', '[[Note name|shown text]]'], ['heading', '[[Note name#Heading]]'],
-    ['sameHeading', '[[#Heading]]'], ['mdlink', '[Obsidian](https://obsidian.md)'], ['mdnote', '[text](Note%20name.md)'],
-    ['autolink', '<https://obsidian.md>'], ['bare', 'https://obsidian.md'], ['tag', '#tag'], ['nested', '#project/ideas'],
+    ['sameHeading', '[[#Heading]]'], ['mdlink', '[Example](https://example.org)'], ['mdnote', '[text](Note%20name.md)'],
+    ['autolink', '<https://example.org>'], ['bare', 'https://example.org'], ['tag', '#tag'], ['nested', '#project/ideas'],
   ]],
   ['embeds', 'code', [
     ['embedNote', '![[Note name]]'], ['embedHeading', '![[Note name#Heading]]'], ['embedImg', '![[image.png]]'],

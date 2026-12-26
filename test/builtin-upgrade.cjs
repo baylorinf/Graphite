@@ -1,4 +1,5 @@
 'use strict';
+require('./isolate.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,7 +12,7 @@ const product = path.resolve(process.env.GRAPHITE_TEST_APP || path.join(__dirnam
 function fixture(t) {
   const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'graphite-builtin-upgrade-'));
   t.after(() => fs.rmSync(vault, {recursive:true, force:true, maxRetries:3}));
-  const config = path.join(vault, '.obsidian');
+  const config = path.join(vault, '.graphite');
   const plugin = path.join(config, 'plugins', 'claude-capture');
   fs.mkdirSync(plugin, {recursive:true});
   return {vault, config, plugin};

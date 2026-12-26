@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {createHash, randomUUID} = require('node:crypto');
 
-const skipScan = /^(?:\.git|\.vscode|node_modules|videos?|practice|artifacts|build|dist|out|bin|obj|__pycache__|\.venv|venv|env|\.idea|\.obsidian|\.trash)$/i;
+const skipScan = /^(?:\.git|\.vscode|node_modules|videos?|practice|artifacts|build|dist|out|bin|obj|__pycache__|\.venv|venv|env|\.idea|\.obsidian|\.graphite|\.trash)$/i;
 const key = p => String(p).replace(/\\/g,'/').replace(/\/+$/,'').toLowerCase();
 const fail = (code,message) => Object.assign(new Error(message),{code});
 const nativePath = p => process.platform === 'win32' ? p.replace(/^\\\\\?\\UNC\\/i,'\\\\').replace(/^\\\\\?\\(?=[A-Za-z]:\\)/,'') : p;

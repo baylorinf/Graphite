@@ -87,7 +87,7 @@ test('explicit manual scan needs no runner; an empty confirmation creates no imp
   assert.equal(p.planMode,'manual');assert.equal(p.planningIssue,undefined);
   const {result:done}=await f.request({phase:'apply',planId:p.planId,accept:[]});
   assert.deepEqual(done.done,[]);assert.deepEqual(f.state.calls,[]);
-  assert.equal(await f.exists(path.join(f.vault,'.obsidian')),false);
+  assert.equal(await f.exists(path.join(f.vault,'.graphite')),false);
 });
 
 test('other framework failures remain visible and a successful AI plan keeps its previous behavior',async t=>{
@@ -120,7 +120,7 @@ test('leaving an active scan stops it before asking the AI to plan',async t=>{
   });
   assert.ok(response.error);
   assert.deepEqual(f.state.calls, []);
-  assert.equal(await f.exists(path.join(f.vault,'.obsidian')), false);
+  assert.equal(await f.exists(path.join(f.vault,'.graphite')), false);
 });
 
 test('recorded imports detect equal-length revisions even with the same timestamp for both raw and converted files',async t=>{
@@ -151,7 +151,7 @@ test('old import records require matching content, honor explicit ignores and re
   manifest.ignored[key(f.source('also-new.md'))]={reason:'explicit'};
   const copy=path.join(f.vault,'Math','saved.md');
   await fs.copyFile(f.source('new.md'),copy);
-  await f.put(path.join(f.vault,'.obsidian','plugins','claude-chat','imports.json'),JSON.stringify(manifest));
+  await f.put(path.join(f.vault,'.graphite','plugins','claude-chat','imports.json'),JSON.stringify(manifest));
   const scan=async()=> (await f.request({phase:'plan',planning:'manual'})).result;
   const p=await scan();
   assert.equal(p.counts.known,1);assert.equal(p.counts.ignored,1);
@@ -338,7 +338,7 @@ test('all selected sources unavailable reports every file without running the fr
   assert.deepEqual(Object.fromEntries(result.failed.map(it=>[it.name,it.code])),{'A.md':'sourceBusy','B.md':'sourceMissing'});
   assert.ok(result.failed.every(it=>it.error && it.src && it.dest));assert.deepEqual(f.writes,[]);
   assert.equal(result.retry.count,2);assert.equal(result.retry.framework,'codex');
-  assert.deepEqual(f.state.calls,['codex']);assert.equal(await f.exists(path.join(f.vault,'.obsidian')),false);
+  assert.deepEqual(f.state.calls,['codex']);assert.equal(await f.exists(path.join(f.vault,'.graphite')),false);
 });
 
 test('one-click retry preserves the confirmed executor and only imports failed items, even when new files arrive',async t=>{
@@ -444,7 +444,7 @@ test('closing the import during the framework check prevents publication',async 
   const failure=await f.apply(plan,['A.md','B.md'],(progress,res)=>{if(progress.step==='check')res.emit('close');});
   assert.ok(failure.error);assert.equal(failure.result,undefined);
   assert.equal(await f.exists(f.saved('A.md')),false);assert.equal(await f.exists(f.saved('B.md')),false);
-  assert.equal(await f.exists(path.join(f.vault,'.obsidian')),false);
+  assert.equal(await f.exists(path.join(f.vault,'.graphite')),false);
 });
 
 test('source edits made during conversion are not recorded as the version initially imported',async t=>{
@@ -477,7 +477,7 @@ test('a uniquely moved original in a read-only folder can make a preview in a wr
   assert.equal((await f.reopen(retry)).status,409);
   assert.ok(!(await f.request(nativeScan)).result.items.some(i=>i.retryPreviewId===retry.retryId));
   await fs.unlink(duplicate);
-  const manifest=path.join(f.vault,'.obsidian','plugins','claude-chat','imports.json');
+  const manifest=path.join(f.vault,'.graphite','plugins','claude-chat','imports.json');
   const previous=await fs.readFile(manifest);
   const next=(await f.reopen(nativeScan)).result, i=next.items.findIndex(item=>item.retryPreviewId===retry.retryId);
   assert.ok(i>=0);assert.equal(next.items[i].originalDest,'Protected/改名.docx');

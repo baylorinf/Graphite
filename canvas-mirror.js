@@ -1,12 +1,13 @@
 'use strict';
 // Canvas → course folders. After a pull has saved a course's files under Canvas/<Course (id)>/, each new file is
-// copied into the vault course folder the student linked to that Canvas course, filed like the obsidian-import skill
-// does it: slides in "<Course>/课件 Slides/", homework in "作业 Homework/", exams and solutions in "复习资料/".
+// copied into the vault course folder the student linked to that Canvas course, filed like the graphite-import skill
+// does it: slides in "<Course>/Slides/", homework in "HW/", exams and solutions in "复习资料/".
 // PowerPoint and Word files get a PDF copy instead (made by Office), so they open inside Graphite.
 // Never overwrites: a different file with the same name gets "name (2).ext". A file already in the course folder
 // (same bytes anywhere in it, or a PDF with the same name) is skipped as a duplicate. Each Canvas file is handled
 // once (`mirrored` remembers it), so a copy the student deleted or moved does not come back.
 // The course's index note gets one line of links under the folder's section.
+const { HOMEWORK, SLIDES, EXAMS, PAGES, tidyName, tidyStem, subfolder } = require('./course-names');
 const fs = require('node:fs');
 const fsp = fs.promises;
 const path = require('node:path');
@@ -46,9 +47,9 @@ function guessLinks(courses, folders, codes = {}) {
 function subfolderFor(name) {
   const n = String(name).toLowerCase();
   // "HW3", "HWOct10", "hw_2", "homework 1", "assignment3", "作业"…
-  if (/(^|[^a-z])hw|(^|[^a-z])(homework|assignment|pset|problem ?set|exercise)s?([^a-z]|\d|$)|作业|习题|练习/.test(n)) return '作业 Homework';
-  if (/exam|midterm|final|mock|solution|answer|review|quiz|考试|期中|期末|真题|答案|复习|测验/.test(n)) return '复习资料';
-  return '课件 Slides';
+  if (/(^|[^a-z])hw|(^|[^a-z])(homework|assignment|pset|problem ?set|exercise)s?([^a-z]|\d|$)|作业|习题|练习/.test(n)) return HOMEWORK;
+  if (/exam|midterm|final|mock|solution|answer|review|quiz|考试|期中|期末|真题|答案|复习|测验/.test(n)) return EXAMS;
+  return SLIDES;
 }
 
 async function sha(file) {
@@ -67,9 +68,9 @@ async function listFiles(dir, out = []) {
   }
   return out;
 }
-const stemOf = name => name.replace(/\.[^.]+$/, '').normalize('NFC').toLowerCase();
+const stemOf = name => tidyStem(name.replace(/\.[^.]+$/, '')).toLowerCase();
 const rel = (base, file) => path.relative(base, file).split(path.sep).join('/');
-const today = () => { const d = new Date(); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`; };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // The note that lists the course's files: an index-like note at the top of the course folder, else a new one.
 async function indexNote(courseDir, course) {
@@ -141,7 +142,7 @@ async function mirrorToCourses({ vault, courses, cache = {}, links = {}, mirrore
         // Course HTML has its own folder and document-only viewer. Other active formats stay in the store.
         const html=/\.html?$/i.test(name);
         if (ACTIVE.test(name) && !html) { done[key] = cache[key].path; continue; }
-        const sub = html ? 'Canvas HTML' : subfolderFor(name);
+        const sub = subfolder(courseDir, html ? PAGES : subfolderFor(name)), shownName = tidyName(name);
         const { digest, dup, match } = html ? {digest:await sha(src)} : await sameBytes(src, st.size);
         // Already in the course folder: remember that copy, so notes link to it.
         if (dup || (office && stems.has(stemOf(name)))) { done[key] = rel(base, match || stems.get(stemOf(name))); report.duplicates++; continue; }
@@ -151,14 +152,14 @@ async function mirrorToCourses({ vault, courses, cache = {}, links = {}, mirrore
           throw new Error('课程网页文件夹已移至其他位置。');
         let target;
         if (office && officeToPdf) {
-          try { target = await officeToPdf(src, path.join(dir, name.replace(/\.[^.]+$/, '.pdf')), { asNew: true }); }
+          try { target = await officeToPdf(src, path.join(dir, shownName.replace(/\.[^.]+$/, '.pdf')), { asNew: true }); }
           catch (e) { report.failed.push({ course: course.name, name, error: 'PDF: ' + (e.message || e) }); }
         }
         if (!target) {
           const tmp = path.join(dir, '.canvas-part-' + randomUUID());
           try {
             await fsp.copyFile(src, tmp, fs.constants.COPYFILE_EXCL);
-            const saved=await publish(tmp,dir,name,digest,st.size);
+            const saved=await publish(tmp,dir,shownName,digest,st.size);
             target=saved.target;
             if(html && saved.unchanged){done[key]=rel(base,target);report.duplicates++;continue;}
           }

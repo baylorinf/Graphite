@@ -31,12 +31,12 @@ async function main() {
   const browser = await chromium.launch({ executablePath: chrome, headless: true });
 
   // ---------- an existing vault with the older chat plugin ----------
-  const old = path.join(tmp, 'old-vault'), plug = path.join(old, '.obsidian/plugins/claude-chat');
+  const old = path.join(tmp, 'old-vault'), plug = path.join(old, '.graphite/plugins/claude-chat');
   await fsp.mkdir(path.join(old, 'Algebra'), { recursive: true }); await fsp.mkdir(plug, { recursive: true });
   await fsp.writeFile(path.join(old, 'Algebra/Lesson.md'), '# Lesson\n' + marker + '\n');
   await fsp.writeFile(path.join(old, 'Claude Inbox.md'), '# Inbox\n- [ ] **Interesting** · 2026-11-20 · [[Algebra/Lesson]] %%cap-1%%\n  > First capture.\n');
-  await fsp.writeFile(path.join(old, '.obsidian/community-plugins.json'), JSON.stringify(['claude-chat']));
-  const shipped = path.join(repo, 'extensions/obsidian-plugins/claude-chat');
+  await fsp.writeFile(path.join(old, '.graphite/community-plugins.json'), JSON.stringify(['claude-chat']));
+  const shipped = path.join(repo, 'extensions/plugins/claude-chat');
   for (const f of ['main.js', 'styles.css']) await fsp.copyFile(path.join(shipped, f), path.join(plug, f));
   await fsp.writeFile(path.join(plug, 'main.js'), (await fsp.readFile(path.join(plug, 'main.js'), 'utf8')) + '\n// old copy\n');
   await fsp.writeFile(path.join(plug, 'manifest.json'), JSON.stringify({ ...JSON.parse(await fsp.readFile(path.join(shipped, 'manifest.json'), 'utf8')), version: '1.0.0' }));
@@ -50,7 +50,7 @@ async function main() {
     await c.addInitScript(() => { localStorage.setItem('mo:pluginsOn', '1'); localStorage.setItem('mo:lang', '"zh-CN"'); });
     await c.route('**/*', r => (r.request().url().startsWith(origin + '/') ? r.continue() : r.abort()));
     const p = await c.newPage(); p.setDefaultTimeout(30000);
-    await p.goto(origin); await p.waitForFunction(() => !!window.myobsidianAI?.frameworks?.().dsh);
+    await p.goto(origin); await p.waitForFunction(() => !!window.graphiteAI?.frameworks?.().dsh);
     return p;
   };
   void profile;
@@ -77,7 +77,7 @@ async function main() {
     const opt = p.locator('.aip-pop [data-v="dsh"]');
     assert.match(await opt.innerText(), /DeepSeek Harness[\s\S]*已检测到/);
     await opt.click();
-    assert.equal(await p.evaluate(() => window.myobsidianAI.choice('inbox')), 'dsh');
+    assert.equal(await p.evaluate(() => window.graphiteAI.choice('inbox')), 'dsh');
     assert.match(await row.locator('.aip-btn').innerText(), /DeepSeek Harness/);
     // The course folders are in Study settings now (shared by every AI); the AI page links there.
     assert.equal(await p.locator('[data-open-study]').count(), 1);
@@ -121,7 +121,7 @@ async function main() {
     await ctx.close();
     ctx = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1400, height: 900 }, storageState: state });
     p = await open(ctx);
-    assert.equal(await p.evaluate(() => window.myobsidianAI.choice('inbox')), 'dsh');
+    assert.equal(await p.evaluate(() => window.graphiteAI.choice('inbox')), 'dsh');
   });
   await test('a missing DeepSeek Harness: a clear message, nothing changed, no other AI asked', async () => {
     await p.evaluate(async () => { const AI = await import('/ai.js'); await AI.setFwPath('dsh', 'C:\\nowhere\\dsh.cmd'); });
@@ -165,11 +165,11 @@ async function main() {
   p = await ctx.newPage(); p.setDefaultTimeout(30000);
   // Course folders now live in Study settings (one file for every AI), already saved by the first vault's start.
   await fetch(origin2 + '/api/study-profile', { method: 'POST', headers: { 'X-Vault': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ profile: { courseRoots: [courses], skipFolders: ['UPC'] } }) });
-  await p.goto(origin2); await p.waitForFunction(() => !!window.myobsidianAI?.frameworks?.().codex);
+  await p.goto(origin2); await p.waitForFunction(() => !!window.graphiteAI?.frameworks?.().codex);
   await test('new vault: the sample vault brings the Graphie chat and Capture plugins (enabled when plugins are on)', async () => {
-    const list = JSON.parse(await fsp.readFile(path.join(nv, '.obsidian/community-plugins.json'), 'utf8'));
+    const list = JSON.parse(await fsp.readFile(path.join(nv, '.graphite/community-plugins.json'), 'utf8'));
     assert.ok(list.includes('claude-chat') && list.includes('claude-capture'));
-    assert.ok(fs.existsSync(path.join(nv, '.obsidian/plugins/claude-chat/main.js')));
+    assert.ok(fs.existsSync(path.join(nv, '.graphite/plugins/claude-chat/main.js')));
   });
   await test('new vault: "Find new course files" (built in) runs Codex; only the ticked file is copied, byte for byte', async () => {
     script.readFile = path.join(courses, 'Algebra/Notes2.md');
@@ -214,8 +214,8 @@ async function main() {
   });
   await test('new vault without the chat plugin, Claude Code chosen but not connected: says how to connect, not back to Settings', async () => {
     // Built-in plugins ship in every vault; this user removed the chat plugin (it stays removed: offered once).
-    await fsp.rm(path.join(nv, '.obsidian/plugins/claude-chat'), { recursive: true, force: true });
-    await fsp.writeFile(path.join(nv, '.obsidian/community-plugins.json'), JSON.stringify(['claude-capture']));
+    await fsp.rm(path.join(nv, '.graphite/plugins/claude-chat'), { recursive: true, force: true });
+    await fsp.writeFile(path.join(nv, '.graphite/community-plugins.json'), JSON.stringify(['claude-capture']));
     await p.reload(); await p.waitForFunction(() => typeof window.__moFlush === 'function'); await p.waitForTimeout(500);
     await p.evaluate(async () => { const AI = await import('/ai.js'); AI.setChoice('inbox', 'claude-code'); });
     assert.equal(await p.evaluate(() => !!window.app?.plugins?.getPlugin?.('claude-chat')), false);
@@ -228,7 +228,7 @@ async function main() {
     await p.locator('.fj-modal [data-a="close"]').click();
   });
   await test('new vault without the chat plugin, Claude Code connected: the job goes into its task queue and its answer shows', async () => {
-    const chat = path.join(nv, '.obsidian/plugins/claude-chat/chat');
+    const chat = path.join(nv, '.graphite/plugins/claude-chat/chat');
     await fsp.mkdir(path.join(chat, 'replies'), { recursive: true });
     await fsp.writeFile(path.join(chat, 'status.json'), JSON.stringify({ listening: true, at: Date.now() })); // the Claude Code watcher's heartbeat
     const beat = setInterval(() => fs.writeFileSync(path.join(chat, 'status.json'), JSON.stringify({ listening: true, at: Date.now() })), 3000);

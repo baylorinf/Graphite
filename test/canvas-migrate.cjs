@@ -14,7 +14,7 @@ const { createCanvasService } = require('../canvas-service');
 async function setup() {
   const vault = await fs.mkdtemp(path.join(os.tmpdir(), 'graphite-migrate-'));
   const put = async (rel, body) => { await fs.mkdir(path.dirname(path.join(vault, rel)), { recursive: true }); await fs.writeFile(path.join(vault, rel), body); };
-  await put('Linear Algebra/课件 Slides/LA1.pdf', 'slides 1');
+  await put('Linear Algebra/Slides/LA1.pdf', 'slides 1');
   await put('Linear Algebra/我的笔记.md', '# mine\n');
   const C = 'Canvas/线性代数（荣誉） (98418)/';
   await put(C + 'LA1.pdf', 'slides 1');           // already in the course folder
@@ -42,19 +42,19 @@ test('splits Canvas/ into the course folders, files new slides, rewrites links, 
   assert.equal(fss.existsSync(path.join(vault, 'Canvas')), false, 'Canvas/ is gone');
   // Notes into the course folders; a course without a folder gets one named after it.
   assert.ok(fss.existsSync(path.join(vault, 'Linear Algebra/课程要求.md')));
-  assert.ok(fss.existsSync(path.join(vault, 'Linear Algebra/作业 Homework/HW1 (5).md')));
-  assert.ok(fss.existsSync(path.join(vault, '网球/作业 Homework/体测 (9).md')));
+  assert.ok(fss.existsSync(path.join(vault, 'Linear Algebra/HW/HW1 (5).md')));
+  assert.ok(fss.existsSync(path.join(vault, '网球/HW/体测 (9).md')));
   assert.ok(fss.existsSync(path.join(vault, 'Downloads/saved.pdf')));
   // Raw files in the hidden store; new ones filed, the one already there not copied twice.
-  assert.ok(fss.existsSync(path.join(vault, '.obsidian/graphite/canvas/线性代数（荣誉） (98418)/LA2.pdf')));
-  assert.equal(await fs.readFile(path.join(vault, 'Linear Algebra/课件 Slides/LA2.pdf'), 'utf8'), 'slides 2');
-  assert.equal(fss.existsSync(path.join(vault, 'Linear Algebra/课件 Slides/LA1 (2).pdf')), false);
-  assert.ok(fss.existsSync(path.join(vault, 'Linear Algebra/作业 Homework/HWOct10.pdf')));
+  assert.ok(fss.existsSync(path.join(vault, '.graphite/canvas/线性代数（荣誉） (98418)/LA2.pdf')));
+  assert.equal(await fs.readFile(path.join(vault, 'Linear Algebra/Slides/LA2.pdf'), 'utf8'), 'slides 2');
+  assert.equal(fss.existsSync(path.join(vault, 'Linear Algebra/Slides/LA1 (2).pdf')), false);
+  assert.ok(fss.existsSync(path.join(vault, 'Linear Algebra/HW/HWOct10.pdf')));
   // The note's link points at the filed copy.
-  assert.match(await fs.readFile(path.join(vault, 'Linear Algebra/作业 Homework/HW1 (5).md'), 'utf8'), /\[HWOct10\.pdf\]\(HWOct10\.pdf\)/);
+  assert.match(await fs.readFile(path.join(vault, 'Linear Algebra/HW/HW1 (5).md'), 'utf8'), /\[HWOct10\.pdf\]\(HWOct10\.pdf\)/);
   // Records follow the files (so the next sync downloads nothing again).
-  assert.equal(state.pullCache.files['98418/2'].path, '.obsidian/graphite/canvas/线性代数（荣誉） (98418)/LA2.pdf');
-  assert.equal(state.pullCache.notes['98418/5'].path, 'Linear Algebra/作业 Homework/HW1 (5).md');
+  assert.equal(state.pullCache.files['98418/2'].path, '.graphite/canvas/线性代数（荣誉） (98418)/LA2.pdf');
+  assert.equal(state.pullCache.notes['98418/5'].path, 'Linear Algebra/HW/HW1 (5).md');
   assert.equal(state.pullCache.notes['98418/5'].digest, 'x', 'an edited note (digest differs) stays the student\'s');
   assert.equal(state.courseLinks['98418'], 'Linear Algebra');
   assert.equal(await fs.readFile(path.join(vault, 'Linear Algebra/我的笔记.md'), 'utf8'), '# mine\n');

@@ -182,12 +182,12 @@ function renderGeneral() {
   if (!AI.WEB) {
     const vaultRow = new PM.Setting(content).setName(t('settings.vault')).setDesc(H.S.vault || '');
     // Desktop app only: switch to another vault folder (the app restarts on it).
-    if (window.myobsidianDesktop) vaultRow.addButton(b => b.setButtonText(t('settings.switchVault')).onClick(() => window.myobsidianDesktop.chooseVault()));
+    if (window.graphiteDesktop) vaultRow.addButton(b => b.setButtonText(t('settings.switchVault')).onClick(() => window.graphiteDesktop.chooseVault()));
     vaultRow.addButton(b => b.setButtonText(t('settings.reveal')).onClick(() => H.api('POST', 'reveal')));
   }
   new PM.Setting(content).setName(t('settings.version')).setDesc(`Graphite ${H.S.version || ''}`);
   new PM.Setting(content).setName(t('settings.credits')).setDesc(t('settings.creditsDesc', { author: 'MistZero', co: 'Claude' }));
-  if (window.myobsidianDesktop?.checkUpdates) { // desktop app only
+  if (window.graphiteDesktop?.checkUpdates) { // desktop app only
     const u = H.S.update;
     const messages = [];
     if (u?.available) messages.push(t('update.tooltip', { version: u.available }));
@@ -292,7 +292,7 @@ async function renderStudy(token) {
     .addText(x => { x.setPlaceholder('My Brain').setValue((p.readOnlyFolders || []).join(', ')).onChange(v => set({ readOnlyFolders: list(v) })); x.inputEl.dataset.study = 'readOnlyFolders'; });
   // Source folders a local AI may read for imports (desktop app): the same list, picker and Revoke as on the
   // import's access page, reachable here at any time.
-  if (window.myobsidianDesktop?.agentFolders) {
+  if (window.graphiteDesktop?.agentFolders) {
     const panel = createDiv({ cls: 'fj-folders study-folders', attr: { hidden: '' } });
     new PM.Setting(content).setName(t('study.f.sourceFolders')).setDesc(t('study.d.sourceFolders'))
       .addButton(b => { b.setButtonText(t('study.manageFolders')); b.buttonEl.dataset.study = 'manageFolders'; b.buttonEl.setAttribute('aria-expanded', 'false');
@@ -724,7 +724,7 @@ async function renderSync(token) {
   }
   if (!info?.provider) for (const r of info?.available || []) status.createEl('p', { text: t('sync.moveHint', { provider: r.provider, path: r.root }) });
   new PM.Setting(content).setName(t('settings.vault')).setDesc(info?.vault || H.S.vault || '').then(s => {
-    if (window.myobsidianDesktop) s.addButton(b => b.setButtonText(t('settings.switchVault')).onClick(() => window.myobsidianDesktop.chooseVault()));
+    if (window.graphiteDesktop) s.addButton(b => b.setButtonText(t('settings.switchVault')).onClick(() => window.graphiteDesktop.chooseVault()));
     s.addButton(b => b.setButtonText(t('settings.reveal')).onClick(() => H.api('POST', 'reveal')));
   });
 
@@ -830,7 +830,7 @@ async function renderPlugins(token) {
   if (token !== renderToken) return;
 
   new PM.Setting(content).setName(t('plugins.installed')).setHeading()
-    .addExtraButton(b => b.setIcon('folder-open').setTooltip(t('plugins.openFolder')).onClick(() => H.api('POST', 'reveal', { path: '.obsidian/plugins' })))
+    .addExtraButton(b => b.setIcon('folder-open').setTooltip(t('plugins.openFolder')).onClick(() => H.api('POST', 'reveal', { path: '.graphite/plugins' })))
     .addExtraButton(b => b.setIcon('refresh-cw').setTooltip(t('plugins.reload')).onClick(async () => { await PM.reloadAll(); show('plugins'); }));
 
   if (!list.some(p => !p.builtin)) { content.createEl('p', { cls: 'empty-hint', text: t('plugins.none', { path: PM.getPluginDir() }) }); return; }

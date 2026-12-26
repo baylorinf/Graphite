@@ -120,7 +120,7 @@ async function run() {
       const R=await import('/review.js');await R.whenReady();
       return Object.fromEntries(R.cardsFor(note).slice(0,3).map(c=>[c.id,{path:note,due:R.today(),reps:1,interval:1,last:R.today()-1}]));
     },note);
-    const f=path.join(vault,'.obsidian/graphite/review.json');
+    const f=path.join(vault,'.graphite/review.json');
     await fs.mkdir(path.dirname(f),{recursive:true});await fs.writeFile(f,JSON.stringify({cards}));
     await p.evaluate(async()=> (await import('/review.js')).reloadReview());
     await p.locator('#preview-title').waitFor();
@@ -201,7 +201,7 @@ async function run() {
     },long);
     const before=await otherJobs();
     assert.deepEqual(await p.evaluate(()=>[['gemini','models/gemini-2.5-flash'],['kimi','Kimi-K2'],['openai','gpt-6.2-sol']]
-      .map(([v,m])=>myobsidianAI.chatModel(v,m).name)),['Gemini 2.5 Flash','Kimi K2','GPT-6.2 Sol']);
+      .map(([v,m])=>graphiteAI.chatModel(v,m).name)),['Gemini 2.5 Flash','Kimi K2','GPT-6.2 Sol']);
     const select=async text=>{
       await switcher.click();
       await head.locator('.cc-mm-name').and(head.getByText(text,{exact:true})).click();
@@ -224,7 +224,7 @@ async function run() {
     await switcher.click();await head.locator('.cc-mm-search').fill('sonnet');
     await p.keyboard.press('Enter');
     assert.equal(await switcher.innerText(),'Sonnet 5.5');
-    assert.equal(await p.evaluate(()=>myobsidianAI.modelFor('chat','anthropic')),'claude-sonnet-5-5');
+    assert.equal(await p.evaluate(()=>graphiteAI.modelFor('chat','anthropic')),'claude-sonnet-5-5');
     assert.match(await switcher.getAttribute('title'),/claude-sonnet-5-5/);
     await select('Codex');
     await select('Sonnet 5.5');

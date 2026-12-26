@@ -12,7 +12,7 @@ Graphite entra en Canvas SJTU con tu propio jAccount, lee los cursos que puedes 
 
 **2. Lectura de los cursos.** Graphite lee tus cursos uno a uno en segundo plano y la barra de sincronización muestra el progreso (por ejemplo «3/6»). Puedes seguir trabajando, y cada curso aparece en cuanto se ha leído. Con la aplicación abierta, la lista de cursos se actualiza cada 15 minutos; pulsa **Sincronizar** para hacerlo ya.
 
-**3. Los archivos se ordenan solos.** Bajo cada curso, elige su carpeta en **Carpeta del curso** (Graphite sugiere una por el nombre, p. ej. 线性代数 → *Linear Algebra*, o puedes crear otra). Con **Sincronizar diapositivas automáticamente**, Graphite descarga los archivos nuevos al arrancar y luego cada 3 horas, y los ordena: diapositivas en `<Curso>/课件 Slides/`, tareas en `作业 Homework/`, exámenes y soluciones en `复习资料/`, y los requisitos en la carpeta del curso. Los archivos PowerPoint y Word reciben además una copia en PDF. Para hacerlo ahora, pulsa **Descargar los materiales de todos los cursos**; para un solo curso, **Descargar archivos del curso**.
+**3. Los archivos se ordenan solos.** Bajo cada curso, elige su carpeta en **Carpeta del curso** (Graphite sugiere una por el nombre, p. ej. 线性代数 → *Linear Algebra*, o puedes crear otra). Con **Sincronizar diapositivas automáticamente**, Graphite descarga los archivos nuevos al arrancar y luego cada 3 horas, y los ordena: diapositivas en `<Curso>/Slides/`, tareas en `HW/`, exámenes y soluciones en `复习资料/`, y los requisitos en la carpeta del curso. Los archivos PowerPoint y Word reciben además una copia en PDF. Para hacerlo ahora, pulsa **Descargar los materiales de todos los cursos**; para un solo curso, **Descargar archivos del curso**.
 - Un archivo que ya está se omite y nunca se sobrescribe nada; otro archivo con el mismo nombre se guarda como «nombre (2)».
 - Un archivo que borras no se vuelve a descargar.
 - Los archivos nuevos ponen una insignia en el botón de Canvas y aparecen en **Nuevo en tus carpetas de curso**; la nota índice del curso recibe una línea de enlaces.
@@ -45,7 +45,7 @@ Las mismas acciones están en la barra de selección. En la página **Repaso**, 
 
 ## Tu bóveda
 - La **bóveda** es la carpeta que contiene tus notas. Su ubicación aparece en **Ajustes → General**.
-- Para usar otra carpeta, por ejemplo una bóveda de Obsidian que ya tengas, inicia la aplicación con `node server.js "D:\ruta\a\la\bóveda"`.
+- Para usar otra carpeta, inicia la aplicación con `node server.js "D:\ruta\a\la\bóveda"`.
 - Las notas eliminadas se mueven a la carpeta `.trash` de la bóveda, así que puedes recuperarlas.
 - Los archivos que cambies en otros programas aparecen al momento en la aplicación.
 - Los títulos de las notas pueden llevar cualquier carácter. Los que Windows no permite en nombres de archivo, como `: ? / " < > * | \ # ^ [ ]`, se guardan con un carácter parecido (por ejemplo, `:` pasa a ser `꞉`). Los enlaces escritos con los caracteres normales siguen encontrando la nota.
@@ -118,7 +118,7 @@ Empieza una cita con `[!tipo]` para crear un recuadro de color. Tipos: `note`, `
 ```
 
 ## Fórmulas matemáticas (LaTeX)
-Escribe fórmulas en LaTeX, igual que en Obsidian:
+Escribe fórmulas en LaTeX:
 - **En línea:** `$E = mc^2$` muestra $E = mc^2$ dentro de la frase.
 - **En bloque:** pon `$$` en la línea anterior y posterior a la fórmula para mostrarla centrada en su propia línea:
 
@@ -188,25 +188,25 @@ Graphite se sincroniza mediante una carpeta en la nube. Guarda tu bóveda en One
 
 - **Editar en dos dispositivos a la vez:** si los cambios están en partes distintas de una nota, se combinan automáticamente. Si cambiaron las mismas líneas, tu versión se queda en la nota y la otra se guarda al lado como copia «(conflict …)», así que no se pierde nada.
 - **Las copias en conflicto**, ya sean de Graphite o de tu aplicación en la nube, aparecen en **Ajustes → Sincronización**. Un aviso ⚠ en la barra de estado te indica cuando hay alguna.
-- **En tu teléfono:** usa la aplicación oficial de Obsidian (gratuita) con la misma carpeta. En iPhone y iPad, guarda la bóveda en iCloud Drive. En Android, copia la carpeta al teléfono con una aplicación como FolderSync o Syncthing.
+- **En tu teléfono:** abre la misma carpeta con cualquier editor de Markdown. En iPhone y iPad, guarda la bóveda en iCloud Drive. En Android, copia la carpeta al teléfono con una aplicación como FolderSync o Syncthing.
 
 ## Plugins
 Graphite puede ejecutar muchos **plugins de la comunidad de Obsidian**.
 
 1. Abre **Ajustes** (icono de engranaje o `Ctrl+,`) y luego **Plugins de la comunidad**.
 2. Pulsa **Activar plugins de la comunidad**. Los plugins son código escrito por otras personas y pueden cambiar tus notas, así que usa solo los que sean de confianza.
-3. Pulsa **Explorar**, busca y pulsa **Instalar**. También puedes copiar la carpeta de un plugin en `.obsidian/plugins/` dentro de tu bóveda.
+3. Pulsa **Explorar**, busca y pulsa **Instalar**. También puedes copiar la carpeta de un plugin en `.graphite/plugins/` dentro de tu bóveda.
 4. Activa el plugin con su interruptor. Si tiene opciones, aparece un icono de engranaje a su lado.
 
 > [!info] Qué funciona
 > Funcionan los comandos, iconos de la cinta, elementos de la barra de estado, páginas de ajustes, renderizado de Markdown y de bloques de código, sugerencias del editor, menús de archivo, ventanas emergentes y avisos. Los plugins que abren sus propios paneles laterales o modifican el propio editor (extensiones de CodeMirror) no funcionarán por completo. Si un plugin no carga, el motivo aparece bajo su nombre.
 
-Los plugins usan la misma estructura de carpetas que Obsidian. Si abres una bóveda de Obsidian con Graphite, los plugins ya instalados aparecen automáticamente.
+Si abres una bóveda de Obsidian con Graphite, se copian los plugins que ya tenías instalados.
 
 ### Gestionar plugins
 - **Desinstalar:** el icono de papelera junto a un plugin lo elimina. Su carpeta se mueve al `.trash` de la bóveda, así que puedes recuperarla.
 - **Recargar plugins** (la flecha circular junto a «Plugins instalados») vuelve a cargar todos los plugins. Úsalo después de copiar o modificar la carpeta de un plugin. También está en la paleta de comandos.
-- **Abrir carpeta de plugins** (el icono de carpeta) muestra `.obsidian/plugins/` en el Explorador de archivos.
+- **Abrir carpeta de plugins** (el icono de carpeta) muestra `.graphite/plugins/` en el Explorador de archivos.
 
 ### Plugin de ejemplo: Note Stats
 Graphite incluye un pequeño plugin de ejemplo, **Note Stats**. Actívalo para tener:
@@ -216,7 +216,7 @@ Graphite incluye un pequeño plugin de ejemplo, **Note Stats**. Actívalo para t
 - sugerencias de fecha al escribir `@today`, `@tomorrow` o `@yesterday`
 - **Copy wikilink** al hacer clic derecho en un archivo
 
-Su código, en `.obsidian/plugins/note-stats/main.js`, es un ejemplo breve de cómo escribir tu propio plugin.
+Su código, en `.graphite/plugins/note-stats/main.js`, es un ejemplo breve de cómo escribir tu propio plugin.
 
 ### Dataview
 Las consultas de Dataview (bloques ```` ```dataview ````) muestran sus resultados en las vistas **Leer** y **Dividir**. La vista previa en vivo de Dataview dentro del editor no funciona, porque necesita funciones del editor que Graphite no tiene.

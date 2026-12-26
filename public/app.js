@@ -53,7 +53,7 @@ const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = se
 const normalize = p => { const out = []; for (const s of p.split('/')) { if (s === '..') out.pop(); else if (s && s !== '.') out.push(s); } return out.join('/'); };
 const slug = s => s.toLowerCase().trim().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s+/g, '-');
 // Characters Windows or link syntax don't allow in file names are swapped for lookalikes that are allowed,
-// so you can type any title. (Obsidian-compatible: the result is still an ordinary file name.)
+// so you can type any title. (The result is still an ordinary file name.)
 const LOOKALIKE = { '\\': '⧵', '/': '∕', ':': '꞉', '*': '∗', '?': '？', '"': '＂', '<': '＜', '>': '＞', '|': '∣', '#': '＃', '^': 'ˆ', '[': '［', ']': '］' };
 function safeName(name, { folder = false } = {}) {
   let s = String(name).replace(/[\u0000-\u001f\u007f]/g, '').replace(/[\\/:*?"<>|#^[\]]/g, c => LOOKALIKE[c]).trim();
@@ -168,7 +168,7 @@ const practiceUI = createPracticeUI({
   },
 });
 async function coach(action,body={}) {
-  const invoke=window.myobsidianDesktop?.studyCoach;
+  const invoke=window.graphiteDesktop?.studyCoach;
   if(!invoke)throw Error(localLabel('请在 Graphite 桌面端打开代码模式并选择项目。','Open a project in the desktop code workbench.'));
   if(action==='run'||action==='replay'){
     if(!await codeWorkbench.prepareCoach(body.projectId))throw Error(localLabel('项目中有未保存的修改，请处理后再运行。','Resolve unsaved project edits before running.'));
@@ -505,7 +505,7 @@ async function sync() {
    ===================================================================== */
 let renderCtx = { from: '' };
 
-// LaTeX math with KaTeX: $inline$ and $$display$$, like Obsidian. Errors are shown in red, never thrown.
+// LaTeX math with KaTeX: $inline$ and $$display$$. Errors are shown in red, never thrown.
 function renderMath(tex, display) {
   try {
     const html = katex.renderToString(tex.trim(), { displayMode: display, throwOnError: false, strict: 'ignore', trust: false, output: 'htmlAndMathml' });
@@ -514,7 +514,7 @@ function renderMath(tex, display) {
 }
 
 // Where the $…$ formula that opens at src[i] closes, or -1. A "$" inside braces belongs to the formula
-// ("\text{（$n$ 偶）}"), and so does an escaped "\$". Like Obsidian, "$5 and $10" is not maths: no space just inside
+// ("\text{（$n$ 偶）}"), and so does an escaped "\$". "$5 and $10" is not maths: no space just inside
 // the $ signs, no digit right after the closing one, and no line break.
 function inlineMathEnd(src, i) {
   if (src[i] !== '$' || src[i + 1] === '$' || !/\S/.test(src[i + 1] || '')) return -1;
@@ -574,7 +574,7 @@ marked.use({
     },
     {
       // $$ … $$ inside a sentence (display), or $ … $ (inline).
-      // Like Obsidian, "$5 and $10" is not math: no space just inside the $ signs, no digit right after.
+      // "$5 and $10" is not math: no space just inside the $ signs, no digit right after.
       name: 'mathInline', level: 'inline',
       start(src) { const i = src.indexOf('$'); return i < 0 ? undefined : i; },
       tokenizer(src) {
@@ -1892,7 +1892,7 @@ const COMMANDS = [
   { id: 'insert-callout', name: 'Insert callout', run: () => insertAtCursor(`\n> [!note] ${t('insert.calloutTitle')}\n> ${t('insert.calloutContent')}\n`) },
   { id: 'insert-math', name: 'Insert math block', run: () => { if (!S.current) return; insertAtCursor('\n$$\n\n$$\n'); const p = ed.selectionStart - 4; ed.setSelectionRange(p, p); } },
   { id: 'language', name: 'Change language', run: () => chooseLanguage() },
-  { id: 'check-updates', name: 'Check for updates', available: () => !!window.myobsidianDesktop?.checkUpdates, run: () => checkUpdates(true) },
+  { id: 'check-updates', name: 'Check for updates', available: () => !!window.graphiteDesktop?.checkUpdates, run: () => checkUpdates(true) },
   { id: 'install-update', name: 'Install update', available: () => !!S.update?.available, run: () => installUpdate() },
   { id: 'toggle-left', name: 'Toggle left sidebar', kbd: 'Ctrl+\\', run: () => toggleSide('left') },
   { id: 'toggle-right', name: 'Toggle right sidebar', run: () => toggleSide('right') },
@@ -1992,7 +1992,7 @@ function changeLanguage(code) {
   renderTree(); refreshSidePanels(); updateTopbar(); setSaveStatus('');
   if (S.update) showUpdate(S.update); // update button tooltip in the new language
   PM.setMomentLocale(code);
-  window.myobsidianDesktop?.setLanguage(code);
+  window.graphiteDesktop?.setLanguage(code);
   refreshSettings();
   canvasWorkspace.relabel();
   BRIEF.refreshIfVisible();
@@ -2606,7 +2606,7 @@ async function showFile(path, { push = true, at = '' } = {}) {
   const f = S.files.get(path) || (sourceFormat(path) && codeEditor.hasDraft(path) ? {path} : null);
   if (!f) return;
   // Study pages (.html) open as study tabs when the study-pages plugin is on.
-  const courseHtml=/^(?:canvas\/|\.obsidian\/graphite\/canvas\/)|(?:^|\/)Canvas HTML\//i.test(path);
+  const courseHtml=/^(?:canvas\/|\.graphite\/canvas\/)|(?:^|\/)Canvas[ -]HTML\//i.test(path);
   if (fileKind(path) === 'html' && !courseHtml && window.moStudy?.handles?.(path)) { window.moStudy.open(path); return; }
   // "page=12", or a paragraph "page=12&source=P12S3&fp=…" (summary links; see pdfview.js parseLocation).
   const loc = parseLocation(at);
@@ -2675,7 +2675,7 @@ async function showFile(path, { push = true, at = '' } = {}) {
   if (media && time) media.addEventListener('loadedmetadata', () => { media.currentTime = time; }, { once: true });
   // Links to a place in this file, to paste into a note.
   const name = linkNameFor(path), short = baseName(path);
-  const copyLink = async (text, msg) => { try { await navigator.clipboard.writeText(text); } catch { await window.myobsidianDesktop?.copyText?.(text); } toast(msg); };
+  const copyLink = async (text, msg) => { try { await navigator.clipboard.writeText(text); } catch { await window.graphiteDesktop?.copyText?.(text); } toast(msg); };
   box.querySelector('[data-fv="link-page"]')?.addEventListener('click', async () => {
     const cur = S.pdf?.path === path ? S.pdf.ctl?.page : page;
     const v = await askText(t('file.linkPagePrompt'), cur ? String(cur) : '', t('file.linkPageHint'));
@@ -2959,7 +2959,7 @@ function selSourceLink({ path, page }) {
 async function selAction(kind, ctx, anchor) {
   const { text, path, page } = ctx;
   if (kind === 'copy') {
-    try { await navigator.clipboard.writeText(text); } catch { await window.myobsidianDesktop?.copyText?.(text); }
+    try { await navigator.clipboard.writeText(text); } catch { await window.graphiteDesktop?.copyText?.(text); }
     return toast(t('sel.copied'));
   }
   if (kind === 'snip') { getSelection()?.removeAllRanges(); return SNIP.startSnip({ src: path, page }); }
@@ -3067,7 +3067,7 @@ $('#help-body').addEventListener('click', async e => {
 
 // Copy to the clipboard: the desktop app's own clipboard first, then the browser's, then the old way.
 async function copyText(text) {
-  try { if (window.myobsidianDesktop?.copyText) { await window.myobsidianDesktop.copyText(text); return true; } } catch { /* fall through */ }
+  try { if (window.graphiteDesktop?.copyText) { await window.graphiteDesktop.copyText(text); return true; } } catch { /* fall through */ }
   try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
   const ta = Object.assign(document.createElement('textarea'), { value: text });
   ta.style.cssText = 'position:fixed;opacity:0';
@@ -3818,9 +3818,9 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) resync(); });
   $('#st-sync').addEventListener('click', () => openSettings('sync'));
 
-  window.myobsidianDesktop?.setLanguage(getLang());
-  if (window.myobsidianDesktop?.onUpdate) {
-    window.myobsidianDesktop.onUpdate(showUpdate); checkUpdates();
+  window.graphiteDesktop?.setLanguage(getLang());
+  if (window.graphiteDesktop?.onUpdate) {
+    window.graphiteDesktop.onUpdate(showUpdate); checkUpdates();
     // Graphite can stay open for days: look again every 30 minutes, and on coming back to it after 30 minutes
     // away, so a new version shows up without restarting. Quiet (no toast); the update button appears.
     const EVERY = 30 * 60 * 1000;
@@ -3833,7 +3833,7 @@ async function boot() {
   updateReviewBadge();
   setInterval(updateReviewBadge, 60 * 1000); // new day → new reviews
   // Right-click menu actions from the desktop app
-  window.myobsidianDesktop?.onAppCommand?.(cmd => {
+  window.graphiteDesktop?.onAppCommand?.(cmd => {
     if (cmd.type === 'wrap' && S.current && !codeEditor.activePath) { if (S.view !== 'note') showNoteView(); ed.focus(); wrapSelection(cmd.before, cmd.after ?? cmd.before); }
     else if (cmd.type === 'search') searchFor(cmd.text);
     else if (cmd.type === 'command') runCommand(cmd.id);
@@ -3866,8 +3866,8 @@ function showUpdate(state) {
   if (!previous || previous.available !== state?.available || previous.checkError !== state?.checkError) refreshSettings('general');
 }
 async function checkUpdates(announce = false) {
-  if (!window.myobsidianDesktop?.checkUpdates) return;
-  const state = await window.myobsidianDesktop.checkUpdates({ force: announce }).catch(() => ({
+  if (!window.graphiteDesktop?.checkUpdates) return;
+  const state = await window.graphiteDesktop.checkUpdates({ force: announce }).catch(() => ({
     ...S.update, current: S.version, checkError: 'offline',
   }));
   if (!state) return;
@@ -3878,11 +3878,11 @@ async function checkUpdates(announce = false) {
 let installingUpdate = false;
 async function installUpdate() {
   const v = S.update?.available;
-  if (installingUpdate || !v || !window.myobsidianDesktop?.installUpdate) return;
+  if (installingUpdate || !v || !window.graphiteDesktop?.installUpdate) return;
   if (!confirm(t('update.confirm', { version: v }))) return;
   installingUpdate = true;
   toast(t('update.installing', { version: v }));
-  const r = await window.myobsidianDesktop.installUpdate().catch(e => ({ ok: false, error: e.message }));
+  const r = await window.graphiteDesktop.installUpdate().catch(e => ({ ok: false, error: e.message }));
   if (!r?.ok) {
     installingUpdate = false;
     const reasons = ['unsaved', 'saveTimeout', 'busy', 'download', 'integrity', 'launch', 'noInstaller'];

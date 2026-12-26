@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { safeName, courseFolder, verifiedSubdirectory, publish, storeDir, defaultFolder } = require('./canvas-api');
+const { HOMEWORK, tidyStem, subfolder } = require('./course-names');
 const { playerUrl } = require('./canvas-media');
 const fsp = fs.promises;
 
@@ -50,7 +51,7 @@ function cleanLabel(label) {
   return s;
 }
 
-async function saveNote(base, folder, name, item, text, locals, due, previous, writer) {
+async function saveNote(base, folder, name, item, text, locals, due, previous, writer, oldName = name) {
   // A record of the school's page, not a knowledge note: kept off the graph and out of "related notes".
   const lines = ['---', 'graph: hide', '---', '# ' + escapeText(item.title), ''];
   if (due) lines.push('截止时间：' + escapeText(due), '');
@@ -84,7 +85,7 @@ async function saveNote(base, folder, name, item, text, locals, due, previous, w
   // Early versions wrote this page without keeping a record of it, so a later pull found the name taken and saved a
   // second copy ("<name> (2).md"). Such an old copy is moved to the vault's .trash and this note takes its name back;
   // the second copy goes to the trash too if it is still exactly as we wrote it.
-  let legacy = await legacyNote(folder, name, item, source);
+  let legacy = await legacyNote(folder, oldName, item, source);
   // …unless it is the note we keep track of and the student has changed it since.
   if (legacy && previous?.path && path.resolve(base, previous.path) === legacy &&
       await fingerprint(base, previous.path) !== previous.digest) legacy = null;
@@ -147,9 +148,9 @@ async function toTrash(base, file) {
   return null;
 }
 
-// Files as downloaded go to the hidden store (.obsidian/graphite/canvas/<Course (id)>/); `place` files them into
+// Files as downloaded go to the hidden store (.graphite/canvas/<Course (id)>/); `place` files them into
 // the course folder the student sees and says where each one is, so the notes link to those copies. Notes (course
-// requirements, assignments) go to the course folder from `noteDir` (assignments in "作业 Homework").
+// requirements, assignments) go to the course folder from `noteDir` (assignments in "HW").
 async function pullMaterials({ vault, courses, download, previous={}, previousNotes={}, noteWriter, warnings=[], usingSnapshot=false, onProgress,
     noteDir = null, place = null }) {
   const base = await fsp.realpath(vault);
@@ -165,7 +166,7 @@ async function pullMaterials({ vault, courses, download, previous={}, previousNo
     }
     for (const a of course.assignments || []) {
       if (!/^\d+$/.test(String(a.id))) continue;
-      notes.push({ item:a, text:a.description, assignment:true, name:safeName(a.title,'作业')+' ('+a.id+').md' });
+      notes.push({ item:a, text:a.description, assignment:true, name:tidyStem(safeName(a.title,'作业'))+'-'+a.id+'.md', oldName:safeName(a.title,'作业')+' ('+a.id+').md' });
     }
     const videos=new Map();
     for(const item of [...(course.modules || []).flatMap(m=>m.items || []),...course.files || [],...course.assignments || []]){
@@ -248,9 +249,9 @@ async function pullMaterials({ vault, courses, download, previous={}, previousNo
     for (const n of notes) {
       onProgress({done,total,name:course.name+' · '+n.name});
       try {
-        const dir = n.assignment ? await verifiedSubdirectory(notesHere,'作业 Homework') : notesHere;
+        const dir = n.assignment ? await verifiedSubdirectory(notesHere,subfolder(notesHere,HOMEWORK)) : notesHere;
         const key=cid+'/'+(n.assignment?n.item.id:n.key || 'syllabus');
-        const saved = await saveNote(base,dir,n.name,n.item,n.text,locals,deadline(n.item),noteCache[key],noteWriter);
+        const saved = await saveNote(base,dir,n.name,n.item,n.text,locals,deadline(n.item),noteCache[key],noteWriter,n.oldName);
         noteCache[key]={path:saved.path,digest:saved.digest,owned:saved.owned};
         count('notes',saved.unchanged);
       } catch (e) { result.failed.push({courseId:cid,id:String(n.item.id||'syllabus'),name:n.name,error:e.message}); }

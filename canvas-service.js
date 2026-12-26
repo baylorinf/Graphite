@@ -1,4 +1,5 @@
 'use strict';
+const { movePullCache } = require('./vault-folder');
 const { randomBytes, createHash } = require('node:crypto');
 const { createSubmissionClient, WRITE_SCOPES } = require('./canvas-submission');
 const { createCanvasApi, SCOPES, defaultFolder, verifiedSubdirectory } = require('./canvas-api');
@@ -46,6 +47,7 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
   async function ready() {
     if (data) return;
     const stored = (await storage?.load()) || {};
+    if (stored.pullCache) stored.pullCache = movePullCache(stored.pullCache, typeof vault === 'function' ? vault() : vault);
     const restoreText=(item,key)=>{
       if(item && !item.parts && typeof item[key]==='string') item[key]=compactLegacyMath(item[key]);
     };
@@ -811,7 +813,7 @@ function createCanvasService({ vault, storage, desktop, noteWriter, officeToPdf,
       return [k, { ...v, path: p, digest: d && d.before === v.digest ? d.after : v.digest }];
     }));
     const migration = { at: new Date().toISOString(), moved: moved.size, notes: notes.length, added: report.added.length, left,
-      folders: [...new Set([...moved.values()].map(p => p.split('/')[0]).filter(f => f !== '.obsidian'))] };
+      folders: [...new Set([...moved.values()].map(p => p.split('/')[0]).filter(f => f !== '.graphite'))] };
     await save({ ...data, pullCache: { ...data.pullCache, files, notes: noteCache }, migration });
     return migration;
   }

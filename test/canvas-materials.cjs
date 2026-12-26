@@ -1,4 +1,5 @@
 'use strict';
+require('./isolate.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
@@ -58,11 +59,11 @@ test('media opening resolves the current unlocked course item and keeps the play
 test('web lectures migrate from the old hidden-only mirror and preserve the original bytes',async t=>{
   assert.equal(studyFilename('handout.HTML'),'handout.HTML');assert.equal(studyFilename('Week 1.htm'),'Week 1.htm');assert.equal(studyFilename('file.html.exe'),null);
   const base=await fs.mkdtemp(path.join(os.tmpdir(),'material-test-'));t.after(()=>fs.rm(base,{recursive:true,force:true}));
-  const relative='.obsidian/graphite/canvas/Geometry (12)/handout.HTML';
+  const relative='.graphite/canvas/Geometry (12)/handout.HTML';
   await fs.mkdir(path.join(base,path.dirname(relative)),{recursive:true});await fs.writeFile(path.join(base,relative),'<h1>Course handout</h1>');
   const args={vault:base,courses:[{id:'12',name:'Geometry',files:[{id:'7',name:'handout.HTML'}]}],links:{'12':'Geometry'},cache:{'12/7':{path:relative}},mirrored:{'12/7':relative}};
   const result=await mirrorToCourses(args);
-  assert.equal(result.report.failed.length,0);assert.match(result.mirrored['12/7'],/^Geometry\/Canvas HTML\/handout\.HTML$/);
+  assert.equal(result.report.failed.length,0);assert.match(result.mirrored['12/7'],/^Geometry\/Canvas-HTML\/handout\.HTML$/);
   assert.deepEqual(await fs.readFile(path.join(base,result.mirrored['12/7'])),await fs.readFile(path.join(base,relative)));
   assert.equal((await mirrorToCourses({...args,mirrored:result.mirrored})).report.added.length,0);
 });

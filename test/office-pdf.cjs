@@ -13,7 +13,7 @@ const { createHash } = require('node:crypto');
 // Real rendering optionally uses Word, PowerPoint, and a test-only Python with python-docx/python-pptx/pypdf.
 const arg = process.argv.indexOf('--app');
 const repo = arg < 0 ? path.resolve(__dirname,'..') : path.resolve(process.argv[arg+1]);
-const scripts = path.join(repo,'extensions/claude-code/skills/obsidian-import/scripts');
+const scripts = path.join(repo,'extensions/claude-code/skills/graphite-import/scripts');
 const python = process.env.GRAPHITE_OFFICE_TEST_PYTHON || path.join(process.env.USERPROFILE || '',
   '.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe');
 const installed = process.argv.includes('--installed');
@@ -130,7 +130,7 @@ async function main() {
     }
     const plan=path.join(dir,'plan.json');
     await fs.writeFile(plan,JSON.stringify({items:[{src:native.replaceAll('\\','/'),dest:'归档/讲义.pdf'},{src:pptPath.replaceAll('\\','/'),dest:'归档/讲义.pdf'}]}));
-    const imported=JSON.parse(run(process.execPath,[path.join(scripts,'import.js'),plan],{env:{...process.env,OBSIDIAN_VAULT:vault,GRAPHITE_CONFIG:path.join(dir,'unused.json')}}));
+    const imported=JSON.parse(run(process.execPath,[path.join(scripts,'import.js'),plan],{env:{...process.env,GRAPHITE_VAULT:vault,GRAPHITE_CONFIG:path.join(dir,'unused.json')}}));
     assert.equal(imported.failed.length,0,JSON.stringify(imported));
     assert.deepEqual(imported.done.map(r=>r.dest),['归档/讲义.pdf','归档/讲义 1.pdf']);
     assert.match(printedText(path.join(vault,imported.done[0].dest)),/GRAPHITE WORD CONTENT/);

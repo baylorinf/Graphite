@@ -12,13 +12,13 @@ Right under the frontmatter, every note starts with a 来源 line naming the sli
 
 Use the slide titles from those pages in brackets. Several ranges are separated by 、. When you append to a note and use new pages, extend its 来源 line. For a point taken from a specific page, you can also end its heading with （第 N 页）.
 
-Link the 来源 to the slide PDF when it is in the vault: `来源：[[LA14.pdf|LA14]] 第 32–35 页（…）。` (slides are in `<Course>/课件 Slides/`).
+Link the 来源 to the slide PDF when it is in the vault: `来源：[[LA14.pdf|LA14]] 第 32–35 页（…）。` (slides are in `<Course>/Slides/`).
 
 ## Related line and the graph (the graph shows knowledge only)
 
 End a knowledge note with a 相关 Related line linking the notes it genuinely connects to, each with a few words on why, e.g. `相关 Related：[[行列式 Determinant]]（$X$ 可逆即 $\det X\neq0$）。` Only real mathematical connections; if there are none, leave it out. Index pages, inboxes, logs and other non-knowledge notes get `graph: hide` in their frontmatter so they stay off the graph.
 
-## Linear Algebra style (`Linear Algebra/Slide NN/中文名 English.md`)
+## Linear Algebra style (`Linear Algebra/Slide-NN/中文名 English.md`)
 
 Numbered points, each a one-sentence heading line ending in `。` or `.`, then short paragraphs. Chinese prose, English terms kept, maths inline.
 

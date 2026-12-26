@@ -52,6 +52,8 @@
     "files": [
       "electron/**",
       "server.js",
+      "vault-folder.js",
+      "course-names.js",
       "pdfjs-patches.js",
       "code-assistant.js",
       "code-projects.js",
@@ -108,10 +110,8 @@
       "artifactName": "Graphite-Setup-${version}.${ext}"
     }
   },
-  "myobsidian": {
-    "updateFolder": "D:\\MyObsidian\\dist"
-  },
   "graphite": {
+    "updateFolder": "D:\\MyObsidian\\dist",
     "updateRepo": "baylorinf/Graphite"
   },
   "repository": {

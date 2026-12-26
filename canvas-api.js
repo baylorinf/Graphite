@@ -118,9 +118,9 @@ async function verifiedSubdirectory(parent, name) {
   return real;
 }
 
-// Downloaded Canvas files are kept as they came, out of sight, in .obsidian/graphite/canvas/<Course (id)>/: the
+// Downloaded Canvas files are kept as they came, out of sight, in .graphite/canvas/<Course (id)>/: the
 // vault shows them in the course folders instead (canvas-mirror.js files them, with PDF copies of Office files).
-const STORE = ['.obsidian', 'graphite', 'canvas'];
+const STORE = ['.graphite', 'canvas'];
 const STORE_PATH = STORE.join('/');
 async function storeDir(base) {
   let dir = base;

@@ -24,11 +24,11 @@ async function main() {
   const temp=process.env.GRAPHITE_TEST_ISOLATED, vault=path.join(temp,'vault'), hold=path.join(temp,'hold.js');
   await fs.mkdir(vault); await fs.writeFile(path.join(vault,'Welcome.md'),'# Welcome'); await fs.writeFile(hold,'new Promise(()=>{})');
   const handout='Geometry/Canvas HTML/Week 1.htm';
-  const pluginDir=path.join(vault,'.obsidian','plugins','claude-quizzes');
+  const pluginDir=path.join(vault,'.graphite','plugins','claude-quizzes');
   await fs.mkdir(pluginDir,{recursive:true});
   await fs.writeFile(path.join(pluginDir,'manifest.json'),JSON.stringify({id:'claude-quizzes',version:'1.2.2',name:'Previous study pages'}));
   await fs.writeFile(path.join(pluginDir,'main.js'),'// prior version fixture');
-  await fs.writeFile(path.join(vault,'.obsidian','community-plugins.json'),'["claude-quizzes"]');
+  await fs.writeFile(path.join(vault,'.graphite','community-plugins.json'),'["claude-quizzes"]');
   await fs.mkdir(path.dirname(path.join(vault,handout)),{recursive:true});
   await fs.writeFile(path.join(vault,handout),'<meta charset=utf-8><h1>Offline handout</h1><table><tr><td>第一周</td></tr></table>');
   const player='https://vshare.sjtu.edu.cn/play/12345678123440008123123456789abc', played=[];
@@ -177,7 +177,7 @@ async function main() {
     await p.locator('#tree .file[data-path="'+handout+'"]').click();
     const frame=p.locator('#file-view iframe');await frame.waitFor();
     assert.equal(await frame.getAttribute('sandbox'),'');
-    assert.equal(JSON.parse(await fs.readFile(path.join(pluginDir,'manifest.json'),'utf8')).version,'1.2.4');
+    assert.equal(JSON.parse(await fs.readFile(path.join(pluginDir,'manifest.json'),'utf8')).version,'1.2.5');
     assert.deepEqual(await p.evaluate(()=>[window.moStudy.handles('Geometry/Canvas HTML/Week 1.htm'),window.moStudy.handles('Study page.html')]),[false,true]);
     await frame.contentFrame().getByRole('heading',{name:'Offline handout'}).waitFor();
     await frame.contentFrame().getByRole('cell',{name:'第一周'}).waitFor();

@@ -22,7 +22,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const fileName = p => String(p || '').split('/').pop();
 const stem = p => fileName(p).replace(/\.[^.]+$/, '');
 const dirName = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
-const desktop = () => window.myobsidianDesktop;
+const desktop = () => window.graphiteDesktop;
 const plugins = () => window.app?.plugins;
 
 // A link back to where it came from: [[LA15.pdf#page=45|LA15 p.45]].
@@ -111,7 +111,7 @@ async function capture(box, ctx) {
     blob = await new Promise(r => out.toBlob(r, 'image/png'));
   }
   // Kept in the vault (hidden folder), so cards and the AI can use it offline.
-  const img = `.obsidian/graphite/clips/${stem(where.src || 'snip').replace(/[^\p{L}\p{N}_-]+/gu, '-').slice(0, 40)}-p${where.page}-${Date.now().toString(36)}.png`;
+  const img = `.graphite/clips/${stem(where.src || 'snip').replace(/[^\p{L}\p{N}_-]+/gu, '-').slice(0, 40)}-p${where.page}-${Date.now().toString(36)}.png`;
   const res = await fetch(`/api/file?path=${encodeURIComponent(img)}`, { method: 'POST', headers: { 'X-Vault': '1' }, body: blob });
   if (!res.ok) throw new Error(res.statusText || String(res.status));
   return { img, blob, src: where.src, page: where.page, box, md: '' };
@@ -158,7 +158,7 @@ export function openPanel(cap) {
     if (act === 'text') {
       btn.disabled = true; status.textContent = t('cap.working');
       try { showMd(await transcribe(cap)); status.textContent = ''; }
-      catch (err) { status.textContent = window.myobsidianAI?.errorText?.(err, window.myobsidianAI?.choice?.('transcribe')) || err.message; }
+      catch (err) { status.textContent = window.graphiteAI?.errorText?.(err, window.graphiteAI?.choice?.('transcribe')) || err.message; }
       finally { btn.disabled = false; }
       return;
     }
@@ -178,7 +178,7 @@ export function openPanel(cap) {
 
 // Screenshot → Markdown with $maths$, by the AI chosen for the job.
 export async function transcribe(cap) {
-  const AI = window.myobsidianAI;
+  const AI = window.graphiteAI;
   if (!AI) throw new Error('AI');
   const out = await AI.request('transcribe', 'transcribe', { img: cap.img, title: cap.src ? stem(cap.src) : '', path: cap.img, job: { img: cap.img, files: [cap.img], src: cap.src || '', page: cap.page || 0 } });
   return String(out.markdown || '').trim();

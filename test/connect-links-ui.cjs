@@ -16,7 +16,7 @@ const filter = process.argv[2] ? new RegExp(process.argv[2]) : null;
 const { chromium } = require(process.env.GRAPHITE_PLAYWRIGHT || path.join(process.env.USERPROFILE || '', '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'));
 const chrome = process.env.GRAPHITE_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const SHIP = path.join(repo, 'extensions/obsidian-plugins/claude-chat');
+const SHIP = path.join(repo, 'extensions/plugins/claude-chat');
 
 const NOTES = {
   'Welcome.md': 'Welcome',
@@ -32,7 +32,7 @@ const NOTES = {
 
 async function main() {
   const vault = await fs.mkdtemp(path.join(os.tmpdir(), 'graphite-connect-'));
-  const plug = path.join(vault, '.obsidian/plugins/claude-chat');
+  const plug = path.join(vault, '.graphite/plugins/claude-chat');
   await fs.mkdir(path.join(plug, 'chat/replies'), { recursive: true });
   for (const f of ['main.js', 'styles.css']) await fs.copyFile(path.join(SHIP, f), path.join(plug, f));
   const ship = JSON.parse(await fs.readFile(path.join(SHIP, 'manifest.json'), 'utf8'));
@@ -41,8 +41,8 @@ async function main() {
   const history = JSON.stringify({ type: 'user', id: 'm-old-1', text: 'OLD QUESTION', at: '2026-11-10' }) + '\n';
   await fs.writeFile(path.join(plug, 'chat/outbox.jsonl'), history);
   await fs.writeFile(path.join(plug, 'chat/replies/m-old-1.md'), 'OLD ANSWER');
-  await fs.writeFile(path.join(vault, '.obsidian/community-plugins.json'), JSON.stringify(['claude-chat']));
-  await fs.writeFile(path.join(vault, '.obsidian/graphite-builtins.json'), JSON.stringify({ offered: ['claude-capture', 'claude-chat', 'claude-quizzes'] }));
+  await fs.writeFile(path.join(vault, '.graphite/community-plugins.json'), JSON.stringify(['claude-chat']));
+  await fs.writeFile(path.join(vault, '.graphite/graphite-builtins.json'), JSON.stringify({ offered: ['claude-capture', 'claude-chat', 'claude-quizzes'] }));
   for (const [n, b] of Object.entries(NOTES)) { await fs.mkdir(path.dirname(path.join(vault, n)), { recursive: true }); await fs.writeFile(path.join(vault, n), b); }
   const port = await require(path.join(repo, 'server.js')).start({ vault });
   const origin = 'http://127.0.0.1:' + port;
@@ -86,11 +86,11 @@ async function main() {
   };
 
   await test('upgrade: the older bundled chat plugin is replaced in place; its settings and chat history stay', async () => {
-    assert.equal(JSON.parse(await disk('.obsidian/plugins/claude-chat/manifest.json')).version, ship.version);
+    assert.equal(JSON.parse(await disk('.graphite/plugins/claude-chat/manifest.json')).version, ship.version);
     assert.notEqual(ship.version, '1.2.0');
-    assert.equal(JSON.parse(await disk('.obsidian/plugins/claude-chat/data.json')).mine, 'kept');
-    assert.equal(await disk('.obsidian/plugins/claude-chat/chat/outbox.jsonl'), history);
-    assert.equal(await disk('.obsidian/plugins/claude-chat/chat/replies/m-old-1.md'), 'OLD ANSWER');
+    assert.equal(JSON.parse(await disk('.graphite/plugins/claude-chat/data.json')).mine, 'kept');
+    assert.equal(await disk('.graphite/plugins/claude-chat/chat/outbox.jsonl'), history);
+    assert.equal(await disk('.graphite/plugins/claude-chat/chat/replies/m-old-1.md'), 'OLD ANSWER');
   });
 
   await test('double click asks the AI once; the proposals show "A → B"; Cancel writes nothing', async p => {

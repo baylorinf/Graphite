@@ -301,7 +301,7 @@ export function examDialog(path = '') {
     });
     const problems = results.flatMap(r => (r.problems || []).map(p => ({ ...p, src: file })));
     const md = `${fm}${cover ? `> [!info] ${t('exam.coverTitle')}\n> ${cover}\n\n` : ''}${bodies.join('\n\n')}\n${problems.length ? `\n## ${t('mist.fromPaper')}\n\n\`\`\`graphite-problems\n${JSON.stringify({ src: file, problems }, null, 1)}\n\`\`\`\n` : ''}`;
-    await saveNote((course ? course + '/' : '') + '考试分析 Exam Analysis', results[0].title || `${base(file.replace(/\.pdf$/i, ''))} ${t('exam.noteSuffix')}`, md);
+    await saveNote((course ? course + '/' : '') + '考试分析', results[0].title || `${base(file.replace(/\.pdf$/i, ''))} ${t('exam.noteSuffix')}`, md);
   };
 }
 
@@ -310,7 +310,7 @@ export function examDialog(path = '') {
 // weak spots (mistake book, cards often forgotten) get the new problems. Every problem says where it came from:
 // a past paper as set (linked to its page), an adapted one, or a new one (linked to the note it tests).
 const PAPER_RE = /复习资料|真题|试卷|期中|期末|测验|exam|paper|midterm|final|quiz|mock|test/i;
-const OWN_RE = /(^|\/)(考试分析 Exam Analysis|模拟卷 Mock Papers|复习计划 Review Plans|学习页面 Study Pages)(\/|$)/;
+const OWN_RE = /(^|\/)(考试分析(?: Exam Analysis)?|模拟卷(?: Mock Papers)?|复习计划(?: Review Plans)?|学习页面(?: Study Pages)?)(\/|$)/;
 const MOCK_CHARS = 150000;
 export function mockDialog() {
   const courses = [...new Set([...H.S.files.keys()].filter(p => p.includes('/') && !SKIP.test(p)).map(top))].sort();
@@ -423,7 +423,7 @@ export function mockDialog() {
       'Weak spots:', ...(weak.length ? weak : ['(none recorded)']), '', used.length ? 'Past papers:' : 'No past papers: write only new problems.', paperText].join('\n');
     const r = await runJob('mock', 'mock', { title: course, content, path: used[0] || notes[0].path, job: { course, papers: used, notes: [...noteSet], count, minutes, mix: want, comment } }, { body, actions });
     if (!r || !win) return;
-    await saveNote(course + '/模拟卷 Mock Papers', r.title || `${course} ${t('mock.noteSuffix')}`, mockMarkdown(r, { course, used, left, chapters, minutes, notes }));
+    await saveNote(course + '/模拟卷', r.title || `${course} ${t('mock.noteSuffix')}`, mockMarkdown(r, { course, used, left, chapters, minutes, notes }));
   };
 }
 function mockMarkdown(r, { course, used, left, chapters, minutes, notes }) {

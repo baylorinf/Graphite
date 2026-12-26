@@ -1,7 +1,7 @@
 // Checks that translations are complete.
 //   node scripts/check-i18n.mjs [plugin-dir…]
 // 1. Every key used with t('…') in public/*.js exists in English, and every English key has all 7 languages.
-// 2. Every T('…') text in the bundled plugins (default: the plugins in vault/.obsidian/plugins that use
+// 2. Every T('…') text in the bundled plugins (default: the plugins in vault/.graphite/plugins that use
 //    window.graphiteT) has a row in public/i18n-plugins.js, and every row has 7 non-empty columns.
 // Exits 1 and lists what is missing.
 import fs from 'node:fs';
@@ -36,8 +36,8 @@ for (const key of [...used].sort()) {
   for (const c of codes) if (c !== 'en' && has(c, key) === en && !/^[\s\p{P}\p{S}\d{}a-z]*$/u.test(en) && en.length > 3) warnings.push(`same as English (${c}): ${key}`);
 }
 
-const dirs = process.argv.slice(2).filter(a => !a.startsWith('--')).length ? process.argv.slice(2).filter(a => !a.startsWith('--')) : fs.readdirSync(path.join(repo, 'vault/.obsidian/plugins'), { withFileTypes: true })
-  .filter(d => d.isDirectory()).map(d => path.join(repo, 'vault/.obsidian/plugins', d.name)).filter(d => fs.existsSync(path.join(d, 'main.js')));
+const dirs = process.argv.slice(2).filter(a => !a.startsWith('--')).length ? process.argv.slice(2).filter(a => !a.startsWith('--')) : fs.readdirSync(path.join(repo, 'vault/.graphite/plugins'), { withFileTypes: true })
+  .filter(d => d.isDirectory()).map(d => path.join(repo, 'vault/.graphite/plugins', d.name)).filter(d => fs.existsSync(path.join(d, 'main.js')));
 const fr = P.PLUG.fr || {};
 for (const d of dirs) {
   const src = fs.readFileSync(path.join(d, 'main.js'), 'utf8');

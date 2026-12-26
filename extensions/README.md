@@ -2,7 +2,7 @@
 
 Everything here ships inside Graphite. You don't install it by hand.
 
-## `obsidian-plugins/`: built into every vault
+## `plugins/`: built into every vault
 
 | Plugin | What it does |
 |---|---|
@@ -23,11 +23,11 @@ Study pages with quiz scores are listed in `claude-quizzes/data.json` under `"pa
 
 | Part | What it does |
 |---|---|
-| `skills/obsidian-chat` | Say "connect to Graphite": answers Graphie and does Graphite's AI jobs (Check, Quiz, plans, exam analysis). |
-| `skills/obsidian-inbox` | Files ✦ captures into your notes in your own format. |
-| `skills/obsidian-import` | Copies new course files (slides, homework, exams) into the vault, with PDF copies of Office files. |
+| `skills/graphite-chat` | Say "connect to Graphite": answers Graphie and does Graphite's AI jobs (Check, Quiz, plans, exam analysis). |
+| `skills/graphite-inbox` | Files ✦ captures into your notes in your own format. |
+| `skills/graphite-import` | Copies new course files (slides, homework, exams) into the vault, with PDF copies of Office files. |
 | `skills/update-brain` | Keeps the Claude Brain: what you understand, what confuses you, what to study next. |
-| `hooks/obsidian-inbox.js` | Session start / each prompt: tells Claude when captures or chat messages are waiting. |
+| `hooks/graphite-inbox.js` | Session start / each prompt: tells Claude when captures or chat messages are waiting. |
 | `hooks/brain-autoupdate.js` | After a few study messages: reminds Claude to update the Brain. |
 
 Install them from **Graphite → Settings → Claude Code**. Fill in your course folder, courses and languages, then press **Save and install**. That:

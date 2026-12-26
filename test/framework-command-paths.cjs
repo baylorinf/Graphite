@@ -65,7 +65,7 @@ test('Windows command paths reported by local frameworks', { skip: process.platf
   });
   await t.test("reading the program's own skills and settings is not the user's data", async () => {
     const home = require('node:os').homedir();
-    await run(codex("Get-Content '" + path.join(home, '.agents', 'skills', 'obsidian-import', 'SKILL.md') + "'"));
+    await run(codex("Get-Content '" + path.join(home, '.agents', 'skills', 'graphite-import', 'SKILL.md') + "'"));
     await run(codex("Get-Content '" + path.join(home, '.codex', 'config.toml') + "'"));
     await run(dsh("Get-Content '" + path.join(home, '.dsh', 'settings.json') + "'"));
     // …but another program's folder, or the rest of the home folder, still is.
@@ -78,7 +78,7 @@ test('Windows command paths reported by local frameworks', { skip: process.platf
     await run(dsh(cmd));
   });
   await t.test('Codex forwards a native image and keeps the question on stdin', async () => {
-    const image = '.obsidian/graphite/clips/MA1-p38-fixture.png';
+    const image = '.graphite/clips/MA1-p38-fixture.png';
     await run(codex("Get-Content -LiteralPath '" + rel + "'"), image);
     assert.deepEqual(launched.slice(-3), ['--image=' + image, '--', '-']);
   });

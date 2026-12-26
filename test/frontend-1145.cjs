@@ -82,13 +82,13 @@ async function main() {
 
   /* ---------- 1. Find course files: Graphite's manual preview ---------- */
   const manualPlan = (extra = {}) => ({ job: 'import', planId: 'plan-1', planMode: 'manual', planningIssue: { code: 'outside', framework: 'codex' }, counts: {}, total: 3,
-    folders: ['Linear Algebra/课件 Slides', 'Linear Algebra/作业 Homework', 'Mathematical Analysis'],
+    folders: ['Linear Algebra/Slides', 'Linear Algebra/HW', 'Mathematical Analysis'],
     items: [
-      { src: 'C:/fake/LA/Slides/LA9.pdf', name: 'LA9.pdf', dest: 'Linear Algebra/课件 Slides/LA9.pdf', kind: 'copy', course: 'LA', selectedByDefault: true },
+      { src: 'C:/fake/LA/Slides/LA9.pdf', name: 'LA9.pdf', dest: 'Linear Algebra/Slides/LA9.pdf', kind: 'copy', course: 'LA', selectedByDefault: true },
       { src: 'C:/fake/Downloads/scan 3.pdf', name: 'scan 3.pdf', dest: 'scan 3.pdf', kind: 'copy', course: null, selectedByDefault: false },
-      { src: 'C:/fake/LA/HW/hw.docx', name: 'hw.docx', dest: 'Linear Algebra/作业 Homework/hw.pdf', kind: 'convert', course: 'LA', selectedByDefault: true },
+      { src: 'C:/fake/LA/HW/hw.docx', name: 'hw.docx', dest: 'Linear Algebra/HW/hw.pdf', kind: 'convert', course: 'LA', selectedByDefault: true },
     ],
-    duplicates: [{ src: 'C:/fake/Downloads/LA1 copy.pdf', match: 'Linear Algebra/课件 Slides/LA1.pdf' }], ...extra });
+    duplicates: [{ src: 'C:/fake/Downloads/LA1 copy.pdf', match: 'Linear Algebra/Slides/LA1.pdf' }], ...extra });
 
   await test('import: Codex fell back to a manual preview (not "read 0 files"), unknown course unticked, folders editable, apply sends destinations', async p => {
     const bodies = [];
@@ -106,7 +106,7 @@ async function main() {
     assert.match(await p.locator('.fj-issue').innerText(), /Codex CLI/);
     assert.deepEqual(await p.locator('.fj-item input[type=checkbox]').evaluateAll(xs => xs.map(x => x.checked)), [true, false, true]);
     assert.match(await p.locator('.fj-item').nth(1).innerText(), /Course unclear/);
-    assert.match(await p.locator('.fj-dupes').textContent(), /LA1 copy\.pdf[\s\S]*Linear Algebra\/课件 Slides\/LA1\.pdf/);
+    assert.match(await p.locator('.fj-dupes').textContent(), /LA1 copy\.pdf[\s\S]*Linear Algebra\/Slides\/LA1\.pdf/);
     await p.locator('[data-f="0"]').fill('Linear Algebra/新目录');
     await p.locator('#fj-i-1').check();
     await p.locator('[data-f="1"]').fill(''); // the vault root, chosen explicitly
@@ -169,7 +169,7 @@ async function main() {
   /* ---------- 2. Review ratings that can't be saved ---------- */
   await test('review: a failed save shows "not saved" with Retry; __moFlush reports reviewUnsaved with the message in Chinese; retry saves', async p => {
     let fail = true;
-    await p.route(origin + '/api/file?path=.obsidian%2Fgraphite%2Freview.json', r => (fail && r.request().method() !== 'GET' ? r.fulfill({ status: 500, json: { error: 'disk full' } }) : r.continue()));
+    await p.route(origin + '/api/file?path=.graphite%2Freview.json', r => (fail && r.request().method() !== 'GET' ? r.fulfill({ status: 500, json: { error: 'disk full' } }) : r.continue()));
     await p.evaluate(async () => { const RV = await import('/review.js'); RV.rate({ id: 'card-x', path: 'Cards.md' }, 3); });
     const flushed = await p.evaluate(() => window.__moFlush());
     assert.equal(flushed.ok, false); assert.equal(flushed.reviewUnsaved, true);
@@ -179,7 +179,7 @@ async function main() {
     fail = false;
     await p.locator('.review-unsaved-bar button').click();
     await p.locator('.review-unsaved-bar').waitFor({ state: 'detached' });
-    const disk = JSON.parse(await fs.readFile(path.join(vault, '.obsidian/graphite/review.json'), 'utf8'));
+    const disk = JSON.parse(await fs.readFile(path.join(vault, '.graphite/review.json'), 'utf8'));
     assert.ok(disk.cards['card-x']);
     const after = await p.evaluate(() => window.__moFlush());
     assert.equal(after.ok, true); assert.ok(!after.reviewUnsaved);
@@ -198,7 +198,7 @@ async function main() {
     await p.evaluate(() => { localStorage.setItem('mo:reviewPending:w3', JSON.stringify({ vault: '', ops: [{ k: 'days', id: '99999', inc: 1, u: 'same-op-1' }] })); localStorage.setItem('mo:reviewPendingIndex', JSON.stringify(['w3'])); });
     await p.reload(); await p.waitForFunction(() => typeof window.__moFlush === 'function'); await sleep(400);
     await p.evaluate(() => window.__moFlush());
-    const disk = JSON.parse(await fs.readFile(path.join(vault, '.obsidian/graphite/review.json'), 'utf8'));
+    const disk = JSON.parse(await fs.readFile(path.join(vault, '.graphite/review.json'), 'utf8'));
     assert.equal(disk.days['99999'], 1);
   });
 

@@ -27,9 +27,9 @@ function studyFilename(raw) {
   return name.slice(0, -ext.length).slice(0, 150) + ext;
 }
 
-// A course file from a sync goes to the hidden store (.obsidian/graphite/canvas/<Course (id)>/: Graphite files it
+// A course file from a sync goes to the hidden store (.graphite/canvas/<Course (id)>/: Graphite files it
 // into the course folder); a file the student downloads in the Canvas window goes to Downloads/ in the vault.
-const partsFor = folder => folder === 'Downloads' ? ['Downloads'] : folder==='Downloads/Canvas HTML' ? ['Downloads','Canvas HTML'] : ['.obsidian', 'graphite', 'canvas', folder];
+const partsFor = folder => folder === 'Downloads' ? ['Downloads'] : folder==='Downloads/Canvas HTML' ? ['Downloads','Canvas HTML'] : ['.graphite', 'canvas', folder];
 function downloadDir(vault, folder = 'Downloads') {
   let p = fs.realpathSync(vault);
   for (const part of partsFor(folder)) {

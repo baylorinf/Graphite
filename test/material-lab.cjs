@@ -36,7 +36,7 @@ test('scanned pages, empty and mixed materials, validation, stale selection and 
   await fs.writeFile(path.join(root,'Blank.pdf'),pdf([[]]));
   const v=await call('scan',{revision:0,selection:{homework:'',lectures:['Blank.pdf'],notes:[]}});
   assert.equal(v.stats.files,0);assert.equal(v.cards.length,0);assert(v.warnings.some(s=>s.includes('no extractable text')));
-  for(const p of ['../bad.pdf','.obsidian/hidden.md','C:/outside.pdf','test.exe','x/../y.md'])await assert.rejects(call('scan',{selection:{...selection,lectures:[p]},revision:v.revision}),{status:422});
+  for(const p of ['../bad.pdf','.graphite/hidden.md','C:/outside.pdf','test.exe','x/../y.md'])await assert.rejects(call('scan',{selection:{...selection,lectures:[p]},revision:v.revision}),{status:422});
   await assert.rejects(call('scan',{selection:{...selection,notes:['Lecture.pdf']},revision:v.revision}),{status:422});
   await assert.rejects(call('scan',{revision:0,selection}),{status:409});
   await assert.rejects(lab('scan',{selection,revision:v.revision},'en','other'),{status:409});

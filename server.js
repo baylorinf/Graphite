@@ -11,6 +11,7 @@ const path = require('path');
 const { createHash, randomUUID } = require('node:crypto');
 const { exec, execFile } = require('child_process');
 const { createFile } = require('./new-file');
+const { FOLDER, moveOldFolder } = require('./vault-folder');
 
 let VAULT = '', CONFIG_DIR = '', PLUGIN_DIR = '';
 let TOKEN = null; // desktop app: every request must carry this secret, so other programs can't use the server
@@ -103,7 +104,7 @@ const AI_SCHEMAS = {
   },
 };
 const AI_PROMPTS = {
-  check: ui => `You proofread and fact-check personal study notes written in Markdown (Obsidian style).
+  check: ui => `You proofread and fact-check personal study notes written in Markdown (with [[links]], ==highlights== and callouts).
 Find real mistakes: wrong facts, spelling, grammar, unclear or ambiguous sentences, and faulty logic.
 Do not report personal style choices, and leave Markdown syntax alone ([[links]], #tags, ==highlights==, $math$, code) unless it is actually wrong.
 For each mistake:
@@ -459,7 +460,7 @@ async function imageOf(rel) {
   return { type, data: bytes.toString('base64') };
 }
 async function chatClip(rel) {
-  if (typeof rel !== 'string' || !/^\.obsidian\/graphite\/clips\/[\p{L}\p{N}_-]+\.(?:png|jpe?g|webp)$/iu.test(rel)) throw new HttpError(400, 'Invalid chat image');
+  if (typeof rel !== 'string' || !/^\.graphite\/clips\/[\p{L}\p{N}_-]+\.(?:png|jpe?g|webp)$/iu.test(rel)) throw new HttpError(400, 'Invalid chat image');
   const abs = inVault(rel);
   const [root, real] = await Promise.all([fsp.realpath(VAULT), fsp.realpath(abs)]).catch(() => { throw new HttpError(404, 'Attached image not found'); });
   if (path.relative(path.resolve(root, rel), real) !== '') throw new HttpError(400, 'Invalid chat image');
@@ -485,11 +486,11 @@ async function aiTask(req) {
 
 /* ---------- Word and PowerPoint files as PDF ----------
    .doc, .docx, .ppt and .pptx files are turned into a PDF by Word or PowerPoint (if installed), so they show in
-   the PDF viewer looking exactly like the original. The PDF is cached in .obsidian/graphite/pdf-copies/ (hidden
+   the PDF viewer looking exactly like the original. The PDF is cached in .graphite/pdf-copies/ (hidden
    from the file list) and made again only when the file changes. "save" also puts a copy next to the original. */
 const OFFICE = /\.(docx?|pptx?)$/i;
-const PDF_CACHE = '.obsidian/graphite/pdf-copies';
-const { officeToPdf, isPdf, copyPdfNew, error: officeError } = require('./extensions/claude-code/skills/obsidian-import/scripts/office-pdf.cjs');
+const PDF_CACHE = '.graphite/pdf-copies';
+const { officeToPdf, isPdf, copyPdfNew, error: officeError } = require('./extensions/claude-code/skills/graphite-import/scripts/office-pdf.cjs');
 const officePreviews = new Map();
 async function officePdf(rel, save) {
   if (!OFFICE.test(rel)) throw new HttpError(400, 'Not a Word or PowerPoint file');
@@ -794,7 +795,7 @@ async function uniquePath(abs) {
   for (let i = 1; ; i++) { const p = `${base} ${i}${ext}`; if (!(await exists(p))) return p; }
 }
 
-// Deleting moves things into <vault>/.trash (like Obsidian) instead of destroying them.
+// Deleting moves things into <vault>/.trash instead of destroying them.
 async function moveToTrash(abs) {
   const trash = path.join(VAULT, '.trash');
   await fsp.mkdir(trash, { recursive: true });
@@ -1021,7 +1022,7 @@ async function api(req, res, u) {
     return send(res, 200, { ...r, status: await claudeKitStatus() });
   }
 
-  // ---- Obsidian-compatible plugins: <vault>/.obsidian/plugins/<id>/{manifest.json, main.js, styles.css, data.json}
+  // ---- Community plugins (Obsidian format): <vault>/.graphite/plugins/<id>/{manifest.json, main.js, styles.css, data.json}
   if (route === 'plugins' && m === 'GET') {
     let dirs = [];
     try { dirs = await fsp.readdir(PLUGIN_DIR, { withFileTypes: true }); } catch { /* none yet */ }
@@ -1311,7 +1312,7 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname.startsWith('/vault/')) {
       const abs = inVault(decoded.slice(7));
       const rel = path.relative(VAULT, abs).split(path.sep);
-      const fromCanvas = rel[0]?.toLowerCase() === 'canvas' || rel.slice(0, 3).join('/').toLowerCase() === '.obsidian/graphite/canvas' || rel.some(p=>p.toLowerCase()==='canvas html');
+      const fromCanvas = rel[0]?.toLowerCase() === 'canvas' || rel.slice(0, 2).join('/').toLowerCase() === '.graphite/canvas' || rel.some(p=>/^canvas[ -]html$/i.test(p));
       if (fromCanvas && /\.(html?|xhtml|xml|svg|js|mjs)$/i.test(abs)) {
         // Downloaded course materials are third-party documents, served outside the app's execution context.
         res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'");
@@ -1339,12 +1340,12 @@ function openBrowser(url) {
 }
 
 /* ---------- Built-in extensions (extensions/ in the app) ----------
-   obsidian-plugins/: Graphie chat, 🎓 study pages, ✦ Claude Capture. Every vault gets them: a plugin the vault
+   plugins/: Graphie chat, 🎓 study pages, ✦ Claude Capture. Every vault gets them: a plugin the vault
    has never had is installed and enabled once (so turning it off or deleting it sticks); an older copy gets the
    new code (main.js, manifest.json, styles.css) while its settings (data.json), chat history and import records
    stay. claude-code/: the skills, hooks and settings example that Settings → Claude Code installs. */
 const EXT = path.join(__dirname, 'extensions');
-const PLUGINS_SHIP = path.join(EXT, 'obsidian-plugins');
+const PLUGINS_SHIP = path.join(EXT, 'plugins');
 const CLAUDE_SHIP = path.join(EXT, 'claude-code');
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 const readJsonFile = async (f, def) => { try { return JSON.parse(await fsp.readFile(f, 'utf8')); } catch { return def; } };
@@ -1396,10 +1397,10 @@ async function installBuiltinPlugins() {
 /* ---------- Claude Code kit: skills, hooks and the settings they read ---------- */
 const CLAUDE_DIR = () => process.env.GRAPHITE_CLAUDE_DIR || path.join(require('os').homedir(), '.claude');
 const KIT_HOOKS = [
-  { file: 'obsidian-inbox.js', events: ['SessionStart', 'UserPromptSubmit'], timeout: 10 },
+  { file: 'graphite-inbox.js', events: ['SessionStart', 'UserPromptSubmit'], timeout: 10 },
   { file: 'brain-autoupdate.js', events: ['Stop'], timeout: 15 },
 ];
-const isKitHook = cmd => /(obsidian-inbox|brain-autoupdate)\.js/i.test(String(cmd || ''));
+const isKitHook = cmd => /((?:graphite|obsidian)-inbox|brain-autoupdate)\.js/i.test(String(cmd || ''));
 async function listFiles(dir, base = dir) {
   const out = [];
   for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
@@ -1476,8 +1477,32 @@ async function installClaudeKit(input) {
 // (an old chat watcher dropped screenshots the new chat panel sends). Only skills and hooks that are already
 // installed are touched, only files that differ are written, and nothing is installed for someone who never
 // set up the kit. Settings and the user's own extra files are left alone.
+// Up to 1.1.104 the kit's names started with "obsidian-". An installed copy is renamed in place (your own extra files
+// go along), and Claude Code's settings.json points at the hook's new name.
+async function renameOldKit(dir) {
+  const move = async (from, to) => { if (fs.existsSync(from) && !fs.existsSync(to)) { await fsp.rename(from, to); return true; } return false; };
+  for (const n of ['chat', 'inbox', 'import']) if (fs.existsSync(path.join(dir, 'skills', 'obsidian-' + n, 'SKILL.md'))) await move(path.join(dir, 'skills', 'obsidian-' + n), path.join(dir, 'skills', 'graphite-' + n));
+  await move(path.join(dir, 'hooks', '.obsidian-inbox-state.json'), path.join(dir, 'hooks', '.graphite-inbox-state.json'));
+  const oldHook = path.join(dir, 'hooks', 'graphite', 'obsidian-inbox.js'), hook = path.join(dir, 'hooks', 'graphite', 'graphite-inbox.js');
+  if (!fs.existsSync(oldHook)) return;
+  // Copy, switch the setting, then remove: Claude Code never sees a hook whose file is missing.
+  if (!fs.existsSync(hook)) await copyOut(path.join(CLAUDE_SHIP, 'hooks', 'graphite-inbox.js'), hook);
+  const file = path.join(dir, 'settings.json');
+  if (fs.existsSync(file)) {
+    const settings = JSON.parse(await fsp.readFile(file, 'utf8'));
+    let changed = false;
+    for (const g of Object.values(settings.hooks || {}).flat()) for (const h of g?.hooks || []) {
+      const next = String(h.command || '').replace(/(graphite[\\/]+)obsidian-inbox\.js/g, '$1graphite-inbox.js');
+      if (h.command && next !== h.command) { h.command = next; changed = true; }
+    }
+    if (changed) { await fsp.copyFile(file, file + '.before-graphite'); await atomicWrite(file, JSON.stringify(settings, null, 2) + '\n'); }
+  }
+  await fsp.unlink(oldHook);
+}
+
 async function refreshClaudeKit() {
   const dir = CLAUDE_DIR(), updated = [];
+  await renameOldKit(dir);
   const sync = async (from, to) => {
     const a = await fsp.readFile(from).catch(() => null), b = await fsp.readFile(to).catch(() => null);
     if (a && !(b && a.equals(b))) { await copyOut(from, to); updated.push(path.relative(dir, to)); }
@@ -1493,35 +1518,19 @@ async function refreshClaudeKit() {
   return updated;
 }
 
-// Graphite used to be called MyObsidian and kept review progress in .obsidian/myobsidian/. Move it next to
-// Graphite's other vault data (.obsidian/graphite/) and remove the old folder once it is empty. If both exist
-// (another copy of Graphite still wrote the old one), the newer file wins and the other is kept as a backup.
-async function moveOldVaultFolder() {
-  const oldDir = path.join(CONFIG_DIR, 'myobsidian'), newDir = path.join(CONFIG_DIR, 'graphite');
-  if (!(await exists(oldDir))) return;
-  await fsp.mkdir(newDir, { recursive: true });
-  for (const name of await fsp.readdir(oldDir)) {
-    const a = path.join(oldDir, name), b = path.join(newDir, name);
-    if (!(await exists(b))) { await fsp.rename(a, b); continue; }
-    const [sa, sb] = await Promise.all([fsp.stat(a), fsp.stat(b)]);
-    const keep = name.replace(/(\.[^.]*)?$/, '.from-myobsidian$1');
-    if (sa.mtimeMs > sb.mtimeMs) { await fsp.rename(b, path.join(newDir, keep)); await fsp.rename(a, b); }
-    else await fsp.rename(a, path.join(newDir, keep));
-  }
-  await fsp.rmdir(oldDir).catch(() => {});
-}
 
 async function start({ vault, port = 0, token = null, retry = 0, canvasOptions = {}, geminiFetch = fetch, printPdf } = {}) {
   localTools=require('./study-delivery').createLocalTools({vault:()=>VAULT,atomicWrite,withFileLock,corrections:()=>errata.handle('corrections'),printPdf});
   VAULT = path.resolve(vault);
   fetchGemini = geminiFetch;
   canvas = require('./canvas-service').createCanvasService({ officeToPdf, ...canvasOptions, vault: VAULT, noteWriter: {withFileLock, atomicWrite} });
-  CONFIG_DIR = path.join(VAULT, '.obsidian');
+  CONFIG_DIR = path.join(VAULT, FOLDER);
   PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins');
   TOKEN = token;
   await fsp.mkdir(VAULT, { recursive: true });
+  // First: the built-in plugins below are updated where the vault's data is now.
+  await moveOldFolder(VAULT, { write: atomicWrite }).catch(e => console.warn('old .obsidian folder:', e.message));
   await installBuiltinPlugins().catch(e => console.warn('built-in plugins:', e.message));
-  await moveOldVaultFolder().catch(e => console.warn('old MyObsidian folder:', e.message));
   refreshClaudeKit().then(u => u.length && console.log('Claude Code kit refreshed:', u.join(', '))).catch(e => console.warn('Claude Code kit:', e.message));
   startWatcher();
   return new Promise((resolve, reject) => {

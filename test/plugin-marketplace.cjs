@@ -1,4 +1,5 @@
 'use strict';
+require('./isolate.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -26,7 +27,7 @@ async function main(){
     const response=await realFetch('http://127.0.0.1:'+port+'/api/plugins'+route,{method:body?'POST':'GET',headers:{'X-Vault':'1','X-App-Token':'fixture','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
     return {status:response.status,body:await response.json()};
   };
-  const dir=path.join(vault,'.obsidian','plugins',id);
+  const dir=path.join(vault,'.graphite','plugins',id);
   try{
     assert.equal((await call('/community')).body[0].repo,repo);
     assert.equal((await call('/community')).body[0].id,id);assert.equal(listReads,1);

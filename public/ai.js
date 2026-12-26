@@ -2,7 +2,7 @@
 //
 // Each job (Check, quiz questions, chat, revision plans, exam analysis, tidy format) can use a different AI:
 // - "claude-code": the Claude Code window on this computer (no API key). The job is written to a file in the
-//   vault; Claude, watching that folder (obsidian-chat skill), writes the answer back. Only works while that
+//   vault; Claude, watching that folder (graphite-chat skill), writes the answer back. Only works while that
 //   window is connected.
 // - an API provider with the user's own key: Anthropic (Claude), OpenAI, Google Gemini, DeepSeek, Qwen, Kimi,
 //   GLM, or any OpenAI-compatible URL. Requests go through this computer's server to that provider only.
@@ -17,10 +17,10 @@ let H = null;
 const listeners = new Set();
 export function initAI(host) {
   H = host;
-  // For plugins (the chat panel): window.myobsidianAI
-  window.myobsidianAI = { FEATURES, options, choice, setChoice, label, parts, modelFor, request, ccListening, openSettings, onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); } };
-  Object.assign(window.myobsidianAI, { AGENT_FEATURES, agent, isApi: v => !!PROVIDERS[v], isLocal: v => !!LOCAL[v], isAgent: v => !!PROVIDERS[v] || !!LOCAL[v], frameworks: () => fwState, refreshFrameworks, errorText, readOnlyFolderOf: p => readOnlyFolderOf(p) });
-  Object.assign(window.myobsidianAI, { studySettings, executor, executorName, chatModel, chatModels, selectChatModel, studyFolder: () => studyFolder() });
+  // For plugins (the chat panel): window.graphiteAI
+  window.graphiteAI = { FEATURES, options, choice, setChoice, label, parts, modelFor, request, ccListening, openSettings, onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); } };
+  Object.assign(window.graphiteAI, { AGENT_FEATURES, agent, isApi: v => !!PROVIDERS[v], isLocal: v => !!LOCAL[v], isAgent: v => !!PROVIDERS[v] || !!LOCAL[v], frameworks: () => fwState, refreshFrameworks, errorText, readOnlyFolderOf: p => readOnlyFolderOf(p) });
+  Object.assign(window.graphiteAI, { studySettings, executor, executorName, chatModel, chatModels, selectChatModel, studyFolder: () => studyFolder() });
   refreshFrameworks().catch(() => {});
   studySettings().catch(() => {}); // moves the old settings over on the first start after the update
 }
@@ -100,7 +100,7 @@ async function localRequest(v, task, payload, signal) {
 export const FEATURES = ['check', 'quiz', 'chat', 'brief', 'plan', 'exam', 'mock', 'summary', 'format', 'connect', 'transcribe', 'code'];
 export const openSettings = (provider, origin) => H?.openSettings('ai', { provider, origin });
 export const CC = 'claude-code';
-export const CHAT_DIR = '.obsidian/plugins/claude-chat/chat';
+export const CHAT_DIR = '.graphite/plugins/claude-chat/chat';
 
 // Model suggestions are only a starting point: "Test the key" loads the provider's real model list.
 export const PROVIDERS = {
@@ -116,7 +116,7 @@ export const PROVIDERS = {
 const SKIP = /embed|tts|audio|image|vision|whisper|dall|moderation|realtime|transcri|search|lite|preview|instruct|-vl|ocr/i;
 
 /* ---------- settings ---------- */
-const vaultKeys = globalThis.myobsidianDesktop?.aiKeys;
+const vaultKeys = globalThis.graphiteDesktop?.aiKeys;
 let secretKeys = vaultKeys?.load() || {};
 function raw() {
   const s = H?.store.get('ai', {}) || {};

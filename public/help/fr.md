@@ -12,7 +12,7 @@ Graphite se connecte à Canvas SJTU avec votre propre jAccount, lit les cours qu
 
 **2. Lecture des cours.** Graphite lit ensuite vos cours un par un en arrière-plan ; la barre de synchronisation affiche la progression (par exemple « 3/6 »). Vous pouvez continuer à travailler, et chaque cours apparaît dès qu'il est lu. Tant que l'application est ouverte, la liste des cours se met à jour toutes les 15 minutes ; cliquez sur **Synchroniser** pour le faire tout de suite.
 
-**3. Les fichiers se rangent seuls.** Sous chaque cours, choisissez son dossier dans **Dossier du cours** (Graphite en propose un d'après le nom, par ex. 线性代数 → *Linear Algebra*, ou vous en créez un). Avec **Synchroniser les diapositives automatiquement**, Graphite télécharge les nouveaux fichiers au démarrage puis toutes les 3 heures et les range : diapositives dans `<Cours>/课件 Slides/`, devoirs dans `作业 Homework/`, examens et corrigés dans `复习资料/`, consignes du cours dans le dossier du cours. Les fichiers PowerPoint et Word reçoivent aussi une copie PDF. Pour le faire maintenant, cliquez sur **Récupérer les supports de tous les cours** ; pour un seul cours, sur **Télécharger les fichiers du cours**.
+**3. Les fichiers se rangent seuls.** Sous chaque cours, choisissez son dossier dans **Dossier du cours** (Graphite en propose un d'après le nom, par ex. 线性代数 → *Linear Algebra*, ou vous en créez un). Avec **Synchroniser les diapositives automatiquement**, Graphite télécharge les nouveaux fichiers au démarrage puis toutes les 3 heures et les range : diapositives dans `<Cours>/Slides/`, devoirs dans `HW/`, examens et corrigés dans `复习资料/`, consignes du cours dans le dossier du cours. Les fichiers PowerPoint et Word reçoivent aussi une copie PDF. Pour le faire maintenant, cliquez sur **Récupérer les supports de tous les cours** ; pour un seul cours, sur **Télécharger les fichiers du cours**.
 - Un fichier déjà présent est ignoré et rien n'est jamais écrasé ; un autre fichier du même nom devient « nom (2) ».
 - Un fichier que vous supprimez n'est pas retéléchargé.
 - Les nouveaux fichiers ajoutent un badge au bouton Canvas et apparaissent dans **Nouveau dans vos dossiers de cours** ; la note d'index du cours reçoit une ligne de liens.
@@ -45,7 +45,7 @@ Les mêmes actions figurent dans la barre de sélection. Sur la page **Révision
 
 ## Votre coffre
 - Le **coffre** est le dossier qui contient vos notes. Son emplacement figure dans **Paramètres → Général**.
-- Pour utiliser un autre dossier, par exemple un coffre Obsidian existant, lancez l’application avec `node server.js "D:\chemin\du\coffre"`.
+- Pour utiliser un autre dossier, lancez l’application avec `node server.js "D:\chemin\du\coffre"`.
 - Les notes supprimées sont déplacées dans le dossier `.trash` du coffre : vous pouvez les récupérer.
 - Les fichiers modifiés dans d’autres programmes apparaissent aussitôt dans l’application.
 - Les titres de notes peuvent contenir n’importe quel caractère. Ceux que Windows n’accepte pas dans les noms de fichiers, comme `: ? / " < > * | \ # ^ [ ]`, sont enregistrés sous une forme ressemblante (par exemple `:` devient `꞉`). Les liens tapés avec les caractères normaux trouvent quand même la note.
@@ -118,7 +118,7 @@ Commencez une citation par `[!type]` pour créer un encadré coloré. Types disp
 ```
 
 ## Formules mathématiques (LaTeX)
-Écrivez vos formules en LaTeX, comme dans Obsidian :
+Écrivez vos formules en LaTeX :
 - **En ligne :** `$E = mc^2$` affiche $E = mc^2$ dans la phrase.
 - **Bloc :** placez `$$` sur la ligne avant et après la formule pour l’afficher centrée sur sa propre ligne :
 
@@ -188,25 +188,25 @@ Graphite se synchronise via un dossier cloud. Placez votre coffre dans OneDrive 
 
 - **Modifier sur deux appareils à la fois :** si les modifications portent sur des parties différentes d’une note, elles sont combinées automatiquement. Si les mêmes lignes ont changé, votre version reste dans la note et l’autre est enregistrée à côté sous forme de copie « (conflict …) » : rien n’est perdu.
 - **Les copies en conflit**, qu’elles viennent de Graphite ou de votre application cloud, sont listées dans **Paramètres → Synchronisation**. Un avertissement ⚠ dans la barre d’état vous signale leur présence.
-- **Sur votre téléphone :** utilisez l’application officielle Obsidian (gratuite) sur le même dossier. Sur iPhone et iPad, gardez le coffre dans iCloud Drive. Sur Android, copiez le dossier sur votre téléphone avec une application comme FolderSync ou Syncthing.
+- **Sur votre téléphone :** ouvrez le même dossier dans un éditeur Markdown. Sur iPhone et iPad, gardez le coffre dans iCloud Drive. Sur Android, copiez le dossier sur votre téléphone avec une application comme FolderSync ou Syncthing.
 
 ## Plugins
 Graphite peut exécuter de nombreux **plugins communautaires d’Obsidian**.
 
 1. Ouvrez les **Paramètres** (icône d’engrenage ou `Ctrl+,`), puis **Plugins communautaires**.
 2. Cliquez sur **Activer les plugins communautaires**. Les plugins sont du code écrit par d’autres personnes et peuvent modifier vos notes : n’utilisez que ceux en qui vous avez confiance.
-3. Cliquez sur **Parcourir**, cherchez, puis **Installer**. Vous pouvez aussi copier le dossier d’un plugin dans `.obsidian/plugins/` dans votre coffre.
+3. Cliquez sur **Parcourir**, cherchez, puis **Installer**. Vous pouvez aussi copier le dossier d’un plugin dans `.graphite/plugins/` dans votre coffre.
 4. Activez le plugin avec son interrupteur. S’il a des options, une icône d’engrenage apparaît à côté.
 
 > [!info] Ce qui fonctionne
 > Les commandes, icônes du ruban, éléments de la barre d’état, pages de paramètres, rendus Markdown et de blocs de code, suggestions de l’éditeur, menus de fichiers, fenêtres et notifications fonctionnent. Les plugins qui ouvrent leurs propres panneaux latéraux ou modifient l’éditeur lui-même (extensions CodeMirror) ne fonctionneront pas entièrement. Si un plugin ne se charge pas, la raison s’affiche sous son nom.
 
-Les plugins utilisent la même organisation de dossiers qu’Obsidian. Si vous ouvrez un coffre Obsidian avec Graphite, les plugins déjà installés apparaissent automatiquement.
+Si vous ouvrez un coffre Obsidian avec Graphite, les plugins que vous y aviez installés sont copiés.
 
 ### Gérer les plugins
 - **Désinstaller :** l’icône de corbeille à côté d’un plugin le supprime. Son dossier est déplacé dans le `.trash` du coffre, vous pouvez donc le récupérer.
 - **Recharger les plugins** (la flèche circulaire à côté de « Plugins installés ») charge à nouveau tous les plugins. Utilisez-le après avoir copié ou modifié un dossier de plugin. Cette action existe aussi dans la palette de commandes.
-- **Ouvrir le dossier des plugins** (l’icône de dossier) affiche `.obsidian/plugins/` dans l’Explorateur de fichiers.
+- **Ouvrir le dossier des plugins** (l’icône de dossier) affiche `.graphite/plugins/` dans l’Explorateur de fichiers.
 
 ### Plugin d’exemple : Note Stats
 Graphite est fourni avec un petit plugin d’exemple, **Note Stats**. Activez-le pour obtenir :
@@ -216,7 +216,7 @@ Graphite est fourni avec un petit plugin d’exemple, **Note Stats**. Activez-le
 - des suggestions de date quand vous tapez `@today`, `@tomorrow` ou `@yesterday`
 - **Copy wikilink** dans le menu du clic droit sur un fichier
 
-Son code, dans `.obsidian/plugins/note-stats/main.js`, est un court exemple pour écrire votre propre plugin.
+Son code, dans `.graphite/plugins/note-stats/main.js`, est un court exemple pour écrire votre propre plugin.
 
 ### Dataview
 Les requêtes Dataview (blocs ```` ```dataview ````) affichent leurs résultats en mode **Lecture** et **Partagé**. L’aperçu en direct de Dataview dans l’éditeur ne fonctionne pas, car il nécessite des fonctions d’éditeur que Graphite n’a pas.

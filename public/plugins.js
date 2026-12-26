@@ -1,9 +1,9 @@
 // Obsidian plugin compatibility layer.
 //
 // Community plugins are CommonJS bundles that do `require('obsidian')`. We hand them an object that
-// implements the commonly used part of Obsidian's API on top of Graphite. Plugins live where Obsidian
-// keeps them: <vault>/.obsidian/plugins/<id>/{manifest.json, main.js, styles.css, data.json}, and the
-// enabled list is <vault>/.obsidian/community-plugins.json, so existing Obsidian vaults just work.
+// implements the commonly used part of Obsidian's API on top of Graphite. Plugins live in
+// <vault>/.graphite/plugins/<id>/{manifest.json, main.js, styles.css, data.json}, and the
+// enabled list is <vault>/.graphite/community-plugins.json, and an existing Obsidian vault brings its plugins along (vault-folder.js).
 //
 // Supported: commands (+hotkeys), ribbon icons, status bar items, setting tabs, Markdown post-processors,
 // code block processors, editor suggest, vault / metadataCache / workspace / fileManager APIs, editor
@@ -175,32 +175,34 @@ export function normalizePath(p) {
 
 /* ---------- vault ---------- */
 export class DataAdapter {}
+// Some community plugins have Obsidian's settings folder written into their code: give them Graphite's.
+const dataPath = p => normalizePath(p).replace(/^\.obsidian(?=\/|$)/, '.graphite');
 export class FileSystemAdapter extends DataAdapter {
   getName() { return H.vaultName(); }
   getBasePath() { return H.S.vault || ''; }
   get basePath() { return H.S.vault || ''; }
-  getResourcePath(p) { return '/vault/' + H.encPath(normalizePath(p)); }
-  async read(p) { return (await H.api('GET', 'file', { path: normalizePath(p) })).content; }
+  getResourcePath(p) { return '/vault/' + H.encPath(dataPath(p)); }
+  async read(p) { return (await H.api('GET', 'file', { path: dataPath(p) })).content; }
   async readBinary(p) { return (await fetch(this.getResourcePath(p))).arrayBuffer(); }
-  async write(p, data) { await H.api('PUT', 'file', { path: normalizePath(p) }, data); }
-  async writeBinary(p, data) { await H.api('PUT', 'file', { path: normalizePath(p) }, new Blob([data])); }
+  async write(p, data) { await H.api('PUT', 'file', { path: dataPath(p) }, data); }
+  async writeBinary(p, data) { await H.api('PUT', 'file', { path: dataPath(p) }, new Blob([data])); }
   async append(p, data) { let cur = ''; try { cur = await this.read(p); } catch { /* new */ } await this.write(p, cur + data); }
   async process(p, fn) { const d = fn(await this.read(p)); await this.write(p, d); return d; }
   async exists(p) {
-    p = normalizePath(p);
+    p = dataPath(p);
     if (H.S.files.has(p) || H.S.folders.has(p)) return true;
     try { await H.api('GET', 'file', { path: p }); return true; } catch { return false; }
   }
-  async mkdir(p) { await H.api('POST', 'folder', { path: normalizePath(p) }); }
-  async remove(p) { await H.api('DELETE', 'file', { path: normalizePath(p) }); }
+  async mkdir(p) { await H.api('POST', 'folder', { path: dataPath(p) }); }
+  async remove(p) { await H.api('DELETE', 'file', { path: dataPath(p) }); }
   async rmdir(p) { await this.remove(p); }
   async trashLocal(p) { await this.remove(p); }
   async trashSystem(p) { await this.remove(p); return true; }
-  async rename(a, b) { await H.api('POST', 'rename', {}, { from: normalizePath(a), to: normalizePath(b) }); }
+  async rename(a, b) { await H.api('POST', 'rename', {}, { from: dataPath(a), to: dataPath(b) }); }
   async copy(a, b) { await this.write(b, await this.read(a)); }
-  async stat(p) { const f = H.S.files.get(normalizePath(p)); return f ? { type: 'file', ctime: f.mtime, mtime: f.mtime, size: f.size } : null; }
+  async stat(p) { const f = H.S.files.get(dataPath(p)); return f ? { type: 'file', ctime: f.mtime, mtime: f.mtime, size: f.size } : null; }
   async list(p) {
-    const key = normalizePath(p) === '/' ? '' : normalizePath(p);
+    const key = dataPath(p) === '/' ? '' : dataPath(p);
     return {
       files: [...H.S.files.keys()].filter(x => dirName(x) === key),
       folders: [...H.S.folders].filter(x => dirName(x) === key),
@@ -215,7 +217,7 @@ const VAULT_CONFIG = {
 };
 
 export class Vault extends Events {
-  constructor() { super(); this.adapter = new FileSystemAdapter(); this.configDir = '.obsidian'; }
+  constructor() { super(); this.adapter = new FileSystemAdapter(); this.configDir = '.graphite'; }
   getName() { return H.vaultName(); }
   getRoot() { return root(); }
   getConfig(k) { return VAULT_CONFIG[k]; }
@@ -946,7 +948,7 @@ Object.assign(app, {
   scope: new Scope(),
   lastEvent: null,
   isMobile: false,
-  appId: 'myobsidian',
+  appId: 'graphite',
   fileManager: {
     async renameFile(file, newPath) { await H.renamePath(file.path, normalizePath(newPath)); },
     generateMarkdownLink(file, sourcePath, subpath = '', alias = '') { return `[[${H.linkNameFor(file.path)}${subpath || ''}${alias ? '|' + alias : ''}]]`; },
@@ -1139,27 +1141,27 @@ function pluginError(manifest, err) {
 export async function refreshInstalled() {
   const r = await H.api('GET', 'plugins');
   installed = r.plugins; enabled = new Set(r.enabled); pluginDirPath = r.dir;
-  for (const p of installed) if (p.manifest) app.plugins.manifests[p.manifest.id] = { ...p.manifest, dir: `.obsidian/plugins/${p.dir}` };
+  for (const p of installed) if (p.manifest) app.plugins.manifests[p.manifest.id] = { ...p.manifest, dir: `.graphite/plugins/${p.dir}` };
   return installed;
 }
 export const getInstalled = () => installed;
 export const getPluginDir = () => pluginDirPath;
 export const isEnabled = id => enabled.has(id);
-// Plugins that ship with Graphite (extensions/obsidian-plugins): they run in restricted mode too.
+// Plugins that ship with Graphite (extensions/plugins): they run in restricted mode too.
 export const isBuiltin = id => installed.some(p => p.manifest?.id === id && p.builtin);
 export const isLoaded = id => loaded.has(id);
 export const getError = id => errors.get(id);
 export const getSettingTabs = () => settingTabs.filter(r => loaded.has(r.plugin.manifest.id));
 
 async function saveEnabled() {
-  await H.api('PUT', 'file', { path: '.obsidian/community-plugins.json' }, JSON.stringify([...enabled], null, 2));
+  await H.api('PUT', 'file', { path: '.graphite/community-plugins.json' }, JSON.stringify([...enabled], null, 2));
 }
 
 async function loadPlugin(info) {
   const id = info.manifest.id;
   if (loaded.has(id)) return;
   errors.delete(id);
-  const dir = `.obsidian/plugins/${info.dir}`;
+  const dir = `.graphite/plugins/${info.dir}`;
   const manifest = { ...info.manifest, dir };
   try {
     if (!info.hasMain) throw new Error('main.js is missing');
@@ -1213,7 +1215,7 @@ export async function disablePlugin(id) {
 export async function uninstallPlugin(id) {
   const info = installed.find(p => p.manifest?.id === id);
   await disablePlugin(id);
-  if (info) await H.api('DELETE', 'file', { path: `.obsidian/plugins/${info.dir}` });
+  if (info) await H.api('DELETE', 'file', { path: `.graphite/plugins/${info.dir}` });
   await refreshInstalled();
 }
 export async function installPlugin(repo) {

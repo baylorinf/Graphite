@@ -89,7 +89,7 @@ function createMaterialLab({vault,atomicWrite,withFileLock}){
     const root=await fs.realpath(vault()),vaultId=hash(root);
     if(action!=='state'&&scope!==vaultId)fail(409,'笔记库已更换，请重新打开。 / Reopen in the current vault.');
     let dir=root;
-    for(const name of ['.obsidian','graphite','material-lab'])dir=await verifiedSubdirectory(dir,name);
+    for(const name of ['.graphite','material-lab'])dir=await verifiedSubdirectory(dir,name);
     const file=path.join(dir,'state.json');
     async function load(){
       try{

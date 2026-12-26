@@ -69,9 +69,9 @@ async function main() {
 
     const cc = {...context,provider:'claude-code'};
     assert.equal((await ask(cc)).status,424);
-    const chat = path.join(vault,'.obsidian/plugins/claude-chat/chat');
+    const chat = path.join(vault,'.graphite/plugins/claude-chat/chat');
     await fs.mkdir(chat,{recursive:true});
-    watcher = spawn(process.execPath,[path.resolve(__dirname,'../extensions/claude-code/skills/obsidian-chat/scripts/watch.js'),chat],{
+    watcher = spawn(process.execPath,[path.resolve(__dirname,'../extensions/claude-code/skills/graphite-chat/scripts/watch.js'),chat],{
       env:{...process.env,GRAPHITE_CONFIG:path.join(dir,'fixture-bridge-config.json')},stdio:['ignore','pipe','pipe'],windowsHide:true});
     let lines = '';
     watcher.stdout.on('data',d => { lines += d; });

@@ -18,13 +18,13 @@ async function main() {
   const vault = await fs.mkdtemp(path.join(os.tmpdir(), 'graphite-switch-'));
   await fs.writeFile(path.join(vault, 'Welcome.md'), 'Welcome');
   await fs.writeFile(path.join(vault, 'Claude Inbox.md'), '# Claude Inbox\n\n- [ ] **Interesting** · 2026-11-01 %%cap-1%%\n    > kept capture\n');
-  const demo = path.join(vault, '.obsidian/plugins/demo-sample');
+  const demo = path.join(vault, '.graphite/plugins/demo-sample');
   await fs.mkdir(demo, { recursive: true });
   await fs.writeFile(path.join(demo, 'manifest.json'), JSON.stringify({ id: 'demo-sample', name: 'Demo Sample', version: '0.1.0', description: 'A made-up plugin for this test.' }));
   await fs.writeFile(path.join(demo, 'main.js'), "const { Plugin } = require('obsidian'); module.exports = class extends Plugin { onload() { window.__demoLoaded = (window.__demoLoaded || 0) + 1; } onunload() { window.__demoUnloaded = (window.__demoUnloaded || 0) + 1; } };");
   const port = await require(path.join(repo, 'server.js')).start({ vault });
   const origin = 'http://127.0.0.1:' + port;
-  const enabledList = async () => JSON.parse(await fs.readFile(path.join(vault, '.obsidian/community-plugins.json'), 'utf8'));
+  const enabledList = async () => JSON.parse(await fs.readFile(path.join(vault, '.graphite/community-plugins.json'), 'utf8'));
   const browser = await chromium.launch({ executablePath: chrome, headless: true, args: ['--disable-background-networking'] });
   const results = [];
   async function page({ lang = 'en' } = {}) {

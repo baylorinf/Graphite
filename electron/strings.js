@@ -3,7 +3,7 @@ const S = {
   en: {
     chooseTitle: 'Choose your vault',
     chooseMessage: 'Where should Graphite keep your notes?',
-    chooseDetail: 'Your notes are plain Markdown files in a folder, called a vault. Open a folder you already have (an Obsidian vault works too), or create a new vault with a few starter notes.',
+    chooseDetail: 'Your notes are plain Markdown files in a folder, called a vault. Open a folder you already have, or create a new vault with a few starter notes.',
     openExisting: 'Open an existing folder…', createNew: 'Create a new vault…', cancel: 'Cancel',
     pickFolder: 'Choose your vault folder', newVault: 'Create a new vault', createButton: 'Create vault',
     missing: 'Your vault folder could not be found:\n{path}',
@@ -11,7 +11,7 @@ const S = {
   fr: {
     chooseTitle: 'Choisir votre coffre',
     chooseMessage: 'Où Graphite doit-il conserver vos notes ?',
-    chooseDetail: 'Vos notes sont de simples fichiers Markdown dans un dossier, appelé coffre. Ouvrez un dossier existant (un coffre Obsidian fonctionne aussi) ou créez un nouveau coffre avec quelques notes de départ.',
+    chooseDetail: 'Vos notes sont de simples fichiers Markdown dans un dossier, appelé coffre. Ouvrez un dossier existant ou créez un nouveau coffre avec quelques notes de départ.',
     openExisting: 'Ouvrir un dossier existant…', createNew: 'Créer un nouveau coffre…', cancel: 'Annuler',
     pickFolder: 'Choisir le dossier du coffre', newVault: 'Créer un nouveau coffre', createButton: 'Créer le coffre',
     missing: 'Le dossier de votre coffre est introuvable :\n{path}',
@@ -19,7 +19,7 @@ const S = {
   es: {
     chooseTitle: 'Elige tu bóveda',
     chooseMessage: '¿Dónde debe guardar Graphite tus notas?',
-    chooseDetail: 'Tus notas son simples archivos Markdown en una carpeta, llamada bóveda. Abre una carpeta que ya tengas (también sirve una bóveda de Obsidian) o crea una bóveda nueva con algunas notas de inicio.',
+    chooseDetail: 'Tus notas son simples archivos Markdown en una carpeta, llamada bóveda. Abre una carpeta que ya tengas o crea una bóveda nueva con algunas notas de inicio.',
     openExisting: 'Abrir una carpeta existente…', createNew: 'Crear una bóveda nueva…', cancel: 'Cancelar',
     pickFolder: 'Elige la carpeta de tu bóveda', newVault: 'Crear una bóveda nueva', createButton: 'Crear bóveda',
     missing: 'No se encuentra la carpeta de tu bóveda:\n{path}',
@@ -27,7 +27,7 @@ const S = {
   ja: {
     chooseTitle: '保管庫を選択',
     chooseMessage: 'Graphite のノートをどこに保存しますか？',
-    chooseDetail: 'ノートはフォルダ（保管庫）の中のふつうの Markdown ファイルです。既存のフォルダを開くか（Obsidian の保管庫も使えます）、サンプルノート付きの新しい保管庫を作成してください。',
+    chooseDetail: 'ノートはフォルダ（保管庫）の中のふつうの Markdown ファイルです。既存のフォルダを開くか、サンプルノート付きの新しい保管庫を作成してください。',
     openExisting: '既存のフォルダを開く…', createNew: '新しい保管庫を作成…', cancel: 'キャンセル',
     pickFolder: '保管庫のフォルダを選択', newVault: '新しい保管庫を作成', createButton: '保管庫を作成',
     missing: '保管庫のフォルダが見つかりません:\n{path}',
@@ -35,7 +35,7 @@ const S = {
   ko: {
     chooseTitle: '보관함 선택',
     chooseMessage: 'Graphite이 노트를 어디에 저장할까요?',
-    chooseDetail: '노트는 폴더(보관함) 안의 평범한 Markdown 파일입니다. 이미 있는 폴더를 열거나(Obsidian 보관함도 됩니다) 시작용 노트가 들어 있는 새 보관함을 만드세요.',
+    chooseDetail: '노트는 폴더(보관함) 안의 평범한 Markdown 파일입니다. 이미 있는 폴더를 열거나 시작용 노트가 들어 있는 새 보관함을 만드세요.',
     openExisting: '기존 폴더 열기…', createNew: '새 보관함 만들기…', cancel: '취소',
     pickFolder: '보관함 폴더 선택', newVault: '새 보관함 만들기', createButton: '보관함 만들기',
     missing: '보관함 폴더를 찾을 수 없습니다:\n{path}',
@@ -43,7 +43,7 @@ const S = {
   'zh-CN': {
     chooseTitle: '选择仓库',
     chooseMessage: 'Graphite 应该把笔记保存在哪里？',
-    chooseDetail: '你的笔记是文件夹（仓库）中的普通 Markdown 文件。打开一个已有的文件夹（Obsidian 仓库也可以），或新建一个带有入门笔记的仓库。',
+    chooseDetail: '你的笔记是文件夹（仓库）中的普通 Markdown 文件。打开一个已有的文件夹，或新建一个带有入门笔记的仓库。',
     openExisting: '打开已有文件夹…', createNew: '新建仓库…', cancel: '取消',
     pickFolder: '选择仓库文件夹', newVault: '新建仓库', createButton: '创建仓库',
     missing: '找不到仓库文件夹：\n{path}',
@@ -51,7 +51,7 @@ const S = {
   'zh-TW': {
     chooseTitle: '選擇儲存庫',
     chooseMessage: 'Graphite 應該把筆記儲存在哪裡？',
-    chooseDetail: '你的筆記是資料夾（儲存庫）中的一般 Markdown 檔案。開啟一個現有的資料夾（Obsidian 儲存庫也可以），或新增一個附有入門筆記的儲存庫。',
+    chooseDetail: '你的筆記是資料夾（儲存庫）中的一般 Markdown 檔案。開啟一個現有的資料夾，或新增一個附有入門筆記的儲存庫。',
     openExisting: '開啟現有資料夾…', createNew: '新增儲存庫…', cancel: '取消',
     pickFolder: '選擇儲存庫資料夾', newVault: '新增儲存庫', createButton: '建立儲存庫',
     missing: '找不到儲存庫資料夾：\n{path}',

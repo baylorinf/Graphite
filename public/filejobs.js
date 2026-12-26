@@ -69,7 +69,7 @@ function openWindow(job, v, feature = job) {
 }
 
 /* ---------- Claude Code through the built-in task queue (no chat plugin needed) ---------- */
-const CHAT = '.obsidian/plugins/claude-chat/chat';
+const CHAT = '.graphite/plugins/claude-chat/chat';
 const CONNECT_PHRASE = 'connect to Graphite';
 async function readText(p) { const r = await fetch('/api/file?path=' + encodeURIComponent(p)); return r.ok ? (await r.json()).content : null; }
 function ccWindow(job) {
@@ -93,7 +93,7 @@ async function ccJob(job) {
       <div class="fj-phrase"><code>${esc(CONNECT_PHRASE)}</code><button class="mod-button" data-a="copy">${esc(t('fj.copyPhrase'))}</button></div>
       <p class="muted">${esc(t('fj.ccHow2'))}</p>`;
     actions.innerHTML = `<button class="mod-button mod-cta" data-a="again">${esc(t('fj.ccAgain'))}</button><button class="mod-button" data-a="settings">${esc(t('fj.otherAi'))}</button><button class="mod-button" data-a="close">${esc(t('review.close'))}</button>`;
-    body.querySelector('[data-a=copy]').onclick = async () => { try { await navigator.clipboard.writeText(CONNECT_PHRASE); } catch { await window.myobsidianDesktop?.copyText?.(CONNECT_PHRASE); } H.toast(t('fj.copied')); };
+    body.querySelector('[data-a=copy]').onclick = async () => { try { await navigator.clipboard.writeText(CONNECT_PHRASE); } catch { await window.graphiteDesktop?.copyText?.(CONNECT_PHRASE); } H.toast(t('fj.copied')); };
     actions.querySelector('[data-a=again]').onclick = () => { close(); ccJob(job); };
     actions.querySelector('[data-a=settings]').onclick = () => { close(); H.openSettings('ai'); };
     actions.querySelector('[data-a=close]').onclick = close;
@@ -441,7 +441,7 @@ async function resumeFailed(me) {
 // the AI program itself can read it is not verified), "Choose a folder…" (the system picker; cancelling changes
 // nothing) and "Revoke" for folders that can be revoked. Used on the import's access page and in Settings.
 export function folderPanel(host) {
-  const desk = window.myobsidianDesktop?.agentFolders;
+  const desk = window.graphiteDesktop?.agentFolders;
   if (!host || !desk) return null;
   if (!host.querySelector('.fj-folder-list')) host.innerHTML = `<h4>${esc(t('fj.acc.foldersH'))}</h4><ul class="fj-folder-list"><li class="muted">${esc(t('fj.loading'))}</li></ul>
     <button class="mod-button" data-a="choose">${esc(t('fj.acc.choose'))}</button><p class="muted fj-acc-scope">${esc(t('fj.acc.scope'))}</p>`;
@@ -480,7 +480,7 @@ async function accessProblem(e, me = win) {
   me.busy = false; me.accessError = e;
   const body = me.el.querySelector('.fj-body'), actions = me.el.querySelector('.fj-actions');
   const a = e.access || {}, kind = accessKind(e), name = AI.LOCAL[e.framework || me.v]?.label || AI.label(me.v, me.feature);
-  const desk = window.myobsidianDesktop?.agentFolders;
+  const desk = window.graphiteDesktop?.agentFolders;
   body.innerHTML = header(`<div class="fj-access" data-kind="${kind}">
     <h3>${esc(t('fj.acc.title'))}</h3>
     <p class="fj-acc-why">${esc(t('fj.acc.' + kind, { name, path: a.path || '' }))}</p>

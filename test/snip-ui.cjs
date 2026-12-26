@@ -44,14 +44,14 @@ async function main() {
     'Welcome.md': 'Welcome',
     'LA/Notes.md': NOTES,
     'LA/Lecture.pdf': pdf(2, 'LEC'),
-    'Linear Algebra/作业 Homework/HW3 answers.pdf': pdf(1, 'HW3'),
-    'Linear Algebra/作业 Homework/HW2 answers.pdf': pdf(1, 'HW2'),
+    'Linear Algebra/HW/HW3 answers.pdf': pdf(1, 'HW3'),
+    'Linear Algebra/HW/HW2 answers.pdf': pdf(1, 'HW2'),
   };
   for (const [n, b] of Object.entries(files)) { await fs.mkdir(path.dirname(path.join(vault, n)), { recursive: true }); await fs.writeFile(path.join(vault, n), b); }
-  const plugSrc = path.join(repo, 'extensions/obsidian-plugins/claude-chat');
-  await fs.mkdir(path.join(vault, '.obsidian'), { recursive: true });
-  await fs.writeFile(path.join(vault, '.obsidian/community-plugins.json'), JSON.stringify(['claude-chat']));
-  await fs.cp(plugSrc, path.join(vault, '.obsidian/plugins/claude-chat'), { recursive: true, filter: s => !/[\\/]chat([\\/]|$)/.test(s.slice(plugSrc.length)) });
+  const plugSrc = path.join(repo, 'extensions/plugins/claude-chat');
+  await fs.mkdir(path.join(vault, '.graphite'), { recursive: true });
+  await fs.writeFile(path.join(vault, '.graphite/community-plugins.json'), JSON.stringify(['claude-chat']));
+  await fs.cp(plugSrc, path.join(vault, '.graphite/plugins/claude-chat'), { recursive: true, filter: s => !/[\\/]chat([\\/]|$)/.test(s.slice(plugSrc.length)) });
 
   const visionCalls = [];
   const geminiFetch = async (url, init) => {
@@ -68,7 +68,7 @@ async function main() {
     connected: true, configured: true, authMode: 'oauth', canSubmit: true, canSubmitFiles: true, accountKey: 'acct-1', user: '测试生',
     syncedAt: new Date().toISOString(), autoMirror: true, vaultFolders: ['LA', 'Linear Algebra'], courseLinks: { 7: 'Linear Algebra' },
     lastPull: { finishedAt: new Date().toISOString(), saved: 1, unchanged: 0, failed: [], warnings: [], path: 'Canvas',
-      mirror: { added: [{ courseId: '7', course: '线性代数', folder: 'Linear Algebra', path: 'Linear Algebra/课件 Slides/LA9.pdf' }], duplicates: 2, failed: [], unlinked: [], index: ['Linear Algebra/Linear Algebra index.md'] } },
+      mirror: { added: [{ courseId: '7', course: '线性代数', folder: 'Linear Algebra', path: 'Linear Algebra/Slides/LA9.pdf' }], duplicates: 2, failed: [], unlinked: [], index: ['Linear Algebra/Linear Algebra index.md'] } },
     snapshot: { warnings: [], courses: [{ id: '7', name: '线性代数', files: [], announcements: [], modules: [], quizzes: [], events: [], discussions: [], pages: [],
       assignments: [{ id: '70', title: 'Homework 3', url: 'https://oc.sjtu.edu.cn/courses/7/assignments/70', dueAt: tomorrow, description: 'Old text', attachments: [],
         submissionTypes: ['online_upload'], submissionEvidence: { status: 'unsubmitted', attempt: 0, submittedAt: null }, attempt: 0, submitted: false }] }] },
@@ -150,7 +150,7 @@ async function main() {
     await p.locator('.cc-user .cc-image img').last().waitFor({ state: 'attached' });
   }
   async function chooseVision(p) {
-    await p.evaluate(async () => { window.myobsidianAI.setChoice('chat', 'gemini'); const chat = window.app.plugins.getPlugin('claude-chat'); await chat.whenLoaded(); await chat.newChat(); chat.show(); });
+    await p.evaluate(async () => { window.graphiteAI.setChoice('chat', 'gemini'); const chat = window.app.plugins.getPlugin('claude-chat'); await chat.whenLoaded(); await chat.newChat(); chat.show(); });
   }
   try {
     await test('Alt+S attachment reaches the model as actual PNG and survives reload', async p => {
@@ -210,7 +210,7 @@ async function main() {
       const msg = await p.evaluate(() => window.app.plugins.getPlugin('claude-chat').msgs.find(m => /not familiar/.test(m.text)));
       assert.match(msg.selection, /Injective maps keep distinct points apart/);
       await p.evaluate(async () => (await import('/review.js')).flushReview());
-      const review = JSON.parse(await read('.obsidian/graphite/review.json'));
+      const review = JSON.parse(await read('.graphite/review.json'));
       const card = Object.values(review.items).find(i => i.tag === 'unfamiliar');
       assert.ok(card, 'unfamiliar card');
       assert.equal(card.q, 'Injective maps keep distinct points apart');
@@ -223,7 +223,7 @@ async function main() {
       await p.locator('.snip-panel [data-cap="text"]').click();
       await p.waitForFunction(() => document.querySelector('.snip-panel textarea')?.value.includes('Rightarrow'));
       assert.equal(aiCalls.at(-1).task, 'transcribe');
-      assert.match(aiCalls.at(-1).img, /^\.obsidian\/graphite\/clips\/Lecture-p1-/);
+      assert.match(aiCalls.at(-1).img, /^\.graphite\/clips\/Lecture-p1-/);
       await p.locator('.snip-panel .snip-preview .katex').first().waitFor();
       if (process.env.SNIP_SHOTS) await p.screenshot({ path: path.join(process.env.SNIP_SHOTS, 'snip.png') });
       await p.locator('.snip-panel [data-cap="card"]').click();

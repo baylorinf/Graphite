@@ -12,7 +12,7 @@ Graphite signs in to SJTU Canvas with your own jAccount, reads the courses you c
 
 **2. Reading your courses.** Graphite then reads your courses one by one in the background, and the sync bar shows progress (for example "Syncing… 3/6"). You can keep working meanwhile, and each course appears as soon as it has been read. While the app is open the course list refreshes every 15 minutes; click **Sync now** to refresh at once.
 
-**3. Course files are filed for you.** Under each course, pick its vault folder in **Course folder** (Graphite suggests one from the course name, e.g. 线性代数 → *Linear Algebra*, or you can make a new one). With **Sync new slides automatically** on, Graphite downloads new files when it starts and every 3 hours after that, and files them: slides in `<Course>/课件 Slides/`, homework in `作业 Homework/`, exams and solutions in `复习资料/`, and the course requirements in the course folder. PowerPoint and Word files also get a PDF copy. To do it now, click **Pull all course materials**; for one course only, click that course's **Download course files**.
+**3. Course files are filed for you.** Under each course, pick its vault folder in **Course folder** (Graphite suggests one from the course name, e.g. 线性代数 → *Linear Algebra*, or you can make a new one). With **Sync new slides automatically** on, Graphite downloads new files when it starts and every 3 hours after that, and files them: slides in `<Course>/Slides/`, homework in `HW/`, exams and solutions in `复习资料/`, and the course requirements in the course folder. PowerPoint and Word files also get a PDF copy. To do it now, click **Pull all course materials**; for one course only, click that course's **Download course files**.
 - A file that is already there is skipped and nothing is ever overwritten; a different file with the same name is saved as "name (2)".
 - A file you delete is not downloaded again.
 - New files put a badge on the Canvas button and are listed in **New in your course folders**; the course's index note gets a line of links.
@@ -45,7 +45,7 @@ The same actions are on the selection bar when you select text. On the **Review*
 
 ## Your vault
 - The **vault** is the folder that holds your notes. Its location is shown under **Settings → General**.
-- To use a different folder, such as an existing Obsidian vault, start the app with `node server.js "D:\path\to\vault"`.
+- To use a different folder, start the app with `node server.js "D:\path\to\vault"`.
 - Deleted notes are moved to the vault's `.trash` folder, so you can get them back.
 - Files you change in other programs show up in the app straight away.
 - Note titles can contain any character. Characters Windows doesn't allow in file names, such as `: ? / " < > * | \ # ^ [ ]`, are saved as lookalikes (for example `:` becomes `꞉`). Links typed with the normal characters still find the note.
@@ -118,7 +118,7 @@ Start a quote with `[!type]` to make a colored box. Types include `note`, `tip`,
 ```
 
 ## Math (LaTeX)
-Write formulas in LaTeX, the same way as in Obsidian:
+Write formulas in LaTeX:
 - **Inline:** `$E = mc^2$` shows $E = mc^2$ inside the sentence.
 - **Display:** put `$$` on the line before and after a formula to show it centred on its own line:
 
@@ -220,25 +220,25 @@ Graphite syncs through a cloud folder. Put your vault inside OneDrive (built int
 
 - **Editing on two devices at once:** if the changes are in different parts of a note, they are combined automatically. If the same lines changed, your version stays in the note and the other one is saved beside it as a "(conflict …)" copy, so nothing is lost.
 - **Conflict copies**, whether from Graphite or your cloud app, are listed under **Settings → Sync**. A ⚠ warning in the status bar tells you when there are any.
-- **On your phone:** use the free official Obsidian app on the same folder. On iPhone and iPad, keep the vault in iCloud Drive. On Android, copy the folder to your phone with an app such as FolderSync or Syncthing.
+- **On your phone:** open the same folder in any Markdown editor. On iPhone and iPad, keep the vault in iCloud Drive. On Android, copy the folder to your phone with an app such as FolderSync or Syncthing.
 
 ## Plugins
 Graphite can run many **Obsidian community plugins**.
 
 1. Open **Settings** (gear icon or `Ctrl+,`), then **Community plugins**.
 2. Click **Turn on community plugins**. Plugins are code written by other people and can change your notes, so only use ones you trust.
-3. Click **Browse**, search, and click **Install**. You can also copy a plugin folder into `.obsidian/plugins/` inside your vault.
+3. Click **Browse**, search, and click **Install**. You can also copy a plugin folder into `.graphite/plugins/` inside your vault.
 4. Turn the plugin on with its switch. If it has options, a gear icon appears next to it.
 
 > [!info] What works
 > Plugin commands, ribbon icons, status bar items, settings pages, Markdown and code-block renderers, editor suggestions, file menus, pop-up windows and notices all work. Plugins that open their own side panels or change the editor itself (CodeMirror extensions) won't fully work. If a plugin fails to load, the reason appears under its name.
 
-Plugins use the same folder layout as Obsidian. If you point Graphite at an Obsidian vault, plugins that are already installed there appear automatically.
+If you open an Obsidian vault in Graphite, the plugins you installed there are copied over.
 
 ### Managing plugins
 - **Uninstall:** the trash icon next to a plugin removes it. Its folder is moved to the vault's `.trash`, so you can restore it.
 - **Reload plugins** (the circular arrow next to "Installed plugins") loads every plugin again. Use it after you copy in or edit a plugin folder. It's also in the command palette.
-- **Open plugins folder** (the folder icon) shows `.obsidian/plugins/` in File Explorer.
+- **Open plugins folder** (the folder icon) shows `.graphite/plugins/` in File Explorer.
 
 ### Example plugin: Note Stats
 Graphite comes with a small example plugin, **Note Stats**. Turn it on to get:
@@ -248,7 +248,7 @@ Graphite comes with a small example plugin, **Note Stats**. Turn it on to get:
 - date suggestions when you type `@today`, `@tomorrow` or `@yesterday`
 - **Copy wikilink** when you right-click a file
 
-Its code, in `.obsidian/plugins/note-stats/main.js`, is a short example of how to write your own plugin.
+Its code, in `.graphite/plugins/note-stats/main.js`, is a short example of how to write your own plugin.
 
 ### Dataview
 Dataview queries (```` ```dataview ```` blocks) show their results in **Read** and **Split** view. Dataview's live preview inside the editor doesn't work, because it needs editor features Graphite doesn't have.

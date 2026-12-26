@@ -77,7 +77,7 @@ const tr = () => strings(cfg.lang || pickLang(app.getLocale()));
    When either is newer than this app, the page shows an Update button; installing runs the installer silently
    and reopens the app. */
 const PKG = require(path.join(ROOT, 'package.json'));
-const updateFolder = () => arg('update-folder') || cfg.updateFolder || PKG.myobsidian?.updateFolder || null;
+const updateFolder = () => arg('update-folder') || cfg.updateFolder || PKG.graphite?.updateFolder || null;
 const updateRepo = () => arg('update-repo') || cfg.updateRepo || PKG.graphite?.updateRepo || null;
 const { createUpdater, verifyBeforeInstall } = require('./updater');
 let pausedUpdateWindow = null;
@@ -203,7 +203,7 @@ async function askForVault(parent) {
     });
     if (p.canceled || !p.filePath) return askForVault(parent);
     fs.mkdirSync(p.filePath, { recursive: true });
-    // A directory containing only .obsidian already belongs to an existing vault.
+    // A directory containing only .graphite already belongs to an existing vault.
     if (fs.readdirSync(p.filePath).length === 0 && fs.existsSync(SAMPLE_VAULT)) {
       fs.cpSync(SAMPLE_VAULT, p.filePath, { recursive: true, force: false });
     }
@@ -500,7 +500,7 @@ function runSelfTest() {
     const info = await win.webContents.executeJavaScript(`({
       title: document.title,
       notes: document.querySelectorAll('.tree-item.file').length,
-      desktop: !!window.myobsidianDesktop,
+      desktop: !!window.graphiteDesktop,
       lang: document.documentElement.lang,
     })`).catch(e => ({ error: String(e) }));
     info.apiOk = await win.webContents.executeJavaScript(`fetch('/api/list').then(r => r.status)`).catch(e => String(e));
@@ -512,7 +512,7 @@ function runSelfTest() {
     // Right-click menu for the editor with some text selected (labels only).
     const label = i => i.type === 'separator' ? '—' : i.label + (i.submenu ? ` [${i.submenu.map(s => s.label).join(', ')}]` : '');
     info.menuEditor = buildContextMenu({ isEditable: true, formControlType: 'text-area', editFlags: { canCut: true, canCopy: true, canPaste: true }, selectionText: 'mitochondria' }, 'http://x').map(label).join(' | ');
-    info.menuText = buildContextMenu({ isEditable: false, selectionText: 'some text', linkURL: 'https://obsidian.md' }, 'http://x').map(label).join(' | ');
+    info.menuText = buildContextMenu({ isEditable: false, selectionText: 'some text', linkURL: 'https://example.org' }, 'http://x').map(label).join(' | ');
     const evFile = arg('selftest-eval-file');
     const ev = evFile ? fs.readFileSync(evFile, 'utf8') : arg('selftest-eval');
     if (ev) info.eval = await win.webContents.executeJavaScript(ev).catch(e => String(e));

@@ -1,5 +1,5 @@
 // The course-file import window in a real browser with made-up files (A.docx, B.pptx, C.pdf, Example A.docx …):
-// the backend (/api/agent) and the desktop's folder access (window.myobsidianDesktop.agentFolders) are simulated
+// the backend (/api/agent) and the desktop's folder access (window.graphiteDesktop.agentFolders) are simulated
 // with the agreed protocol. Checks the result page (all, some, none imported; originals whose PDF preview is
 // still to be made are imported, not lost; short reasons with details; each reason once), retrying only the
 // missing previews or only the failed files (one request, nothing else sent), the page for a folder the import
@@ -56,7 +56,7 @@ async function main() {
         let list = saved || folders.list, nextChoose = folders.choose || [];
         const keep = () => { if (folders.persist) localStorage.setItem('fake:folders', JSON.stringify(list)); };
         window.__folderCalls = [];
-        window.myobsidianDesktop = { setLanguage() {}, onAppCommand() {}, onUpdate() {},
+        window.graphiteDesktop = { setLanguage() {}, onAppCommand() {}, onUpdate() {},
           async agentFolders(action, args) {
             window.__folderCalls.push([action, args || null]);
             if (action === 'list') return { ok: true, folders: list };
@@ -290,8 +290,8 @@ async function main() {
   await test('summary of an imported PDF: its own folder first, the mapped course offered (source paths in lower case; a PDF made from a DOCX maps back to it); read-only refused', async p => {
     const tiny = ['%PDF-1.4', '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Count 0/Kids[]>>endobj', 'trailer<</Root 1 0 R>>', '%%EOF', ''].join('\n');
     for (const [n, b] of Object.entries({ '待整理/A.docx': 'docx', '待整理/A.pdf': tiny, '待整理/B.pdf': tiny, '程序设计/x.md': 'x' })) { await fs.mkdir(path.dirname(path.join(vault, n)), { recursive: true }); await fs.writeFile(path.join(vault, n), b); }
-    await fs.mkdir(path.join(vault, '.obsidian/plugins/claude-chat'), { recursive: true });
-    await fs.writeFile(path.join(vault, '.obsidian/plugins/claude-chat/imports.json'), JSON.stringify({
+    await fs.mkdir(path.join(vault, '.graphite/plugins/claude-chat'), { recursive: true });
+    await fs.writeFile(path.join(vault, '.graphite/plugins/claude-chat/imports.json'), JSON.stringify({
       imported: { 'c:/courses/cs/a.docx': { dest: '待整理/A.docx', previewId: 'pv1' }, 'c:/courses/cs/b.pdf': { dest: '待整理/B.pdf' } },
       previews: { pv1: { originalDest: '待整理/A.docx', pdfDest: '待整理/A.pdf', status: 'ready' } } }));
     const setProfile = ro => p.evaluate(ro => fetch('/api/study-profile', { method: 'POST', headers: { 'X-Vault': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ profile: { courseRoots: ['C:/Courses'], courses: { CS: '程序设计' }, readOnlyFolders: ro } }) }), ro);

@@ -20,9 +20,9 @@ const graphite = (() => {
   try { return JSON.parse(require('fs').readFileSync(file, 'utf8')); } catch { return {}; }
 })();
 
-const VAULT = process.env.OBSIDIAN_VAULT || graphite.vault;
+const VAULT = process.env.GRAPHITE_VAULT || graphite.vault;
 if (!VAULT) { console.error('No vault set: fill in ~/.claude/graphite.json (Graphite → Settings → Claude Code).'); process.exit(1); }
-const MANIFEST = path.join(VAULT, '.obsidian/plugins/claude-chat/imports.json');
+const MANIFEST = path.join(VAULT, '.graphite/plugins/claude-chat/imports.json');
 const norm = p => p.replace(/\\/g, '/');
 const key = p => norm(p).toLowerCase();
 

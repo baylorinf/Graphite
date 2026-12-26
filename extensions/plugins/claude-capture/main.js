@@ -3,7 +3,7 @@
 const T = (s, v = {}) => (window.graphiteT ? window.graphiteT(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? v[k] : m)));
 // Claude Capture: one button to mark something interesting or unfamiliar.
 // Captures are appended to "Claude Inbox.md" as unticked tasks. Claude (opened separately,
-// e.g. Claude Code with the obsidian-inbox skill) files them into notes and ticks them off.
+// e.g. Claude Code with the graphite-inbox skill) files them into notes and ticks them off.
 // Nothing is sent anywhere and no API key is used.
 const { Plugin, Notice, Modal, MarkdownView, moment } = require('obsidian');
 

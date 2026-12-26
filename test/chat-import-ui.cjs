@@ -19,7 +19,7 @@ const OLD = { type: 'user', id: 'm-old-import', at: '2026-11-20 09:00', text: 'F
 
 async function main() {
   const vault = await fs.mkdtemp(path.join(os.tmpdir(), 'graphite-chat-import-'));
-  const chat = path.join(vault, '.obsidian/plugins/claude-chat/chat');
+  const chat = path.join(vault, '.graphite/plugins/claude-chat/chat');
   await fs.mkdir(path.join(chat, 'replies'), { recursive: true });
   await fs.writeFile(path.join(vault, 'Welcome.md'), 'Welcome');
   const reset = async () => {

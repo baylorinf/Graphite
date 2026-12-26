@@ -166,7 +166,7 @@ export function cardForm(pre = {}) {
 }
 
 // Clip a box of a PDF page: drag over the page; the box is cut from the page as a PNG (at the resolution the
-// page is shown, at least 2×) and saved in the vault (.obsidian/graphite/clips), so it works offline.
+// page is shown, at least 2×) and saved in the vault (.graphite/clips), so it works offline.
 export function startClip(pdfHost, path, then = 'card') {
   const scroller = pdfHost.querySelector('.pdf-scroll') || pdfHost;
   if (pdfHost.querySelector('.study-clip-layer')) return;
@@ -218,7 +218,7 @@ export function startClip(pdfHost, path, then = 'card') {
     g.drawImage(canvas, x0, y0, x1 - x0, y1 - y0, 0, 0, out.width, out.height);
     const blob = await new Promise(r => out.toBlob(r, 'image/png'));
     const page = +pageEl.dataset.pageNumber || 0;
-    const img = `.obsidian/graphite/clips/${short(path).replace(/[^\p{L}\p{N}_-]+/gu, '-').slice(0, 40)}-p${page}-${Date.now().toString(36)}.png`;
+    const img = `.graphite/clips/${short(path).replace(/[^\p{L}\p{N}_-]+/gu, '-').slice(0, 40)}-p${page}-${Date.now().toString(36)}.png`;
     const res = await fetch(`/api/file?path=${encodeURIComponent(img)}`, { method: 'POST', headers: { 'X-Vault': '1' }, body: blob }).catch(err => ({ ok: false, statusText: err.message }));
     if (!res.ok) { H.toast(t('clip.failed', { msg: res.statusText || res.status })); return; }
     done();

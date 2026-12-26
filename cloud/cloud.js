@@ -411,7 +411,7 @@ async function account(req, res, url, u) {
   return send(res, 404, { error: 'Not found' });
 }
 const exportLinks = new Map(); // code -> { uid, until }
-// Every note and file in a vault (no hidden folders such as .obsidian), with its size and content hash.
+// Every note and file in a vault (no hidden folders such as .graphite), with its size and content hash.
 async function exportList(root, rel = '') {
   const out = [];
   for (const e of await fsp.readdir(path.join(root, rel), { withFileTypes: true }).catch(() => [])) {

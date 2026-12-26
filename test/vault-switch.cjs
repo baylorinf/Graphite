@@ -1,4 +1,5 @@
 'use strict';
+require('./isolate.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -51,14 +52,14 @@ test('creating a vault seeds a genuinely empty directory but preserves one conta
   assert.ok(fs.existsSync(path.join(fresh.next,'Welcome.md')));
 
   const existing=desktop(t);
-  const settings=path.join(existing.next,'.obsidian','community-plugins.json');
+  const settings=path.join(existing.next,'.graphite','community-plugins.json');
   fs.mkdirSync(path.dirname(settings),{recursive:true});
   const custom='["my-existing-plugin"]\n';
   fs.writeFileSync(settings,custom);
   existing.state.vaultChoice=1;
   assert.equal(await existing.api.chooseVault(),true);
   assert.equal(fs.readFileSync(settings,'utf8'),custom);
-  assert.deepEqual(fs.readdirSync(existing.next),['.obsidian']);
+  assert.deepEqual(fs.readdirSync(existing.next),['.graphite']);
 });
 
 test('a vault switch keeps the old window and selected vault on any save failure, then succeeds on retry',async t=>{

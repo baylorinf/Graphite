@@ -49,7 +49,7 @@ const MAIN = [
     const p = page = await app.firstWindow();
     p.setDefaultTimeout(30000);
     const errors = []; p.on('pageerror', e => errors.push(e.message));
-    await p.waitForFunction(() => window.app?.commands && window.myobsidianDesktop?.codeRun);
+    await p.waitForFunction(() => window.app?.commands && window.graphiteDesktop?.codeRun);
     const wb = '#code-workbench';
     const cm = () => p.evaluate(() => document.querySelector('#code-workbench .CodeMirror').CodeMirror);
     const state = () => p.locator(`${wb} .wb-run-state`).innerText();

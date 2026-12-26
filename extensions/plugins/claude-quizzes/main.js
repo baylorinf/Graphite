@@ -38,7 +38,7 @@ function pageById(id) {
   return extraPages.get(id);
 }
 const pageForPath = path => PAGES.find(p => p.path === path) || pageById('file:' + path);
-const isHtml = path => /\.html?$/i.test(path || '') && !/^(?:canvas\/|\.obsidian\/graphite\/canvas\/)|(?:^|\/)Canvas HTML\//i.test(path);
+const isHtml = path => /\.html?$/i.test(path || '') && !/^(?:canvas\/|\.graphite\/canvas\/)|(?:^|\/)Canvas[ -]HTML\//i.test(path);
 
 const today = () => moment().format('YYYY-MM-DD');
 const textOf = el => { if (!el) return ''; const c = el.cloneNode(true); c.querySelectorAll('.cq-qtools').forEach(x => x.remove()); return c.innerText ?? c.textContent; };

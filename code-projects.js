@@ -13,7 +13,7 @@ const projectChanged = () => error(409, 'project_changed', 'The selected project
 const invalidPath = () => error(400, 'invalid_path', 'Choose a relative path inside the project.');
 const unsupported = () => error(400, 'not_regular', 'This is not an ordinary project file or directory.');
 const searchSkipDirs = new Set([
-  '.git', '.hg', '.svn', '.obsidian', '.trash', 'node_modules', 'bower_components', 'vendor',
+  '.git', '.hg', '.svn', '.obsidian', '.graphite', '.trash', 'node_modules', 'bower_components', 'vendor',
   'build', 'dist', 'out', 'target', 'obj', 'cmakefiles', 'coverage', '__pycache__', '.venv', 'venv',
   '.cache', '.next', '.nuxt', '.svelte-kit', '.gradle', '.pytest_cache', '.mypy_cache', '.turbo', '.vs'
 ]);

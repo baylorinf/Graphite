@@ -78,7 +78,7 @@ test('all built-in steps grade for 20 variants; rolling review window excludes o
       assert(result.last.correct);
     }
   }
-  const file=path.join(base,'.obsidian','graphite','practice-agents','state.json');
+  const file=path.join(base,'.graphite','practice-agents','state.json');
   const db=JSON.parse(await fs.readFile(file,'utf8'));db.history=Array.from({length:200},(_,i)=>({topicId:'linear',grading:'self',confidence:i===0?25:50,correct:false,at:i}));
   await atomicWrite(file,JSON.stringify(db));
   const s=await call('begin',{topicId:'fractions'});

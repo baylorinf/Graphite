@@ -74,7 +74,7 @@ function createLocalTools({vault,atomicWrite,withFileLock,corrections,printPdf})
   async function handle(action,b={}) {
     const root=await fs.realpath(vault());
     let dir=root;
-    for(const name of ['.obsidian','graphite','local-tools']) dir=await verifiedSubdirectory(dir,name);
+    for(const name of ['.graphite','local-tools']) dir=await verifiedSubdirectory(dir,name);
     const stateFile=path.join(dir,'state.json');
     return withFileLock(stateFile,async()=>{
       let state;

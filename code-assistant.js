@@ -48,7 +48,7 @@ function contextOf(input, languages, HttpError) {
   return { system, history, text };
 }
 
-const CHAT = ['.obsidian', 'plugins', 'claude-chat', 'chat'];
+const CHAT = ['.graphite', 'plugins', 'claude-chat', 'chat'];
 async function claudeAnswer({ context, lang, vault, atomicWrite, signal, HttpError }) {
   const root = await fs.realpath(vault);
   async function location(parts, create = false) {

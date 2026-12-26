@@ -1,13 +1,13 @@
 ---
-name: obsidian-inbox
+name: graphite-inbox
 description: File the user's Graphite captures into their notes. The user marks things as "Not familiar" or "Interesting" with the ✦ Claude Capture button in Graphite; each capture waits as an unticked task in "Claude Inbox.md" at the root of their vault. Use this skill whenever a hook says captures are waiting, or the user says "check my inbox", "file my captures", "process my notes", "I pressed the button", "what did I capture", or mentions the ✦ button or Claude Inbox. Writes notes in the user's own note format, ticks each capture, and records confusions in the Claude Brain. No API key involved: you do the work in this session.
 ---
 
-# Obsidian inbox
+# Graphite inbox
 
 **Settings first.** Read `~/.claude/graphite.json`: Graphite fills it from **Settings → Study settings**, the one set of folders, courses and languages every AI uses (the full file is `~/.graphite/study.json`, named in `studySettings`; `graphite.example.json` in the skills folder shows every field). `studyRoots` lists every course folder (`studyRoot` is the first); `readOnlyFolders` are never written; `recentFolders` is empty when the user turned off "also look elsewhere". Below, `<vault>` is its `vault`, `<studyRoot>` its `studyRoot`, the brain folder is `<vault>/<brainFolder>` (default `Claude Brain`), and `courses` maps course codes (folder names under `<studyRoot>`) to course names. `about`, `chatLanguage`, `readingLanguages` and `noteLanguage` describe the user. If the file is missing, ask the user to open Graphite → Settings → Claude Code and press Save.
 
-The user studies in **Graphite** (an Obsidian-style app; vault at `<vault>`). While reading, they press the ✦ button (ribbon, `Ctrl+Shift+L`, or right-click → *Send to Claude*) and pick one of:
+The user studies in **Graphite** (a Markdown notes app; vault at `<vault>`). While reading, they press the ✦ button (ribbon, `Ctrl+Shift+L`, or right-click → *Send to Claude*) and pick one of:
 
 - **Not familiar**: "I don't understand this yet." They want it explained and kept in their notes.
 - **Interesting**: "Worth keeping or exploring." They want it saved, expanded a little, and connected to what they already know.
@@ -41,7 +41,7 @@ Your job is to turn every unticked `- [ ]` item into note content and tick it of
 | Source starts with 🎓 (captured in the study panel: a review page, quiz question or flashcard, e.g. `🎓 LA review › LA9 · … › Q3 (Linear Algebra)`) | The course is in brackets. Find the matching concept note in that course folder (LA topic n ↔ `Linear Algebra/Slide n/` when it exists) and append; otherwise make a new concept note in the closest `Slide`/`Chapter` folder. A captured quiz question includes "My answer / Correct answer / Why": explain why the user's answer is wrong, not only why the right one is right |
 | No source link (captured with no note open) | Put it in the course folder it obviously belongs to; if no course fits, `Ideas/` |
 
-Never write into the `readOnlyFolders` from the settings (other tools overwrite them). Never touch `.obsidian/`.
+Never write into the `readOnlyFolders` from the settings (other tools overwrite them). Never touch `.graphite/`.
 
 ### 3. Write it in the user's format
 

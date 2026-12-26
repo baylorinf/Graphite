@@ -1,4 +1,5 @@
 'use strict';
+require('./isolate.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const os=require('node:os');
@@ -29,24 +30,24 @@ async function main() {
       assert.equal(res.status,200);
       return res.json();
     };
-    const essay=path.join(folder,'作业 Homework','Essay (10).md');
+    const essay=path.join(folder,'HW','Essay-10.md');
     assert.equal((await pull()).notes.saved,2);
     revision++;
     assert.equal((await pull()).notes.saved,2);
     assert.match(await fs.readFile(syllabus,'utf8'),/Policy version 2/);
     assert.match(await fs.readFile(essay,'utf8'),/Write revision 2/);
-    assert.deepEqual((await fs.readdir(folder)).sort(),['作业 Homework','课程要求.md'].sort());
+    assert.deepEqual((await fs.readdir(folder)).sort(),['HW','课程要求.md'].sort());
     await fs.writeFile(essay,'My own solution');
     revision++;
     await pull();
-    const official=path.join(folder,'作业 Homework','Essay (10) (2).md');
+    const official=path.join(folder,'HW','Essay-10 (2).md');
     assert.equal(await fs.readFile(essay,'utf8'),'My own solution');
     assert.match(await fs.readFile(official,'utf8'),/Write revision 3/);
     assert.equal((await pull()).notes.saved,0);
     revision++;
     await pull();
     assert.match(await fs.readFile(official,'utf8'),/Write revision 4/);
-    assert.deepEqual((await fs.readdir(path.dirname(essay))).sort(),['Essay (10).md','Essay (10) (2).md'].sort());
+    assert.deepEqual((await fs.readdir(path.dirname(essay))).sort(),['Essay-10.md','Essay-10 (2).md'].sort());
     username='Another student';
     assert(state.requests.old.pending);
     revision++;
@@ -56,12 +57,12 @@ async function main() {
     assert.equal(syncs,6);
     assert.equal(state.requests,undefined);
     bonus=true;
-    const lab=path.join(folder,'作业 Homework','Lab (11).md');
+    const lab=path.join(folder,'HW','Lab-11.md');
     const before='# Lab\n\nLab version '+revision+'\n';
     await fs.writeFile(lab,before);
     await pull();revision++;await pull();
     assert.equal(await fs.readFile(lab,'utf8'),before);
-    assert.match(await fs.readFile(path.join(folder,'作业 Homework','Lab (11) (2).md'),'utf8'),/Lab version 6/);
+    assert.match(await fs.readFile(path.join(folder,'HW','Lab-11 (2).md'),'utf8'),/Lab version 6/);
     console.log('PASS full jAccount pull, same-path official changes, preserved user edits, stable alternative note and account isolation');
   } finally { await fs.rm(vault,{recursive:true,force:true}); }
 }

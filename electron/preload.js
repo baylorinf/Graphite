@@ -11,7 +11,7 @@ try {
 // API keys are kept encrypted by the desktop shell, not in localStorage. null: no system encryption here.
 const secureKeys = !!ipcRenderer.sendSync('ai-keys-load');
 
-contextBridge.exposeInMainWorld('myobsidianDesktop', {
+contextBridge.exposeInMainWorld('graphiteDesktop', {
   isDesktop: true,
   ...(secureKeys ? { aiKeys: { load: () => ipcRenderer.sendSync('ai-keys-load'), save: keys => ipcRenderer.invoke('ai-keys-save', keys) } } : {}),
   // Ask which folder to use as the vault; the app restarts on the new vault.
