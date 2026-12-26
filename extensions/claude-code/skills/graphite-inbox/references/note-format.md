@@ -16,9 +16,9 @@ Link the 来源 to the slide PDF when it is in the vault: `来源：[[LA14.pdf|L
 
 ## Related line and the graph (the graph shows knowledge only)
 
-End a knowledge note with a 相关 Related line linking the notes it genuinely connects to, each with a few words on why, e.g. `相关 Related：[[行列式 Determinant]]（$X$ 可逆即 $\det X\neq0$）。` Only real mathematical connections; if there are none, leave it out. Index pages, inboxes, logs and other non-knowledge notes get `graph: hide` in their frontmatter so they stay off the graph.
+End a knowledge note with a 相关 Related line linking the notes it genuinely connects to, each with a few words on why, e.g. `相关 Related：[[行列式]]（$X$ 可逆即 $\det X\neq0$）。` Only real mathematical connections; if there are none, leave it out. Index pages, inboxes, logs and other non-knowledge notes get `graph: hide` in their frontmatter so they stay off the graph.
 
-## Linear Algebra style (`Linear Algebra/Slide-NN/中文名 English.md`)
+## Linear Algebra style (`Linear Algebra/Slide-NN/中文名.md`)
 
 Numbered points, each a one-sentence heading line ending in `。` or `.`, then short paragraphs. Chinese prose, English terms kept, maths inline.
 

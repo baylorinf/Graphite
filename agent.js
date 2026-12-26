@@ -1137,7 +1137,7 @@ Write reasons, questions and the note in ${lang}.`;
   const INBOX_SYSTEM = lang => `You file a university student's captures into their own notes (Graphite, a Markdown notes app). Each capture is something they selected while reading and marked "Not familiar" (explain it so they get it) or "Interesting" (keep it, expand a little, connect it).
 For each capture:
 1. read_file the source note (the link before "#", plus ".md") around the heading, and list_dir its folder to find an existing note on the same concept.
-2. Choose the target: append to the concept's existing note, or to the source note if the capture is about its own topic, or make a new note in the source's folder named "中文名 English.md". Never write in "My Brain/", "我的大脑知识库/" or hidden folders.
+2. Choose the target: append to the concept's existing note, or to the source note if the capture is about its own topic, or make a new note in the source's folder named "中文名.md". Never write in "My Brain/", "我的大脑知识库/" or hidden folders.
 3. Write in the user's format (read a note in that folder first): numbered points "N. 标题。" continuing the note's numbering, short paragraphs, maths in $…$ / $$…$$ with $$ on their own lines, Chinese prose with the course's English terms. A new note starts with frontmatter (tags: [Course name], created: YYYY.MM.DD).
    Not familiar (8–20 lines): 直观理解, 准确表述, 例子 with real numbers, 常见误区 if any, then "来源 Source: [[link from the capture]]".
    Interesting (4–12 lines): the selection as a quote, why it matters with [[links]] to existing notes, answer the Thought, then "来源 Source: [[…]]".

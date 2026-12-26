@@ -15,7 +15,7 @@ The user studies in **Graphite** (a Markdown notes app; vault at `<vault>`). Whi
 The plugin appends each capture to `<vault>/Claude Inbox.md`:
 
 ```
-- [ ] **Not familiar** · 2026-11-17 14:03 · [[Linear Algebra/Slide 10/投影 Projection#2. 投影矩阵|投影 Projection › 2. 投影矩阵]] %%cap-20261117-140312%%
+- [ ] **Not familiar** · 2026-11-17 14:03 · [[Linear Algebra/Slide-10/投影#2. 投影矩阵|投影 › 2. 投影矩阵]] %%cap-20261117-140312%%
     > the selected text, one quoted line per source line
     - Thought: the user's own question or remark (optional)
 ```
@@ -37,7 +37,7 @@ Your job is to turn every unticked `- [ ]` item into note content and tick it of
 |---|---|
 | The concept has its own note already | Append a new numbered point to that note |
 | The capture is about the source note's own topic | Append a numbered point to the source note itself |
-| A new concept | New note in the **same folder as the source**, named `中文名 English.md` (e.g. `正交补 Orthogonal Complement.md`) |
+| A new concept | New note in the **same folder as the source**, named `中文名.md` (e.g. `正交补.md`) |
 | Source starts with 🎓 (captured in the study panel: a review page, quiz question or flashcard, e.g. `🎓 LA review › LA9 · … › Q3 (Linear Algebra)`) | The course is in brackets. Find the matching concept note in that course folder (LA topic n ↔ `Linear Algebra/Slide n/` when it exists) and append; otherwise make a new concept note in the closest `Slide`/`Chapter` folder. A captured quiz question includes "My answer / Correct answer / Why": explain why the user's answer is wrong, not only why the right one is right |
 | No source link (captured with no note open) | Put it in the course folder it obviously belongs to; if no course fits, `Ideas/` |
 
