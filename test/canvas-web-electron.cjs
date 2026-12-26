@@ -179,7 +179,7 @@ async function runElectron() {
     assert.equal(await playing.webContents.executeJavaScript('document.querySelector("video").videoWidth'),16);
     playing.close();
     const downloadedHtml=await act('download',{courseId:'110',fileId:'512'});
-    assert.match(downloadedHtml.path,/Canvas HTML\/Lecture\.htm$/);assert.deepEqual(await fs.promises.readFile(path.join(vault,downloadedHtml.path)),handout);
+    assert.match(downloadedHtml.path,/Canvas-HTML\/Lecture\.htm$/);assert.deepEqual(await fs.promises.readFile(path.join(vault,downloadedHtml.path)),handout);
     console.log('PASS genuine hidden Chromium redirects, 16×16 video playback, HTML attachment download and exact original bytes');
     assert(course.requirements.text.includes('每周完成习题'));assert.equal(course.requirements.attachments[0].id,'510');
     assert(course.assignments[0].description.includes('提交解答'));assert.equal(course.assignments[0].attachments[0].id,'511');
